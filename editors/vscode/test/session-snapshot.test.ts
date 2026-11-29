@@ -117,7 +117,7 @@ test("subagents and workflows are a card each, fanning out from the request that
   assert.deepEqual([lint.card!.side, lint.card!.sent!.prompt, lint.card!.sent!.by, lint.card!.sent!.file.endsWith("wf_abc-123/agent-ccc333.jsonl")], ["ccc333", "lint", flow.id, true]);
   // what each agent was sent, whole, and what it returned: the parser's from its call, the printer's still out
   assert.deepEqual([parser.card!.sent!.prompt, parser.card!.sent!.by, parser.card!.sent!.type, parser.card!.sent!.returned], ["Read parser.py and list what is wrong.", req, "general-purpose", "The parser drops the last token."]);
-  assert.deepEqual([printer.card!.sent!.background, printer.card!.sent!.returned], [true, ""]);
+  assert.deepEqual([printer.card!.sent!.background, printer.card!.sent!.returned, printer.card!.ended], [true, "", ""]);
   assert.deepEqual([s.tasks[0]!.card!.sent!.prompt, s.tasks[0]!.card!.sent!.by], ["Review the parser and the printer, each on its own, then run the release workflow.", ""]); // a request: the person's own words
   assert.equal(parser.card!.side, "aaa111"); // its own transcript is its terminal view
   assert.equal(printer.card!.side, "bbb222");
@@ -268,7 +268,7 @@ test("an agent that handed back is done, and what it handed back is returned who
   const m = launch(1), report = `## Part 1\n\n${"line\n".repeat(2000)}`;
   fold(m, { k: "tool", at: "2026-11-24T10:00:06.000Z", id: "h1", name: "SubagentHandback", input: { message: report }, side: "g1" });
   const t = snapshot([m], late).tasks[1]!;
-  assert.deepEqual([t.state, t.note, t.card!.sent!.returned === report], ["done", "Part 1", true]);
+  assert.deepEqual([t.state, t.note, t.card!.sent!.returned === report, t.card!.ended], ["done", "Part 1", true, "2026-11-24T10:00:06.000Z"]);
   assert.deepEqual([t.title, t.agent, t.model, t.card!.sent!.prompt, t.card!.sent!.model], ["Agent 1", "general-purpose", "claude-sonnet-5-5", "Do part 1.\n", "claude-sonnet-5-5"]); // the resolved model
 });
 
@@ -316,4 +316,19 @@ test("an agent of an agent is a card under the agent that launched it; one whose
   const s = snapshot([m], late), parent = s.tasks.find((t) => t.title === "Agent 1")!, child = s.tasks.find((t) => t.title === "Check a file")!, lone = s.tasks.find((t) => t.title === "Who launched me?")!;
   assert.deepEqual([child.card!.sent!.by, child.card!.sent!.prompt, child.state, child.card!.side], [parent.id, "Check one file.", "done", "n1"]);
   assert.equal(lone.card!.sent!.by, s.tasks[0]!.id);
+});
+
+const use = (side: string, msg: string, model: string, output: number) =>
+  ({ k: "use" as const, at: "2026-11-24T10:00:03.000Z", side, msg, model, usage: { input: 0, cacheWrite: 0, cacheRead: 0, output }, hour: 0, fast: false });
+
+test("a card's tokens are its own thread's, each reply once: a request its own replies, an agent its own file's", () => {
+  const m = launch(2);
+  for (let i = 0; i < 2; i++) fold(m, use("", "r1", "claude-opus-5-5", 1_000_000)); // two lines of one reply
+  fold(m, use("g1", "a1", "claude-sonnet-5-5", 500_000));
+  fold(m, use("g2", "a2", "a-model-with-no-row", 10));
+  const [req, one, two] = snapshot([m], late).tasks;
+  assert.deepEqual([req!.card!.usage?.output, req!.card!.usd, req!.card!.began, req!.card!.ended], [1_000_000, 20, "2026-11-24T10:00:00.000Z", "2026-11-24T10:00:04.000Z"]);
+  assert.deepEqual([one!.card!.usage?.output, one!.card!.usd, one!.card!.began], [500_000, 5, "2026-11-24T10:00:01.000Z"]);
+  assert.deepEqual([two!.card!.usage?.output, two!.card!.usd], [10, null]); // no price: no figure
+  assert.equal(snapshot([launch(1)], late).tasks[0]!.card!.usage, null); // a file that says no tokens: none
 });

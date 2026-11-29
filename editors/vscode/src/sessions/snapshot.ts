@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { cutWhole } from "../graph/marks.ts";
 import { parseState, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Word } from "../state.ts";
 import { COMMAND, str, SUBAGENT, WORKFLOW, WRITES, type Raw } from "./events.ts";
-import { sidesOf, subOver, type Call, type Model, type Side, type Todo, type Turn } from "./model.ts";
+import { addSpend, sidesOf, spent, subOver, type Call, type Model, type Side, type Spend, type Todo, type Turn } from "./model.ts";
 import { receipt, shared } from "./receipt.ts";
 
 export type Status = SessionInfo["status"];
@@ -114,6 +114,11 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     id: id(k), title, full, parent: band, agent: who, model: m.model, scope: [], needs: [], check: null,
     card: { session: m.id, kind, says: "", side, receipt: null, sent: null, usage: null, usd: null, began: "", ended: "" },
   });
+  /** Its tokens, its cost and when it ran, from the thread that spent them. */
+  const spend = (t: RawTask, x: Spend, began: string, ended: string) => {
+    Object.assign(t.card as Card, { usage: x.n ? { ...x.usage } : null, usd: x.n ? x.usd : null, began, ended });
+    return t;
+  };
   /** What a card did, after the fact: its receipt, and the files of it for the card's chip. */
   const did = (t: RawTask, calls: readonly Call[]) => {
     const r = receipt(calls, m.cwd);
@@ -157,6 +162,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     const t = did(base(k, titleOf(title) || "subagent", sent.prompt || title, "subagent", x?.id ?? ""), calls);
     Object.assign(t, { agent: type || "subagent", model: sent.model, tail: tailOf(calls, m.cwd), note: (over && titleOf(returned, 160)) || line(calls, x?.said ?? [], over, m.cwd) });
     (t.card as Card).sent = sent;
+    spend(t, x?.spend ?? spent(), sent.at, over ? x?.last || call?.endAt || "" : "");
     say(t, agentSays(x ? [x] : [], over, failed));
     const kids = (x && nested.get(x.id)) ?? [];
     return { task: t, over, kids: kids.map((y, i) => loner(`${k}a${i + 1}`, y, t.id as string)) };
@@ -177,6 +183,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
       // a workflow: its card, and its agents fanning out from it, each titled by its label
       const w = did(base(k, titleOf(s.title) || "workflow", s.title, "workflow"), sides.flatMap((x) => x.calls));
       Object.assign(w, { agent: "workflow", model: "", tail: tailOf(sides.flatMap((x) => x.calls), m.cwd), note: line(sides.flatMap((x) => x.calls), sides.at(-1)?.said ?? [], done, m.cwd) });
+      spend(w, spent(), s.call.at, done ? s.call.endAt : ""); // its tokens are its agents', on their cards
       say(w, agentSays(sides, done, failed));
       const kids = sides.map((x, j) => agent(`${k}a${j + 1}`, x.meta?.description || x.prompt, x, null, w.id as string, done || x.ended || x.meta?.finished === true, false, x.meta?.type || "workflow agent"));
       out.push([by, { task: w, over: done, kids }]);
@@ -196,8 +203,11 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     }
     if (!folded.length) return;
     const f = base(`${parent.slice(key.length + 1)}m`, `${folded.length} more agent${folded.length > 1 ? "s" : ""}`, folded.map((k) => k.task.title as string).join("\n"), "subagent");
+    const all = folded.map((k) => k.task.card as Card), sum = spent();
+    for (const c of all) if (c.usage) addSpend(sum, { n: 1, usage: c.usage, usd: c.usd });
     did(f, []);
     Object.assign(f, { agent: "subagent", tail: [], note: "" });
+    spend(f, sum, "", "");
     const states = folded.map((k) => k.task.state);
     say(f, states.includes("running") ? { state: "running", says: "working" } : states.every((x) => x === "done") ? { state: "done", says: "done" } : { state: "waiting", says: "not finished" });
     tasks.push(f);
@@ -217,6 +227,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     const calls = before.flatMap((t) => t.calls);
     const c = base("earlier", `${before.length} earlier request${before.length > 1 ? "s" : ""}`, before.map((t) => titleOf(t.text)).filter(Boolean).join("\n"), "earlier");
     Object.assign(did(c, calls), { tail: [], note: titleOf(before[0]!.text, 160) });
+    spend(c, before.reduce((sum, t) => addSpend(sum, t.spend), spent()), before[0]!.at, before.at(-1)!.endAt);
     tasks.push(say(c, { state: "done", says: "done" }));
     group(before.flatMap((t) => launched(t, c.id, new Map(), true)));
     prev = [c.id];
@@ -227,6 +238,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     const c = base(`r${t.n}`, titleOf(t.text) || "continued", t.text, "request");
     Object.assign(did(c, t.calls), { tail: tailOf(t.calls, m.cwd), note: line(t.calls, t.said, over, m.cwd) });
     (c.card as Card).sent = { prompt: t.text, type: "", model: m.model, effort: "", background: false, by: "", at: t.at, returned: over ? t.said.at(-1) ?? "" : "", file: m.file };
+    spend(c, t.spend, t.at, over ? t.endAt || m.last : "");
     tasks.push(say(c, over ? { state: "done", says: t.stopped ? "interrupted" : "done" } : under()));
     for (const p of prev) edges.push([p, c.id, "needs"]);
     prev = [c.id];
