@@ -151,13 +151,13 @@ main { flex: 1; display: flex; min-height: 0; }
 #legend[hidden] { display: none; }
 /* a session's or a run's page: the canvas's legend, four dots and their words, no box and no counts */
 #legend.dots { background: none; box-shadow: none; gap: 12px; }
-#legend .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
-#legend .dot.working { background: var(--running); }
-#legend .dot.you { background: var(--review); }
-#legend .dot.suggested { background: var(--proposed); }
-#legend .dot.landed { background: var(--done); }
-#legend .dot.back { background: var(--came-back); }
-#legend .dot.unseen { background: var(--unseen, var(--running)); }
+:is(#legend, .help-dots) .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
+:is(#legend, .help-dots) .dot.working { background: var(--running); }
+:is(#legend, .help-dots) .dot.you { background: var(--review); }
+:is(#legend, .help-dots) .dot.suggested { background: var(--proposed); }
+:is(#legend, .help-dots) .dot.landed { background: var(--done); }
+:is(#legend, .help-dots) .dot.back { background: var(--came-back); }
+:is(#legend, .help-dots) .dot.unseen { background: var(--unseen, var(--running)); }
 #legend div { display: flex; align-items: center; gap: 5px; }
 #legend b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 #legend svg, #need svg { flex: none; overflow: visible; }
@@ -758,6 +758,8 @@ body[data-mode="down"] .task > text.sub, body[data-mode="down"] .task > text.tim
 .help-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 .help-key { font-family: var(--mono); color: var(--fg); white-space: nowrap; }
 .help-key.gesture { font-family: inherit; } /* the mouse, said in words: not typed */
+.help-dots { display: flex; flex-wrap: wrap; gap: 4px 12px; } /* the legend's dots, as the legend draws them */
+.help-dots div { display: flex; align-items: center; gap: 5px; }
 .help-what { color: var(--dim); }
 
 /* high contrast: every edge a contrast border, no tints, the focus border loud (tokens.css sets the borders,

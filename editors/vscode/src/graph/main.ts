@@ -9,7 +9,7 @@ import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, ownChip, stateMark, tailPath, tally, wanting, wantingLine, wrap,
-         type CheckMark, type Mark, pageDots } from "./marks.ts";
+         type CheckMark, type Mark, PAGE_DOTS, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
@@ -3045,6 +3045,10 @@ function help(show: boolean) {
       div("help-title help-sub", "Marks", card);
       const marks = div("help-rows", undefined, card);
       for (const [mark, what] of PAGE_MARKS) { div("help-key gesture", mark, marks); div("help-what", what, marks); }
+      // the legend's dots, every one: a canvas too short for the legend (a pane under it in a short tab) keeps its key here
+      div("help-key gesture", "dots", marks);
+      const key = div("help-what help-dots", undefined, marks);
+      for (const [kind, word] of PAGE_DOTS) div("", word, key).prepend(Object.assign(document.createElement("i"), { className: `dot ${kind}` }));
     }
   }
   (h.firstElementChild as HTMLElement).focus({ preventScroll: true });
