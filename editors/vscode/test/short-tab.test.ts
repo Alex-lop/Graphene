@@ -29,3 +29,8 @@ test("strict mode's pane under a narrow tab's canvas keeps its 55% and its canva
   assert.ok(narrowBlock.includes(`${PAGE} #details { max-height: 50%; }`));
   assert.doesNotMatch(narrowBlock, /\n  #canvas \{ min-height/);
 });
+
+test("in a short narrow tab the fade over the pane's acts goes only on a session's or a run's page: strict mode's pane keeps it", () => {
+  const short = between(css, "@media (max-width: 700px) and (max-height: 480px) {", "\n");
+  assert.ok(short.includes(`${PAGE} #details .d-acts::before { display: none; }`), short);
+});
