@@ -408,7 +408,8 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage("Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one.");
     if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
     try {
-      const no = await this.terminals.talk(file, follow.found, task.title);
+      const { file: fork, no } = await this.terminals.talk(file, follow.found, task.title);
+      if (fork) this.opened.add(fork); // the person has it in a terminal: a page of its own beside it is not asked for
       if (no) void vscode.window.showInformationMessage(no);
     } catch (e) { void vscode.window.showErrorMessage(`Graphene could not copy this agent's conversation: ${(e as Error).message}`); }
   }

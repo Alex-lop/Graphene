@@ -175,18 +175,20 @@ export class Terminals {
 
   /** Talk to this agent: its transcript copied into a new session beside its own (a fresh id, a file that was not
    *  there: never one written over), taken up by `claude --resume` in a terminal in the session's folder. The
-   *  terminal that is there already for that agent, if any, is shown instead. "" where it went; else what stopped it. */
-  async talk(agent: string, found: Found, title: string): Promise<string> {
+   *  terminal that is there already for that agent, if any, is shown instead. `file`: the new session's, "" for none;
+   *  `no`: what stopped it. */
+  async talk(agent: string, found: Found, title: string): Promise<{ file: string; no: string }> {
     const was = this.talks.get(agent);
-    if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return ""; }
+    if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return { file: "", no: "" }; }
     const id = randomUUID(), lines = forkLines((await readFile(agent, "utf8")).split("\n"), id);
-    if (!lines.length) return "This agent's transcript has nothing to talk to yet.";
-    await writeFile(path.join(path.dirname(found.file), `${id}.jsonl`), `${lines.join("\n")}\n`, { flag: "wx" });
+    if (!lines.length) return { file: "", no: "This agent's transcript has nothing to talk to yet." };
+    const file = path.join(path.dirname(found.file), `${id}.jsonl`);
+    await writeFile(file, `${lines.join("\n")}\n`, { flag: "wx" });
     const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
     this.talks.set(agent, term);
     term.show();
     term.sendText(resumeLine("claude", id), true);
-    return "";
+    return { file, no: "" };
   }
   private readonly talks = new Map<string, vscode.Terminal>(); // an agent's transcript -> the terminal it is talked to in
 }
