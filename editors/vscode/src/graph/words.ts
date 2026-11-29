@@ -573,6 +573,14 @@ export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "app
 /** A step's own id from its card's (`<run>/<step>`). */
 const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
 
+/** The label of a run's region "this machine": its worktrees, one per agent, as the canvas says it; a folder that
+ *  is not a git repository runs its steps one at a time. */
+export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): string {
+  if (!r.base) return "This machine · one step at a time, in the folder";
+  if (r.stage === "plan" || !r.worktrees) return "This machine · a worktree per step, one per agent";
+  return `This machine · ${r.worktrees} worktree${r.worktrees === 1 ? "" : "s"}, one per agent`;
+}
+
 /** A run's one act in its header, as the canvas has it: Run at Plan (filled: it starts the steps), Stop while they
  *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
 export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card">[]): Button | null {

@@ -647,3 +647,11 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.deepEqual(stepActs(step("running"), at("run")), []);
   for (const b of [...stepActs(step("came back"), at("run")), runMain(at("review"), [step("done")])!]) assert.ok(RUN_PRESS.includes(b.act), b.act);
 });
+
+test("the region round a run's plan says where its agents work: a worktree each, or one at a time outside git", async () => {
+  const { machineWords } = await import("../src/graph/words.ts");
+  assert.equal(machineWords({ base: "main", worktrees: 3, stage: "run" }), "This machine · 3 worktrees, one per agent");
+  assert.equal(machineWords({ base: "main", worktrees: 1, stage: "review" }), "This machine · 1 worktree, one per agent");
+  assert.equal(machineWords({ base: "main", worktrees: 0, stage: "plan" }), "This machine · a worktree per step, one per agent");
+  assert.equal(machineWords({ base: "", worktrees: 0, stage: "run" }), "This machine · one step at a time, in the folder");
+});
