@@ -592,12 +592,21 @@ export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" |
   if (r.stage === "run") return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" };
   const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !r.merged.includes(stepPart(t.id))).length;
   return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
-                            title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : null;
+                            title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
+}
+
+/** The whole goal's check by hand: once the run has started, while it has a check that has not passed and is not
+ *  running (it ran on its own and failed, or never could). */
+function checkGoal(r: RunInfo): Button | null {
+  const v = r.check.verdict;
+  return r.stage !== "plan" && r.check.command && (v === "" || v === "failed")
+    ? { label: v ? "Check the goal again" : "Check the goal", act: "checkGoal", icon: "pass", main: true, title: `run the whole goal's check in the folder: ${r.check.command}` } : null;
 }
 
 /** What a step's pane offers once its run has started: Retry and Resume for one that failed or stopped, the click
- *  a step that leaves the machine waits for, Merge for a done step whose work is not back. */
+ *  a step that leaves the machine waits for, Merge for a done step whose work is not back; the goal's card, its check. */
 export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card">, r: RunInfo): Button[] {
+  if (t.card?.kind === "check") { const b = checkGoal(r); return b ? [b] : []; }
   if (r.stage === "plan" || t.card?.kind !== "step") return [];
   if (t.state === "came back") return [
     { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },

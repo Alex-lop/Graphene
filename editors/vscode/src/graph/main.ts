@@ -2235,7 +2235,7 @@ function cardPane(body: HTMLElement, t: TaskX) {
   const r = state?.runInfo;
   if (r && t.card!.kind === "step" && t.state === "came back" && t.note) div("pr-why", t.note, acts); // why it failed or stopped, in one line
   if (r) for (const b of stepActs(t, r)) button(b, t.id, acts);
-  if (r && t.card!.kind === "step" && !t.card!.session) return; // a step not started has no terminal yet
+  if (r && (t.card!.kind === "check" || (t.card!.kind === "step" && !t.card!.session))) return; // the goal's check, and a step not started, have no terminal
   button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,
            title: t.card!.side ? "this agent's own session in a terminal: its prompt, its words, each tool call, the end of its output" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
   if (agentCard(t) && t.card!.side) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,

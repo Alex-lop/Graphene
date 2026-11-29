@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { add, answer, checkRun, drop, editPrompt, goalDue, launchAct, runOfPage, link, pageEdit, planFromText, planText, rename, runEdit, stepOf, unlink, withPlan, type Acts, type FromRunPage } from "../src/runs/edit.ts";
+import { add, answer, checkRun, drop, editPrompt, goalDue, goalOnItsOwn, launchAct, runOfPage, link, pageEdit, planFromText, planText, rename, runEdit, stepOf, unlink, withPlan, type Acts, type FromRunPage } from "../src/runs/edit.ts";
 import { drafted, type Plan, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
@@ -136,7 +136,7 @@ test("the pane's fields as the plan's edits: title, prompt, files, check, waits,
   assert.deepEqual(checkRun({ type: "run", act: "mergeAll", id: "r1/s1", value: "x" }, r), { type: "run", act: "mergeAll", id: "", value: null });
 });
 
-test("each act the page sends for a run, and what the launcher is asked: the goal's check once after the last merge", async () => {
+test("each act the page sends for a run, and what the launcher is asked", async () => {
   const calls: string[] = [];
   const r = run(), merged = (x: Run, ids: string[]): Run => ({ ...x, steps: x.steps.map((s) => ({ ...s, merged: ids.includes(s.id) })) });
   const l: Acts = {
@@ -152,15 +152,32 @@ test("each act the page sends for a run, and what the launcher is asked: the goa
   const go = (act: string, id = "") => launchAct(l, r, checkRun({ type: "run", act, id }, r) as FromRunPage);
   assert.equal((await go("run"))!.stage, "run");
   await go("stop"); await go("retry", "r1/s2"); await go("resume", "r1/s2"); await go("approve", "r1/s4");
-  await go("merge", "r1/s1");
-  assert.equal((await go("merge", "r1/s4"))!.checked, "passed");
+  await go("merge", "r1/s1"); await go("merge", "r1/s4");
   await go("mergeAll"); await go("checkGoal");
   assert.equal(await launchAct(l, r, { type: "run", act: "title", id: "r1/s1", value: "x" }), null);
-  assert.deepEqual(calls, ["start", "stop", "retry s2", "resume s2", "approve s4", "merge s1", "merge s4", "checkGoal", "mergeAll", "checkGoal", "checkGoal"]);
-  assert.equal(goalDue(merged(r, ["s1", "s2", "s3", "s4"])), true);
-  assert.equal(goalDue({ ...merged(r, ["s1", "s2", "s3", "s4"]), checked: "failed" }), false, "once");
-  assert.equal(goalDue({ ...merged(r, ["s1", "s2", "s3", "s4"]), check: null }), false);
-  assert.equal(goalDue(merged(r, ["s1"])), false);
+  assert.deepEqual(calls, ["start", "stop", "retry s2", "resume s2", "approve s4", "merge s1", "merge s4", "mergeAll", "checkGoal"]);
+});
+
+test("the whole goal's check runs on its own once the work on this machine has landed, before the step that leaves it, and once", async () => {
+  const r = { ...run(), stage: "run" as const }, calls: string[] = [];
+  const at = (x: Run, ids: string[], over: Partial<Run["steps"][number]>) => ({ ...x, steps: x.steps.map((s) => (ids.includes(s.id) ? { ...s, ...over } : s)) });
+  const l = { checkGoal: async (x: Run) => { calls.push(x.id); return { ...x, checked: "passed" as const }; } };
+  // s4 pushes: it asks for its click after the check, so the check does not wait for it
+  const landed = at(at(r, ["s1", "s2", "s3"], { state: "done", merged: true }), ["s4"], { state: "asks" });
+  assert.equal(goalDue(landed), true);
+  assert.equal(goalDue(at(landed, ["s3"], { merged: false })), false, "a done step not merged has not landed");
+  assert.equal(goalDue({ ...landed, checked: "failed" }), false, "once");
+  assert.equal(goalDue({ ...landed, check: null }), false);
+  // outside git nothing merges: done is landed
+  const noGit = at({ ...r, base: "" }, ["s1", "s2", "s3"], { state: "done" });
+  assert.equal(goalDue(noGit), true);
+  assert.equal(goalDue(at(noGit, ["s2"], { state: "working" })), false);
+  assert.equal(goalDue(r), false, "drafted");
+  const asked = new Set<string>();
+  assert.equal((await goalOnItsOwn(l, landed, asked))!.checked, "passed");
+  assert.equal(goalOnItsOwn(l, landed, asked), null, "two folds that come together run it once");
+  assert.equal(goalOnItsOwn(l, at(r, ["s1"], { state: "done", merged: true }), new Set()), null);
+  assert.deepEqual(calls, ["r1"]);
 });
 
 test("a run's page names its run in its saved state, so two runs with one goal never swap pages", () => {

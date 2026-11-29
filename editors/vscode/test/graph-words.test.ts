@@ -636,7 +636,7 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.equal(mainAct(work)?.label, "Stop");
   const left = review.tasks.some((t) => t.card?.kind === "step" && t.state === "done" && !review.runInfo!.merged.includes(t.id.split("/")[1]!));
   assert.equal(mainAct(review)?.label, left ? "Merge all" : undefined);
-  assert.equal(runMain({ ...review.runInfo!, base: "" }, review.tasks), null, "outside git nothing merges");
+  assert.equal(runMain({ ...review.runInfo!, base: "" }, review.tasks)?.act, review.runInfo!.check.verdict === "passed" ? undefined : "checkGoal", "outside git nothing merges");
   const step = (state: string, needs_you = false) => ({ id: "r1/s2", state, needs_you, card: { kind: "step" } }) as never;
   const at = (stage: "plan" | "run" | "review", merged: string[] = []) => ({ ...work.runInfo!, stage, merged, base: "main" });
   assert.deepEqual(stepActs(step("came back"), at("run")).map((b) => b.act), ["retry", "resume"]);
@@ -646,6 +646,17 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.deepEqual(stepActs(step("proposed"), at("plan")), []);
   assert.deepEqual(stepActs(step("running"), at("run")), []);
   for (const b of [...stepActs(step("came back"), at("run")), runMain(at("review"), [step("done")])!]) assert.ok(RUN_PRESS.includes(b.act), b.act);
+  // the whole goal's check by hand: outside git at Review, or again once it failed, in the header and on its card
+  const goal = (verdict: "" | "failed" | "passed" | "running", base = "main", stage: "run" | "review" = "review") =>
+    ({ ...work.runInfo!, stage, base, merged: ["s1", "s2"], check: { command: "uv run pytest", verdict, line: "" } });
+  const card = { id: "r1/check", state: "waiting", needs_you: false, card: { kind: "check" } } as never;
+  assert.equal(runMain(goal("", ""), [step("done")])?.act, "checkGoal", "outside git nothing merges: the check is pressed");
+  assert.equal(runMain(goal("failed"), [])?.label, "Check the goal again");
+  assert.equal(runMain(goal("passed"), []), null);
+  assert.equal(runMain(goal("running"), []), null);
+  assert.deepEqual(stepActs(card, goal("failed", "main", "run")).map((b) => b.act), ["checkGoal"], "with a step still asking you");
+  assert.deepEqual(stepActs(card, { ...goal(""), stage: "plan" }), []);
+  assert.ok(RUN_PRESS.includes("checkGoal"));
 });
 
 test("the region round a run's plan says where its agents work: a worktree each, or one at a time outside git", async () => {

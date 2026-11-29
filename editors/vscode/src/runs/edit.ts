@@ -173,26 +173,37 @@ export function runEdit(run: Run, m: FromRunPage): Run | null {
 /** What the launcher does (launch.ts `Launcher`), as a run's page asks for it. */
 export type Acts = Pick<Launcher, "start" | "stop" | "retry" | "resume" | "approve" | "merge" | "mergeAll" | "checkGoal">;
 
-/** Whether the whole goal's check is due on its own: every step merged, the run has a check, and it has not run. */
-export const goalDue = (run: Run): boolean => Boolean(run.check) && !run.checked && run.steps.length > 0 && run.steps.every((s) => s.merged);
+/** Whether the whole goal's check is due on its own: the run has a check that has not run, and the work on this
+ *  machine has landed, as the drawing has it: every step that does not leave the machine merged, or done in a folder
+ *  outside git, where nothing merges. A step that leaves comes after the check, so it is not waited for. */
+export const goalDue = (run: Run): boolean => {
+  const here = run.steps.filter((s) => !s.leaves);
+  return Boolean(run.check) && !run.checked && here.length > 0 && here.every((s) => s.merged || (!run.base && s.state === "done"));
+};
 
-/** A run's own message that the launcher does, done: Run starts, Stop stops, and so on; after a merge that brought
- *  the last step back, the whole goal's check, once. The run as it is after; null for an act that is not one. */
+/** The whole goal's check on its own, as a run is folded again (after a merge, or a step done outside git): once a
+ *  run, `asked` the runs it was asked of in this window, so two folds that come together do not run it twice. */
+export function goalOnItsOwn(l: Pick<Acts, "checkGoal">, run: Run, asked: Set<string>): Promise<Run> | null {
+  if (!goalDue(run) || asked.has(run.id)) return null;
+  asked.add(run.id);
+  return l.checkGoal(run);
+}
+
+/** A run's own message that the launcher does, done: Run starts, Stop stops, and so on. The run as it is after;
+ *  null for an act that is not one. The goal's check after the last merge is the host's (`goalOnItsOwn`). */
 export async function launchAct(l: Acts, run: Run, m: FromRunPage): Promise<Run | null> {
   const step = stepOf(run, m.id) ?? "";
-  let next: Run;
   switch (m.act) {
-    case "run": next = await l.start(run); break;
-    case "stop": next = await l.stop(run); break;
-    case "retry": next = await l.retry(run, step); break;
-    case "resume": next = await l.resume(run, step); break;
-    case "approve": next = await l.approve(run, step); break;
-    case "merge": next = await l.merge(run, step); break;
-    case "mergeAll": next = await l.mergeAll(run); break;
+    case "run": return l.start(run);
+    case "stop": return l.stop(run);
+    case "retry": return l.retry(run, step);
+    case "resume": return l.resume(run, step);
+    case "approve": return l.approve(run, step);
+    case "merge": return l.merge(run, step);
+    case "mergeAll": return l.mergeAll(run);
     case "checkGoal": return l.checkGoal(run);
     default: return null;
   }
-  return (m.act === "merge" || m.act === "mergeAll") && goalDue(next) ? l.checkGoal(next) : next;
 }
 
 /** A step's id from a card's task id, where the run has that step. */

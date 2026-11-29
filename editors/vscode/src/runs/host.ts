@@ -13,7 +13,7 @@ import { checkPage } from "../sessions/acts.ts";
 import { Follow } from "../sessions/follow.ts";
 import { Page, type Hub } from "../sessions/hub.ts";
 import type { Model } from "../sessions/model.ts";
-import { checkRun, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
+import { checkRun, goalOnItsOwn, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
 import { terminalOf, type Host, type Launcher } from "./launch.ts";
 import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
@@ -48,6 +48,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private readonly subs: vscode.Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
   private closing = false; // the window is going: a planner cancelled now was not cancelled by the person
+  private readonly goalAsked = new Set<string>(); // the runs whose whole goal's check ran on its own in this window
   private readonly changed = new vscode.EventEmitter<void>();
   /** A run was kept: Home lists the folder's runs again. */
   readonly onDidChange = this.changed.event;
@@ -98,11 +99,13 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     await this.draw(run.id);
   }
 
-  /** A run the launcher folded again (it has kept it already): drawn, and Home told. */
+  /** A run the launcher folded again (it has kept it already): drawn, and Home told; its work landed, the whole
+   *  goal's check, once. */
   changedRun(run: Run) {
     this.runs.set(run.id, run);
     this.changed.fire();
     void this.draw(run.id);
+    if (this.launcher) void goalOnItsOwn(this.launcher, run, this.goalAsked)?.catch((e: Error) => void vscode.window.showErrorMessage(`Graphene: ${e.message}`));
   }
 
   /** Every kept run of this folder that is at Run, taken up again by the launcher: a reload mid-run brings it back. */
