@@ -1013,6 +1013,7 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
   const [name, ...detail] = machineWords(r).split(" · "), label = root.appendChild(el("text", { class: "region-label here", x: 24, y: 29 }, name));
   if (detail.length) label.appendChild(el("tspan", { class: "detail" }, ` · ${detail.join(" · ")}`)); // its name in small capitals, its detail in sentence case
   if (r.stage !== "plan") return; // once Run is pressed the answers were sent: the pane says them
+  if (level === "compact") return; // a compact card wears its open question as its own badge line (rowBadge), drawn over this one
   for (const q of s.questions) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
