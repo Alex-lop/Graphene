@@ -57,10 +57,11 @@ export interface Want { mark: Mark; text: string }
 export interface Tally { landed: number; total: number; portion: number; marks: Mark[]; wants: Want[] }
 
 /** The count of a band's tasks, or the plan's: `3 of 6`, the ring's portion, the bar of marks, and the words
- *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does). */
+ *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does).
+ *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it. */
 export function tally(tasks: readonly Stated[]): Tally {
   const own = tasks.map(stateMark);
-  const landed = own.filter((m) => m === "landed").length;
+  const landed = own.filter((m) => m === "landed" || m === "over").length;
   const wants: Want[] = [];
   for (const word of [WORD.you, WORD.back, WORD.yours, ASKS]) {
     const mine = own.filter((m, i) => WANTS.includes(m) && markWord(m, tasks[i]) === word);

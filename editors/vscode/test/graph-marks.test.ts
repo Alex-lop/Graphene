@@ -65,6 +65,9 @@ test("a tally reads as a bar: landed first, then loudest first, and says in word
   assert.deepEqual(tally([]), { landed: 0, total: 0, portion: 0, marks: [], wants: [] }, "an empty plan: nothing, and no division by none");
   assert.deepEqual(tally(calm).wants, [], "nothing needs the person: no words");
   assert.equal(tally([step("done"), step("done", { id: "b" })]).portion, 1);
+  const card = { kind: "step" } as unknown as TaskX["card"];
+  const ran = tally([step("done", { card }), step("done", { id: "b", card }), step("waiting", { id: "c", card })]);
+  assert.deepEqual([ran.landed, ran.total], [2, 3], "a run's steps that are over count as done, as the header's totals do");
   const many = tally([step("review"), step("review", { id: "r2" }), step("running", { id: "w1", needs_you: true }), step("running", { id: "w2", needs_you: true }),
                      step("came back", { id: "b1" }), step("came back", { id: "b2" })]);
   assert.deepEqual(many.wants.map((w) => w.text), ["2 to review", "2 need help", "2 ask you"]);
