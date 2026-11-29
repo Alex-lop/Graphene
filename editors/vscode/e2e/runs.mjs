@@ -6,6 +6,7 @@
 // subscription of whoever runs it.
 //   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--keep]
 //   node runs.mjs --short --app cursor --width 1360 --height 860     steps 1 to 4, and the keyboard kept by a file
+//   node runs.mjs --beside --app cursor --width 1360 --height 860    all eight steps, the page beside that file
 // It fails when a step does not show what it should, and keeps a picture of each step under --out
 // (dev/process/runs/walk by default): <app>-01-plan.png and so on. The folders are scratch ones of its own
 // (/tmp/gr-walk-<n>): for Cursor, close() deletes the folder's entry under ~/.cursor/projects.
@@ -25,7 +26,7 @@ export const GOAL = "Grow this calculator, with tests that run with python3 -m u
 const CLAUDE = "command claude --model haiku --permission-mode default";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const appName = arg("--app", "code"), short = process.argv.includes("--short");
+const appName = arg("--app", "code"), short = process.argv.includes("--short"), beside = short || process.argv.includes("--beside");
 const out = path.resolve(arg("--out", path.join(L.ROOT, "dev", "process", "runs", "walk")));
 const vsix = arg("--vsix", null) ? path.resolve(arg("--vsix")) : L.findVsix();
 const width = Number(arg("--width", 1440)), height = Number(arg("--height", 900));
@@ -202,7 +203,7 @@ let session = null, failed = "";
 try {
   repository();
   if (refs()) throw new Error("the bare repository has refs before anything ran");
-  session = await L.launch(app, profile, dir, { width, height, args: short ? [path.join(dir, "notes.md")] : [] });
+  session = await L.launch(app, profile, dir, { width, height, args: beside ? [path.join(dir, "notes.md")] : [] });
   const page = session.page;
   say(`launched ${appName} ${session.size.width}x${session.size.height} on ${dir}, origin ${origin}`);
 
@@ -217,7 +218,7 @@ try {
   const asked = Date.now();
   const f = await until("the run's page", () => runFrame(page), 20000);
   let typing = null, keys = 0;
-  if (short) {
+  if (beside) {
     // the page beside the file, half the window each (the side bar shut), and the file typed in the whole time the
     // plan is made and drawn there: the page must not take the keyboard
     await L.palette(page, "View: Move Editor into Right Group");
@@ -230,7 +231,7 @@ try {
   await until("the plan drawn", async () => { const g = await read(f); return steps(g).length >= 3 && steps(g).every((c) => c.mark === "suggested") ? g : null; }, 240000);
   const planSecs = Math.round((Date.now() - asked) / 1000);
   await sleep(1200);
-  if (short) {
+  if (beside) {
     clearInterval(typing);
     await sleep(500);
     const file = await typed(page), landed = (file.text.match(/k/g) ?? []).length;
@@ -387,6 +388,7 @@ try {
     const before = await read(f);
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
+    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
     tending = null;
     const f7 = await until("the run's page back after a reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(before).length ? x : null; }, 60000);
     const after = await read(f7);
@@ -449,6 +451,7 @@ try {
     tending = null;
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
+    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
     const f7b = await until("the run's page back after the second reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(g8b).length ? x : null; }, 60000);
     const end = await read(f7b);
     say(`reloaded after: ${brief(end)}; stages ${JSON.stringify(end.stages)}; totals ${JSON.stringify(end.totals)}`);
