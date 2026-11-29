@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { checkLines, checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
+import { checkLines, checkMark, cornerMark, ownChip, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -136,6 +136,19 @@ test("a step's own check, run once its turn ended, is its chip's tick or cross w
   assert.deepEqual([ran("passed", "done").checked.after, checkMark(ran("passed", "done")).box], ["passed", "passed"]);
   assert.deepEqual([ran("failed", "failed").checked.after, checkMark(ran("failed", "failed")).box], ["failed", "failed"]);
   assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
+});
+
+test("a step's chip once its own check ran: its suite and verdict in words as a receipt names the suite, else its command cut at whole words; its hover the whole command and its line", () => {
+  const s4 = (check: string, checked: "passed" | "failed" | "", checkLine = "") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: checked === "failed" ? "failed" : checked ? "done" : "working", session: "u4", check, checked, checkLine } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual(ownChip(s4("python3 -m unittest discover -s tests -v", "passed", "Ran 3 tests in 0.001s, OK"), 18),
+                   { words: "unittest passed", hover: "python3 -m unittest discover -s tests -v · Ran 3 tests in 0.001s, OK" });
+  assert.equal(ownChip(s4("uv run pytest -q tests/test_a.py", "failed", "1 failed in 0.20s"), 18)!.words, "pytest failed");
+  assert.equal(ownChip(s4("npm ci && npm test", "passed"), 18)!.words, "npm test passed");
+  assert.deepEqual(ownChip(s4("grep -q Usage README.md", "passed"), 18), { words: "grep -q Usage…", hover: "grep -q Usage README.md" }, "no suite: its command, whole words first");
+  assert.equal(ownChip(s4("test -f x", "failed"), 18)!.words, "test -f x");
+  assert.equal(ownChip(s4("python3 -m unittest", ""), 18), null, "not run yet: the chip it has now");
 });
 
 test("a step merged over its own check that failed wears its cross, never its session's pytest passed, and is not counted done", () => {

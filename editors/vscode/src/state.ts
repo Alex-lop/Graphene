@@ -82,6 +82,10 @@ export interface Task {
    *  past the "leaves your machine" line and waits for your approval. */
   command: string | null;
   leaves: boolean;
+  /** A run's step's own check: the suite it runs, as a receipt names it ("" for none known), and the line its last run
+   *  ended on. */
+  suite?: string;
+  checkLine?: string;
   /** What the snapshot does not say and `graphene plan --json` does (`withContracts`): the attempts set on the
    *  task itself (null: unset, the limits' number decides), whether it waits for your approval and whose it
    *  is ("agent", or a person's name). `signoff` null and `owner` "": not read yet. */
@@ -354,6 +358,7 @@ export function parseTask(r: Raw): Task {
     tokens: tokens && { read: int(tokens.read, 0), cached: num(tokens.cached), written: int(tokens.written, 0), turns: int(tokens.turns, 0) },
     held: { state: held === "refused" || held === "caught" || held === "none" ? held : "", by: str(obj(r.held).by) },
     command: optStr(r.command), leaves: bool(r.leaves),
+    ...(typeof r.suite === "string" ? { suite: r.suite } : {}), ...(typeof r.checkLine === "string" ? { checkLine: r.checkLine } : {}),
     planned: null, signoff: null, owner: "",
     ...(r.card && typeof r.card === "object" ? { card: parseCard(obj(r.card)) } : {}),
   };

@@ -4,6 +4,7 @@
 import type { StepDiff } from "./merge.ts";
 import { parseState, tokensOf, type Changed, type Card, type Sent, type State, type Usage, type Word } from "../state.ts";
 import type { Model } from "../sessions/model.ts";
+import { suiteOf } from "../sessions/receipt.ts";
 import { cards, status } from "../sessions/snapshot.ts";
 import type { Run, Step, StepState } from "./types.ts";
 
@@ -97,7 +98,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     // its own check, run by Graphene in its worktree once its turn ended: a tick or a cross on its chip when its session
     // ran no test of its own to say it (`grep -q Usage README.md` passed, and the card read as a check never run)
     const after = s.checked === "passed" || s.checked === "failed" ? s.checked : null;
-    Object.assign(t, { checked: { before: null, after }, scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: [s.why || s.conflict, s.left].filter(Boolean).join(" · "),
+    Object.assign(t, { checked: { before: null, after }, scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, suite: s.check ? suiteOf(s.check) : "", checkLine: s.checkLine, leaves: s.leaves, why: [s.why || s.conflict, s.left].filter(Boolean).join(" · "),
                        note: s.why || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
