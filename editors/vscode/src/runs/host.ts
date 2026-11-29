@@ -12,7 +12,7 @@ import { claudeHome, encoded, type Found } from "../sessions/find.ts";
 import { Follow } from "../sessions/follow.ts";
 import { Page, type Hub } from "../sessions/hub.ts";
 import type { Model } from "../sessions/model.ts";
-import { checkRun, pageEdit, planFromText, planText, withPlan } from "./edit.ts";
+import { checkRun, editPrompt, pageEdit, planFromText, planText, stepOf, withPlan } from "./edit.ts";
 import { startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
 import { FileStore } from "./store.ts";
@@ -216,8 +216,8 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private async own(run: Run, act: string, task: string, value: string | boolean | null) {
     switch (act) {
       case "prompt": {
-        const step = run.steps.find((s) => `${run.id}/${s.id}` === task);
-        return step && step.state === "drafted" && typeof value === "string" && value.trim() ? this.save({ ...run, steps: run.steps.map((s) => (s === step ? { ...s, prompt: value } : s)) }) : undefined;
+        const next = editPrompt(run, stepOf(run, task) ?? "", String(value));
+        return next !== run ? this.save(next) : undefined;
       }
       case "stopAfterPlan": return this.save({ ...run, stopAfterPlan: value === true });
       case "cancel": return this.planning.get(run.id)?.cancel();

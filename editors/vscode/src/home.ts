@@ -12,10 +12,10 @@ import type { Session } from "./session.ts";
 import type { Hub } from "./sessions/hub.ts";
 import { runLine } from "./runs/snapshot.ts";
 import type { Run } from "./runs/types.ts";
+import type { Task } from "./state.ts";
 
 /** The folder's runs, for Home's list and its New run… (runs/host.ts `Runs`). */
 export interface RunsForHome { list(): Promise<Run[]>; show(id: string): Promise<void>; onDidChange: vscode.Event<void> }
-import type { Task } from "./state.ts";
 
 type Last = { n: number; lines: string[]; bad: boolean; key?: boolean };
 
