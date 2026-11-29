@@ -157,9 +157,12 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     for (const { id, cwd } of ids) {
       if (!id) continue;
       this.hub.theirs.add(id);
+      // the file as the hub found it (a folder under a link, /tmp on a Mac, is kept under its real path), else where it will be
+      const known = this.hub.found.find((x) => x.id === id);
+      if (!known && !this.follows.get(id)?.model.last) void this.hub.scan(); // a new session: the hub's next look finds its file
       let f = this.follows.get(id);
-      if (!f) {
-        const found: Found = { agent: "claude", file: path.join(claudeHome(), "projects", encoded(cwd), `${id}.jsonl`), id, cwd, mtime: 0, size: 0 };
+      if (!f || (known && f.found.file !== known.file)) {
+        const found: Found = known ?? { agent: "claude", file: path.join(claudeHome(), "projects", encoded(cwd), `${id}.jsonl`), id, cwd, mtime: 0, size: 0 };
         this.follows.set(id, f = new Follow(found));
       }
       await f.read().catch(() => false);
