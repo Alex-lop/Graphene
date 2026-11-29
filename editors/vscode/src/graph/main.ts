@@ -2864,10 +2864,10 @@ function wire() {
   pause.hidden = true;
   pause.title = "On: the plan is drawn and waits for Run. Off: it runs once it is drawn";
   pause.append(document.createElement("i"), STOP_AFTER);
+  // it asks the host, and the host's next state sets it (`header`): a switch that flipped itself would say it is
+  // off while the run still stops after its plan
   pause.addEventListener("click", () => {
-    const on = pause.getAttribute("aria-checked") !== "true";
-    pause.setAttribute("aria-checked", String(on));
-    api.postMessage({ type: "act", act: "stopAfterPlan", id: state?.runInfo?.id ?? "", value: on });
+    api.postMessage({ type: "act", act: "stopAfterPlan", id: state?.runInfo?.id ?? "", value: pause.getAttribute("aria-checked") !== "true" });
   });
   const totals = div("", undefined, document.querySelector("header")!); // the page's totals, at its right (`header`)
   totals.id = "totals";

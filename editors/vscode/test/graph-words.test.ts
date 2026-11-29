@@ -585,3 +585,10 @@ test("a run's header: its goal and its own stepper, never a session's line", () 
   assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working · 1 needs you", "Review"]);
   assert.equal(totalsLine(run.totals!), "2 done · 1 working · 2 waiting · 1 needs you · 109k tokens · ≈$0.54");
 });
+
+test("the Stop after the plan switch is set by the host's state, never by its own click", () => {
+  const main = readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8");
+  const click = main.slice(main.indexOf('pause.addEventListener("click"'), main.indexOf("});", main.indexOf('pause.addEventListener("click"')));
+  assert.match(click, /act: "stopAfterPlan"/);
+  assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
+});
