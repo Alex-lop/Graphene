@@ -130,6 +130,7 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   const s = runSnapshot(run({ steps: [...run().steps, push] }), new Map(), NOW);
   const goal = s.tasks.find((t) => t.id === "r1/check")!;
   assert.equal(goal.title, "The whole goal");
+  assert.deepEqual([goal.agent, goal.card!.sent?.prompt], ["the goal's check", "python -m pytest -q"], "no agent ran it: the pane says the goal's check, and its command whole");
   assert.deepEqual(goal.needs, ["r1/s4"], "not the push: it waits for nothing of the goal's check");
   assert.equal(goal.check, "python -m pytest -q");
   assert.equal(goal.note, "runs once every step has landed");

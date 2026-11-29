@@ -17,7 +17,7 @@ const WORD: Record<StepState, { state: Word; needs_you?: boolean }> = {
 };
 
 /** The whole goal's check, the canvas's last card: its title, and its line under it. */
-export const GOAL_CARD = "The whole goal";
+export const GOAL_CARD = "The whole goal", GOAL_BY = "the goal's check";
 export const goalNote = (run: Pick<Run, "check" | "checked" | "checkLine">): string =>
   !run.check ? "the plan names no check" : run.checked === "running" ? "checking the whole goal…"
     : run.checked ? run.checkLine || run.checked : "runs once every step has landed"; // its line alone: its border and its foot say the verdict
@@ -94,8 +94,10 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     const verdict = run.checked;
     const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
       : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };
-    const c = base(taskId(run, "check"), GOAL_CARD, run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), "", "");
-    Object.assign(c, { command: run.check, check: run.check, needs: leaves, note: goalNote(run) });
+    // no agent ran it: Graphene did, in the folder, so its pane says "the goal's check · passed", the command whole
+    // in its Prompt tab and the line that shows it under the card
+    const c = base(taskId(run, "check"), GOAL_CARD, run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), run.check ?? "", "check");
+    Object.assign(c, { agent: GOAL_BY, command: run.check, check: run.check, needs: leaves, note: goalNote(run) });
     add(c);
     for (const l of leaves) edges.push([l, c.id as string, "needs"]);
   }
