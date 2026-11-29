@@ -19,9 +19,7 @@ import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from 
 /** One of the editor's terminals. `session`: the session Graphene started in it ("" for anyone else's). `stop`: its
  *  Claude Code ended (its turn interrupted, the tool it runs with it, then the session left) and the terminal closed;
  *  where it is missing, `dispose` alone. */
-export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void; stop?(): void;
-  /** Whether a command runs in it (its shell has a child): false once Claude Code has exited; missing, not known. */
-  running?(): Promise<boolean> }
+export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void; stop?(): void }
 
 /** What the launcher needs of the editor. */
 export interface Host {
@@ -35,9 +33,13 @@ export interface Host {
 
 /** The command a step's terminal is sent. The prompt is read from its file, so no prompt is ever cut or mangled
  *  by the shell's quoting, and comes after `--`, so one that starts with "-" is not taken for an option (2.1.332
- *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. */
-export function startLine(o: { session: string; title: string; settings: string; promptFile: string; claude?: string }): string {
-  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"`;
+ *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. Once it
+ *  exits, however it exits, the same line notes it in the run's `events` file, so its end is known in any editor
+ *  and only once it has run (no `$?`, which fish will not parse). */
+export function startLine(o: { session: string; title: string; settings: string; promptFile: string; events: string; claude?: string }): string {
+  const exited = quote(`{"at":"%s","g":{"kind":"exited","session":"${o.session}"}}\\n`);
+  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"` +
+    `; printf ${exited} "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> ${quote(o.events)}`;
 }
 
 /** The command that takes a step's session up again in a terminal, with the same hooks. */
@@ -100,8 +102,6 @@ export class Launcher {
   private home: string;
   /** How long a started session may say nothing before its step says so. */
   silentMs = 30_000;
-  /** How often a started session that has said nothing yet has its terminal looked at. */
-  lookMs = 5_000;
 
   constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude", home = homedir()) {
     this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude; this.home = home;
@@ -200,18 +200,13 @@ export class Launcher {
     this.sessions.set(session, run.id);
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
-    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
-    // where no shell integration sees it end: until its first line, its terminal is looked at every few seconds, and a
-    // shell with nothing running in it is Claude Code gone (No to the trust question); a session with no line and no
-    // file a while after its start says so
-    const look = (left: number) => { const wait = Math.min(this.lookMs, left); setTimeout(() => void (async () => {
+    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, events, claude: this.claude }));
+    // a session with no line and no file a while after its start says so (its line notes its exit itself)
+    setTimeout(() => void (async () => {
       if ((await this.events(run)).some((e) => e.hook !== undefined && e.session === session)) return;
-      if (t.running && !(await t.running())) return void await this.add(run.id, { kind: "exited", session });
-      if (left > wait) return look(left - wait);
       if (existsSync(await sessionFile(cwd, session, this.home))) return;
       await this.add(run.id, { kind: "silent", session });
-    })().catch(() => undefined), wait).unref(); };
-    look(this.silentMs);
+    })().catch(() => undefined), this.silentMs).unref();
   }
 
   /** The run as it is now: as stored (the caller's copy may be older), folded with its events. */

@@ -85,9 +85,9 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   const [t1, t2] = host.made as Fake[];
   assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".graphene/steps/r1/s1")]);
   const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
-  assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
+  assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile, events: l.files(r).events })]);
   assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nOnce your turn ends, this step is checked with this command, run where you work: test -f a.py\nIt is done when that passes.\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
-  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"$/);
+  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"; printf .+ >> '.+\.events\.jsonl'$/);
   assert.ok(JSON.parse(readFileSync(settings, "utf8")).hooks.PermissionRequest);
 
   commit(t1!.cwd, "a.py", "a\n");
@@ -242,8 +242,9 @@ test("a folder Claude Code was never told to trust (nor any folder above it) is 
 });
 
 test("a step's terminal is sent its id, its title, its hooks and its prompt from a file after --, each quoted for the shell", () => {
-  assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md" }),
-    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' -- "$(cat '/s/u1.prompt.md')"`);
+  assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md", events: "/s/r1.events.jsonl" }),
+    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' -- "$(cat '/s/u1.prompt.md')"` +
+    `; printf '{"at":"%s","g":{"kind":"exited","session":"u1"}}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> '/s/r1.events.jsonl'`);
   assert.equal(resumeLine({ session: "u1", settings: "/s/r1.settings.json" }), "command claude --resume u1 --settings '/s/r1.settings.json'");
 });
 
@@ -346,17 +347,19 @@ test("No to the trust question: the step is stopped, its line says where it exit
   assert.doesNotMatch(prompt, /earlier try|trust/);
 });
 
-test("where no shell integration sees it end, No to the trust question is seen by its shell having nothing running: stopped, with its line", async () => {
+test("a step's start line notes its Claude Code's exit itself, once it has run, in a real shell: in any editor, the step is stopped", async () => {
   const folder = repo();
-  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")], []);
-  l.lookMs = 10;
-  const quit = new Set<string>(); // the terminals whose Claude Code has gone
-  const made = host.terminal.bind(host);
-  host.terminal = (o) => Object.assign(made(o), { running: async () => !quit.has(o.session) });
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);
   let r = await l.start(run);
-  quit.add(r.steps[0]!.session);
+  // a shell slow to read its startup files has not run the line yet: nothing is noted, the step works on
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working", s2: "working" }, ""]);
+  const line = (host.made[0] as Fake).sent[0]!.replace(/^command claude /, "false "); // Claude Code exiting at once, as at No
+  for (const shell of ["sh", "bash", "zsh"]) {
+    try { execFileSync("which", [shell]); } catch { continue; }
+    execFileSync(shell, ["-c", line], { cwd: r.steps[0]!.worktree });
+  }
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
-  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "stopped", s2: "needs you" }, EXITED_AT_TRUST]);
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "stopped", s2: "working" }, EXITED]);
 });
 
 test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {
