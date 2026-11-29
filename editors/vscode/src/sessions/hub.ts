@@ -16,7 +16,7 @@ import { note, show, since, unexplained, type Note } from "./git.ts";
 import { receipt } from "./receipt.ts";
 import { empty, fold, type Model } from "./model.ts";
 import { Replay } from "./replay.ts";
-import { info, QUIET, snapshot, status, type Live } from "./snapshot.ts";
+import { info, OUT, QUIET, snapshot, status, type Live } from "./snapshot.ts";
 import { runs } from "./term.ts";
 import { codexMayHave, processes, Terminals, terminalOf } from "./terminals.ts";
 
@@ -219,12 +219,13 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
 
   /** How many of the folder's sessions are at work, by the rule their pages go by (snapshot.ts `status`: a turn
    *  that ended is over, whatever its process's record says). Only a session with a process, or a line written
-   *  not long ago, is read for it: as a page in front has it, else at a glance. */
+   *  in the last half hour (past it, that rule says no session works), is read for it: as a page in front has it,
+   *  else at a glance. */
   async working(): Promise<number> {
     const now = Date.now(), shown = this.pages.filter((p) => p.panel.visible).flatMap((p) => p.follows);
     let n = 0;
     for (const f of this.found.slice(0, LISTED)) {
-      if (this.theirs.has(f.id) || (!this.live.has(f.id) && now - f.mtime > QUIET)) continue; // a run's: counted by its steps (runs/host.ts working)
+      if (this.theirs.has(f.id) || (!this.live.has(f.id) && now - f.mtime > OUT)) continue; // a run's: counted by its steps (runs/host.ts working)
       const drawn = shown.find((x) => x.found.file === f.file)?.model; // a page that has just opened has read nothing yet
       const m = drawn?.last ? drawn : await this.glance(f);
       if (status(m, now, this.lives.get(m.id)) === "working") n++;
@@ -275,7 +276,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       const m = drawn?.last || drawn?.touched ? drawn : await this.glance(f); // a page that has just opened has read nothing yet
       out.push(info(m, status(m, now, this.lives.get(m.id)), this.live.has(m.id)));
     }
-    for (const file of [...this.glanced.keys()]) if (!newest.some((f) => f.file === file)) this.glanced.delete(file);
+    for (const seen of [this.glanced, this.behind]) for (const file of [...seen.keys()]) if (!newest.some((f) => f.file === file)) seen.delete(file);
     return out;
   }
   private glanced = new Map<string, { size: number; model: Model }>(); // the listed sessions no page follows
@@ -294,8 +295,17 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       this.glanced.set(f.file, g);
     }
     g.model.touched = f.mtime; // its file's last write, as a page's has it: the only clock a Cursor session has past its request
-    return g.model;
+    // its last request left an agent: whether that agent still works is in the agent's own file, which a glance does not
+    // read, so it is read as its page reads it (follow.ts), and Home and the status bar say what that page says
+    const t = g.model.turns.at(-1), behind = f.agent !== "codex" && t && g.model.subs.some((s) => s.turn === t.n) && Date.now() - f.mtime < OUT;
+    if (!behind) { this.behind.delete(f.file); return g.model; }
+    // ponytail: the whole file read once, then only what is new, as a page has it; for the few listed sessions whose last request launched an agent
+    let w = this.behind.get(f.file);
+    if (!w) this.behind.set(f.file, (w = new Follow(f)));
+    await w.read();
+    return w.model;
   }
+  private readonly behind = new Map<string, Follow>(); // the listed sessions no page follows whose last request launched an agent
 
   /** The page that draws a session, made if there is none; with no session named, the folder's newest, or an
    *  empty page. `quiet`: nobody asked for it (it opens by itself), so it leaves the keyboard where it is, and
