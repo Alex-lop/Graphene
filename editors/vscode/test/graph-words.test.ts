@@ -595,7 +595,7 @@ test("the Stop after the plan switch is set by the host's state, never by its ow
   assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
 });
 
-import { failedWords, flagsFold, flagsWords, receiptLine } from "../src/graph/words.ts";
+import { failedWords, flagsFold, flagsWords, receiptLine, topFlag } from "../src/graph/words.ts";
 import type { Receipt } from "../src/state.ts";
 
 const UTC = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() + d.getTimezoneOffset() * 60_000); }; // the clock read as UTC, whatever the machine's zone
@@ -669,4 +669,12 @@ test("the region round a run's plan says where its agents work: a worktree each,
   assert.equal(machineWords({ base: "main", worktrees: 1, stage: "review" }), "This machine · 1 worktree, one per agent");
   assert.equal(machineWords({ base: "main", worktrees: 0, stage: "plan" }), "This machine · a worktree for each step");
   assert.equal(machineWords({ base: "", worktrees: 0, stage: "run" }), "This machine · one step at a time, in the folder");
+});
+
+test("a card's badge says its flag most worth a look and how many of its kind, the rest left to its pane", () => {
+  const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
+  const r = (...flags: ReturnType<typeof f>[]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
+  assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "delete ×22");
+  assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "force push");
+  assert.equal(topFlag(r()), "");
 });

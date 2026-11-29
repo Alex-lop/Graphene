@@ -93,8 +93,10 @@ const foot = (p, title) => p.frame.evaluate((t) => {
   const bare = (s) => (s ?? "").replace(/[\s…]+/g, "");
   const card = [...document.querySelectorAll("#view g.task")].find((g) => bare(t).startsWith(bare(g.querySelector("text.title")?.textContent).slice(0, 12)));
   const lane = [...document.querySelectorAll("#lanes:not([hidden]) .lane")].find((r) => r.querySelector(".l-title")?.textContent.startsWith(t));
-  // on a card the foot's words are cut to its width, and its hover has them whole
-  return card?.querySelector(".foot title")?.textContent ?? card?.querySelector(".foot-v")?.textContent ?? lane?.querySelector(".l-scope")?.textContent ?? "";
+  // on a card the foot's words are cut to its width, and its hover has them whole; its flag is the badge over it
+  const words = card?.querySelector(".foot title")?.textContent ?? card?.querySelector(".foot-v")?.textContent ?? lane?.querySelector(".l-scope")?.textContent ?? "";
+  const badge = card?.querySelector(".card-badge.flag text")?.textContent ?? "";
+  return [words, badge].filter(Boolean).join(" · ");
 }, title.slice(0, 14));
 /** The pane of the chosen card: the files it changed, the tests it ran, what is worth a second look, what git says. */
 const receiptOf = (p) => p.frame.evaluate(() => {

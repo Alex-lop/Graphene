@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -72,6 +72,7 @@ const AWAY_TOP = 48; // and under the region's label
  *  it) and between the two regions (the gate's pill clear of both frames), taken as wide as the tab still holds whole
  *  cards at a size they read at, the first of these that does; strict mode keeps its own (`DIMS`, `AWAY_GAP`). */
 const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate: 76 }, { gapX: 40, gate: 60 }, { gapX: 36, gate: 44 }, { gapX: 34, gate: 20 }];
+const BADGE = 30; // the room over a card for its badge (`badgeOf`), and the layout keeps it clear (layout.ts `above`)
 const FAN = 4; // a fan of more agents than this stands in columns of this many (layout.ts `fan`)
 const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear of its label, and of a question's badge over a step
 /** The narrow view by default: lanes read better than a downward graph at 280 to 400 px (lane 1's notes). */
@@ -193,7 +194,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w, h: h + (n ? FORK_H * n + 6 : 0) };
+    return { id: t.id, band: t.parent ?? "", w, h: h + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -1259,6 +1260,25 @@ function tile(grp: SVGGElement, by: { kind: string; mark: string; label: string 
  *  its state's mark on its corner. From afar (the compact level) it is a row instead. The group says its mark
  *  (`data-mark`: graph.css colours by it) and the attempts it is set to and has not started (`data-attempts`),
  *  for a script to read as a person reads `3 agents at once`. */
+/** What a card on a session's or a run's page carries in a badge over it: what it asks, whole, when it needs you
+ *  and the page knows what for (its note); else its flag most worth a look (`delete ×22`), the rest in its pane.
+ *  A run's plan question has its own badge (`runRegion`). Strict mode: none. */
+function badgeOf(s: StateX, t: TaskX): { kind: "ask" | "flag"; text: string } | null {
+  if (!(s.sessions || s.runInfo) || s.replay) return null;
+  if (wanting([t]).length && t.note && !questionOn(s, t.id)) return { kind: "ask", text: t.note };
+  const flag = t.card?.receipt ? topFlag(t.card.receipt) : "";
+  return flag ? { kind: "flag", text: flag } : null;
+}
+
+function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }, down: boolean) {
+  const g = grp.appendChild(el("g", { class: `card-badge ${b.kind}`, transform: `translate(0 ${-BADGE + 2})` }));
+  const box = g.appendChild(el("rect", { x: 0, y: 0, width: BOX_W, height: 22, rx: 6 }));
+  const words = b.kind === "ask" ? `? ${b.text}` : b.text, most = down ? BOX_W / 2 - 12 : BOX_W + D.gapX - 12, text = g.appendChild(el("text", { x: 9, y: 15 }, words));
+  fitText(text, most - 18);
+  box.setAttribute("width", String(Math.min(most, (text.getComputedTextLength() || words.length * 6.5) + 18)));
+  g.appendChild(el("title", {}, b.kind === "ask" ? `what it asks: ${b.text}` : `${b.text}: a fact of its receipt, each one in its pane`));
+}
+
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
   grp.replaceChildren();
@@ -1277,7 +1297,8 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // its foot, and its line has nothing to add
   const waits = goal ? (ran ? "" : t.note) : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : "";
   const planCard = t.card?.kind === "plan" && Boolean(t.note); // the plan's count is its chip, not a line under it
-  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal || planCard ? "" : cardLine(t, n, asked));
+  const badge = state ? badgeOf(state, t) : null; // what it asks is said whole over it, not again under it
+  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal || planCard || badge?.kind === "ask" ? "" : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
   const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
@@ -1294,6 +1315,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   }
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
   frame(grp, fh, t.id === selected);
+  if (badge) drawBadge(grp, badge, down); // laid downward, left of the line into the card's top, cut there (its hover has it whole)
   tile(grp, by);
   const corner = cornerMark(t); // its state's mark, inside the card at its title's right, as a row has it at its left
   // a session's or a run's card: its mark on its top-right corner, as the canvas has it, and its title the card's width
@@ -1360,7 +1382,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     grp.appendChild(chip);
   });
   // a card's foot as the canvas's: what it says today (its tests, its flags), then files · time · cost
-  const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "");
+  const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n, t.state === "running") : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "");
   // the goal's before its check ran: its chip and its line say it, as the canvas's, and no foot repeats it with the not-run mark
   if (!goal || ran) cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
   if (term) { // an agent's Open in terminal: a button inside its card, at its foot's right, its foot's words kept clear of it

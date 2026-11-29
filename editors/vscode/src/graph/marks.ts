@@ -3,7 +3,7 @@
 // chip's latest fact, and the one act a card wears. A mark is drawn only for what a field of the snapshot
 // says (state.ts); the words are words.ts's and `SAY`'s. No DOM here, so `node --test` reads them.
 import { SAY, type Goal, type Receipt } from "../state.ts";
-import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, flagsWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
+import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
 
 /** The one mark a step's state wears, the same shape at every size: a circle is the run's own business
  *  (waiting, ready, working, landed, suggested), a diamond is the person (you, yours), a triangle is trouble (back). */
@@ -182,8 +182,9 @@ export function receiptMark(r: Receipt | null | undefined): CheckMark {
   return { box: "unrun", tone: "dim", words: why };
 }
 
-/** What that foot says, in ``n`` characters: the tests, then how many things are worth a second look. */
-export const receiptFoot = (r: Receipt | null | undefined, n: number): string => (r ? cutWhole([testsWords(r), flagsWords(r)].filter(Boolean).join(" · "), n) : "");
+/** What that foot says, in ``n`` characters: the tests, never "ran no tests" while it works (``atWork``). */
+export const receiptFoot = (r: Receipt | null | undefined, n: number, atWork = false): string =>
+  (r && !(atWork && r.tests === "none") ? cutWhole(testsWords(r), n) : ""); // its flag is the badge over the card (words.ts `topFlag`); "ran no tests" never while it works
 
 /** The box on the goal's own check: ticked once the goal itself is done, which the engine says only after that
  *  check passed (plan.py `roll_up`); until then nothing says it ran, and the box is dotted. */

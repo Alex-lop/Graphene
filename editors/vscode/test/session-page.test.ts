@@ -50,7 +50,9 @@ test("a card's foot is its receipt: a tick only for a pass that was seen, and th
   const out = by("Now make it count"); // its test run is still out: no result yet, no tick
   assert.deepEqual([receiptMark(out).box, testsWords(out), testsWords({ ...out, changed: [{ file: "wordcount.py", how: "edited", outside: false }] })], ["unrun", "", "ran no tests"]);
   const failed = { ...passed, tests: "failed" as const, checks: [{ ...passed.checks[0]!, verdict: "failed" as const, why: "its output says FAILED (" }], flags: [{ kind: "push" as const, line: "git push", note: "", guess: false }] };
-  assert.deepEqual([receiptMark(failed).box, receiptMark(failed).tone, receiptFoot(failed, 60)], ["failed", "red", "unittest failed · push"]);
+  assert.deepEqual([receiptMark(failed).box, receiptMark(failed).tone, receiptFoot(failed, 60)], ["failed", "red", "unittest failed"]); // its flag is the badge over the card
+  const idle = { ...passed, tests: "none" as const };
+  assert.deepEqual([receiptFoot(idle, 60), receiptFoot(idle, 60, true)], ["ran no tests", ""]); // never while it works
   const unseen = { ...passed, tests: "unseen" as const, checks: [{ ...passed.checks[0]!, verdict: "unseen" as const }] };
   assert.deepEqual([receiptMark(unseen).box, receiptMark(unseen).tone, receiptFoot(unseen, 60)], ["hollow", "warn", "unittest ran, result not seen"]);
   assert.deepEqual([receiptMark(null).box, receiptFoot(null, 60)], ["unrun", ""]); // a plan's step: no receipt, no foot

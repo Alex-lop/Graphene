@@ -450,6 +450,13 @@ export function flagsWords(r: Receipt): string {
   return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
 }
 
+/** A card's flag most worth a look, as its badge over the card says it (`delete ×22`, `force push`); the rest are
+ *  in its pane. "" for none. */
+export function topFlag(r: Receipt): string {
+  const first = flagsFold(r).shown[0];
+  return first ? flagsWords({ ...r, flags: r.flags.filter((f) => f.kind === first.flag.kind) }) : "";
+}
+
 /** How a receipt's flags fold, the same in a page's header and its pane: the first flag of each of the three kinds
  *  most worth a look with how many of its kind there are, how many flags of other kinds are left (`+N more`), and
  *  how many rows the pane keeps folded until a click (`more`, and the shown kinds' others). */

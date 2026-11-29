@@ -316,3 +316,16 @@ test("a fan's line runs on one trunk a column: into its first column by a short 
   const into = [20, 60, 100].map((y) => trunk(100, 50, 428, y, 164, 10)[4]![0]);
   assert.deepEqual(into, [404, 404, 404]);
 });
+
+test("a box with room over it for a badge stands that far under the box above it, and centred its port stays on the axis", () => {
+  const b = (id: string, above?: number) => ({ id, band: "", ...(above ? { above } : {}) });
+  const lay = layout([b("a"), b("b"), b("c", 30)], [["a", "b"], ["a", "c"]], { boxH: 40, gapY: 12 });
+  assert.equal(lay.boxes.c!.y - (lay.boxes.b!.y + 40), 12 + 30);
+  assert.equal(lay.boxes.c!.h, 40);
+  const top = layout([b("a", 30), b("b")], [["a", "b"]], { boxH: 40, port: 20, centre: true });
+  assert.equal(top.boxes.a!.y, 16 + 30); // its badge under the top pad, not over it
+  assert.equal(top.boxes.a!.y + 20, top.axis);
+  assert.equal(top.boxes.b!.y + 20, top.axis);
+  const down = layout([b("a"), b("b", 30)], [["a", "b"]], { boxH: 40, down: true, width: 400 });
+  assert.equal(down.boxes.b!.y - (down.boxes.a!.y + 40), 44 + 30);
+});

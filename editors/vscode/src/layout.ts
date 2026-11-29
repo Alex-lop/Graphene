@@ -7,6 +7,8 @@ export interface Box {
   band: string; // the sub-goal the box sits under; "" for none
   w?: number;
   h?: number;
+  /** Room over the box for a badge (what a card asks, its flag): kept clear of every other box and line. */
+  above?: number;
 }
 
 export type Edge = [string, string]; // a must land before b
@@ -145,6 +147,10 @@ export function order(ids: string[], edges: Edge[], rank: Record<string, number>
 
 export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout {
   const o = { ...D, ...opts };
+  // a box with room over it is laid out as tall as both, then stands at the foot of them
+  const lift = new Map(boxes.filter((b) => b.above).map((b) => [b.id, b.above!]));
+  if (lift.size) boxes = boxes.map((b) => (lift.has(b.id) ? { ...b, h: (b.h ?? o.boxH) + lift.get(b.id)! } : b));
+  const lifted = (l: Layout) => { for (const [id, a] of lift) { const p = l.boxes[id]; if (p) { p.y += a; p.h -= a; } } return l; };
   const ids = boxes.map((b) => b.id);
   const by = new Map(boxes.map((b) => [b.id, b]));
   const goal = o.goal && by.has(o.goal) ? o.goal : null;
@@ -154,7 +160,7 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
   if (goal) rank[goal] = last;
   const cols = order(tasks, edges, rank);
   if (goal) cols.push([goal]);
-  if (o.down) return downward(cols, by, goal, o);
+  if (o.down) return lifted(downward(cols, by, goal, o));
   // bands in the order the boxes name them; the goal sits in its own band at the bottom-right? No: the
   // goal spans every band, so it is placed last, centred on the whole height
   const bandIds: string[] = [];
@@ -236,13 +242,13 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
       placed[id] = { id, x: spread.has(id) ? columns[k + side]! : columns[k]! + side * (colW[k]! + o.gapX), y: top, w, h, rank: k, band: b.band };
     }
   }
-  const lay = { boxes: placed, bands, columns, width, height, ranks: cols.length, down: false };
-  return o.centre && bandIds.every((b) => !b) ? centred(lay, goal, o) : lay;
+  const lay = lifted({ boxes: placed, bands, columns, width, height, ranks: cols.length, down: false });
+  return o.centre && bandIds.every((b) => !b) ? centred(lay, goal, o, lift) : lay;
 }
 
 /** Each column (each side of a rank's columns) moved up or down so its first and last boxes' ports are either side
  *  of one axis, then the whole moved to the top pad; the goal's middle on the axis, the band round all of it. */
-function centred(lay: Layout, goal: string | null, o: typeof D & Options): Layout {
+function centred(lay: Layout, goal: string | null, o: typeof D & Options, lift: Map<string, number>): Layout {
   const port = o.port ?? o.boxH / 2;
   const tasks = Object.values(lay.boxes).filter((p) => p.id !== goal);
   if (!tasks.length) return lay;
@@ -252,12 +258,12 @@ function centred(lay: Layout, goal: string | null, o: typeof D & Options): Layou
     const tops = col.map((p) => p.y), mid = (Math.min(...tops) + Math.max(...tops)) / 2;
     for (const p of col) p.y -= mid;
   }
-  const top = Math.min(...tasks.map((p) => p.y)), shift = o.padY - top;
+  const top = Math.min(...tasks.map((p) => p.y - (lift.get(p.id) ?? 0))), shift = o.padY - top;
   for (const p of tasks) p.y += shift;
   const axis = shift + port;
   const g = goal ? lay.boxes[goal] : undefined;
   if (g) g.y = Math.max(o.padY, axis - g.h / 2);
-  const all = Object.values(lay.boxes), y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y + p.h));
+  const all = Object.values(lay.boxes), y0 = Math.min(...all.map((p) => p.y - (lift.get(p.id) ?? 0))), y1 = Math.max(...all.map((p) => p.y + p.h));
   const bands = lay.bands.map((b) => ({ ...b, y0: y0 - o.gapY / 2, y1: y1 + o.gapY / 2 }));
   return { ...lay, bands, height: Math.max(y1 + o.padY, o.padY * 2 + o.boxH), axis };
 }
