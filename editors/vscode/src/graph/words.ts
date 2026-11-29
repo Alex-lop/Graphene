@@ -114,6 +114,9 @@ export function commandWord(command: string): string {
 
 /** A step past the "leaves your machine" line that is the person's move now: approving it runs its command. */
 export const asksYou = (t: Pick<TaskX, "leaves" | "state">): boolean => t.leaves && t.state === "yours";
+/** The badge over a run's step that waits for its click: that it asks you, and what it will do, its prompt's first
+ *  clause ended on a word (`asks you · Push the branch and open a draft pull request`). */
+export const clickAsks = (t: Pick<TaskX, "full" | "title">): string => `asks you · ${wordCut((t.full || t.title).split(/[.:;]\s/)[0]!.replace(/\.$/, ""), 64)}`;
 
 // ---- the pane's Scope tab: what a step may do, as a person reads it ----
 
@@ -340,11 +343,14 @@ export function planningLine(s: Pick<StateX, "drafting" | "tasks" | "goals">): s
 export const filesChip = (scope: readonly string[]): string => (scope.length > 1 ? `${scope[0]} +${scope.length - 1}` : scope[0] ?? "");
 
 /** How an edge is drawn, by the tasks at its ends (the goal has none): `run` where an agent is working on what
- *  it leads to (`you` where that card, a session's or a run's, needs you), `done` where the work it carries landed, `wait` until then. Either end done says it landed: a
+ *  it leads to (`you` where that card, a session's or a run's, needs you), `done` where the work it carries landed, `wait` until then;
+ *  `over` into a session's or a run's done card with no pass seen. Either end done says it landed: a
  *  done task's needs are done, and the edge that crosses the line starts at the goal. */
-export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: (Pick<TaskX, "state"> & Partial<Pick<TaskX, "needs_you" | "card">>) | undefined): "run" | "done" | "wait" | "you" {
+export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: (Pick<TaskX, "state"> & Partial<Pick<TaskX, "needs_you" | "card">>) | undefined): "run" | "done" | "wait" | "you" | "over" {
   if (to?.card && to.needs_you) return "you"; // a session's or a run's card that needs you is stopped for you: a still line, not work on its way
   if (to?.state === "running") return "run";
+  const c = to?.card; // into a session's or a run's done card with no pass seen: a plain line, green only into a tick
+  if (c && to!.state === "done" && c.receipt?.tests !== "passed" && !(c.kind === "check" && c.says === "passed")) return "over";
   return from?.state === "done" || to?.state === "done" ? "done" : "wait";
 }
 

@@ -693,3 +693,20 @@ test("a model's chip reads short and whole, and a session card's line ends on a 
   const card = { kind: "session", says: "idle" } as never;
   assert.equal(sessionLine({ card, state: "done", idle: null, note: "Fixed `parse()` so the most severe finding comes first" }, 40), "idle · Fixed parse() so the most severe…");
 });
+
+import { clickAsks } from "../src/graph/words.ts";
+test("a step that waits for its click says, over it, that it asks you and what it will do", () => {
+  assert.equal(clickAsks({ title: "Push", full: "Push main to origin. Then stop." }), "asks you · Push main to origin");
+  assert.equal(clickAsks({ title: "Open a draft PR", full: "Push the branch and open a draft pull request whose body lists what each step changed and how it was checked" }),
+    "asks you · Push the branch and open a draft pull request whose body lists…");
+  assert.equal(clickAsks({ title: "Open a draft PR", full: "" }), "asks you · Open a draft PR");
+});
+
+test("a line into a done card with no pass seen is plain; green only into a tick", () => {
+  const card = (tests: string, extra = {}) => ({ state: "done", card: { kind: "step", receipt: tests ? { tests } : null, ...extra } }) as never;
+  assert.equal(edgeKind({ state: "done" }, card("passed")), "done");
+  assert.equal(edgeKind({ state: "done" }, card("unseen")), "over");
+  assert.equal(edgeKind({ state: "done" }, card("")), "over");
+  assert.equal(edgeKind({ state: "done" }, card("", { kind: "check", says: "passed" })), "done");
+  assert.equal(edgeKind({ state: "done" }, { state: "done" }), "done", "a strict plan's line as today");
+});

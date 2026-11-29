@@ -10,7 +10,7 @@ import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark, pageDots } from "./marks.ts";
-import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
+import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
@@ -1300,6 +1300,7 @@ function headChips(s: StateX) {
 function badgeOf(s: StateX, t: TaskX): { kind: "ask" | "flag"; text: string } | null {
   if (!(s.sessions || s.runInfo) || s.replay) return null;
   if (wanting([t]).length && t.note && !questionOn(s, t.id)) return { kind: "ask", text: t.note };
+  if (s.runInfo && asksYou(t)) return { kind: "ask", text: clickAsks(t) }; // a step that waits for its click: what the click will do
   const flag = t.card?.receipt ? topFlag(t.card.receipt) : "";
   return flag ? { kind: "flag", text: flag } : null;
 }
