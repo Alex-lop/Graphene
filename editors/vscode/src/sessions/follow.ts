@@ -120,10 +120,10 @@ export class Follow {
   private async subagents(): Promise<SideFile[]> {
     const cursor = this.found.agent === "cursor";
     const dir = cursor ? path.join(path.dirname(this.found.file), "subagents") : path.join(this.found.file.replace(/\.jsonl$/, ""), "subagents");
+    const found: { id: string; file: string; run: string }[] = [];
     const add = (file: string, run: string) => {
       const id = (cursor ? /^(.+)\.jsonl$/ : /^agent-(.+)\.jsonl$/).exec(path.basename(file))?.[1];
-      // each file its own reader: Cursor's keeps a question open until the same file's next line
-      if (id && !this.sides.has(id)) this.sides.set(id, { id, file, run, tail: new Tail(file), done: false, tries: 0, line: readerOf(this.found.agent).line });
+      if (id && !this.sides.has(id)) found.push({ id, file, run });
     };
     try {
       for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -135,6 +135,11 @@ export class Follow {
         }
       }
     } catch { /* no subagents yet */ }
+    // new files in the order they were made, not readdir's (their names): two agents sent the same words in the same
+    // minute (Cursor stamps no finer) are matched to their calls in this order (model.ts `sidesOf`)
+    const born = new Map(await Promise.all(found.map(async (f) => [f.id, (await stat(f.file).catch(() => null))?.birthtimeMs ?? 0] as const)));
+    for (const { id, file, run } of found.sort((a, b) => born.get(a.id)! - born.get(b.id)!)) // each file its own reader: Cursor's keeps a question open until the same file's next line
+      this.sides.set(id, { id, file, run, tail: new Tail(file), done: false, tries: 0, line: readerOf(this.found.agent).line });
     return [...this.sides.values()];
   }
 }

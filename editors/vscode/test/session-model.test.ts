@@ -1,7 +1,7 @@
 // A session as it stands (src/sessions/model.ts), found by its folder (find.ts) and followed as it grows
 // (follow.ts), on hand-made files (test/fixtures/sessions).
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { cwdOf, encoded, findAll, findCodex, GAP, glance, GLANCE, inside, NEWEST, procs, Scan } from "../src/sessions/find.ts";
@@ -336,4 +336,19 @@ test("a call of the same words as one whose file its note already names takes th
   fold(m, { k: "ask", at: "2026-11-24T10:00:02.000Z", text: "Check the tests.", side: "b" });
   m.sides.get("b")!.call = "c1"; // b's note came first and names c1; a's has not been read yet
   assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["b"], ["a"]]);
+});
+
+test("Cursor: two same-prompt subagent files of one minute are read in the order they were made, not by their names", async () => {
+  const dir = scratch(), home = path.join(dir, "c1"), sub = path.join(home, "subagents");
+  mkdirSync(sub, { recursive: true });
+  copyFileSync(path.join(FIX, "cursor.jsonl"), path.join(home, "c1.jsonl"));
+  const line = `${JSON.stringify({ role: "user", message: { content: [{ type: "text", text: "<timestamp>Tuesday, Nov 24, 2026, 12:42 PM (UTC-5)</timestamp>\n<user_query>\nCheck.\n</user_query>" }] } })}\n`;
+  writeFileSync(path.join(sub, "ffe-first.jsonl"), line);
+  const t = Date.now(); while (Date.now() - t < 20) { /* a later birth time */ }
+  writeFileSync(path.join(sub, "0aa-second.jsonl"), line);
+  const [a, b] = ["ffe-first", "0aa-second"].map((n) => statSync(path.join(sub, `${n}.jsonl`)).birthtimeMs);
+  const f = new Follow({ agent: "cursor", file: path.join(home, "c1.jsonl"), id: "c1", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  if (a! && b! > a!) assert.deepEqual([...f.model.sides.keys()], ["ffe-first", "0aa-second"]); // a disk with no birth time: readdir's order
+  rmSync(dir, { recursive: true });
 });

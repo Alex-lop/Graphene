@@ -230,8 +230,8 @@ export function sidesOf(m: Model, s: Sub): Side[] {
   // its own file, by the call's id: the result's agentId, or the note beside the file naming the call
   const own = (x: Sub) => (str(x.call.more.agentId) && m.sides.get(str(x.call.more.agentId))) || all.find((y) => y.call === x.id);
   // by its prompt: the calls of the same words with no file of their own yet each take one of the files no call has
-  // taken, the calls' order matched to the files' (the order they began, then the order they were read)
-  // ponytail: two files that began in the same minute on the same words are told apart by the order they were read
+  // taken, the calls' order matched to the files' (the minute they began, then the order they were made: follow.ts)
+  // ponytail: a file's birth time is the clock for a tie; where a disk keeps none, the order readdir gives
   const byPrompt = () => {
     const rivals = m.subs.filter((x) => x.kind === "subagent" && str(x.call.input.prompt) === prompt), taken = new Set(rivals.map(own));
     const free = all.filter((x) => !x.run && !x.call && x.prompt === prompt && !taken.has(x)).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
