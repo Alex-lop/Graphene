@@ -13,6 +13,10 @@ worktree. **Review** shows each step's diff and receipt, merges it on a click, a
 draws that session as a graph, with nothing to set up. Click a card for its terminal. When it finishes, each card
 carries a receipt: the files it changed and whether its tests passed.
 
+![Graphene in VS Code. In the side bar, Home with New run… and the folder's session. In the editor, the session's page, laid top to bottom: the request, done, with the two files it changed and a ticked "unittest passed"; the two subagents it launched side by side, "Review count_words for bugs" and "Review slug for bugs", each on haiku with what it found; and the follow-up request, done, with its own ticked test. Under each card its files, time and cost, and in the header the page's totals: 4 done, 486k tokens, about $0.02](media/session.png)
+
+*A real Claude Code session in a scratch repository, as its page drew it.*
+
 **Into every agent.** Each agent a session or a step launched is a card under the one that launched it. Its pane
 opens on the exact prompt it was sent. **Open in terminal** follows it while it works, and **Talk to this agent**
 takes its conversation up in a new `claude` you can talk to.
@@ -20,10 +24,6 @@ takes its conversation up in a new `claude` you can talk to.
 ![An agent a run's step launched, seen into. "Add multiply and divide" launched "Write test_muldiv.py unittest file", a card beside it with its haiku chip and the file it wrote. Its pane is open on Prompt: general-purpose, claude-haiku-5-5, working, and what it was sent, 1,690 characters, then Open in terminal and Talk to this agent. Under the page, the agent's own terminal shows the end of its prompt, its two reads, its write of test_muldiv.py and the test it runs](media/agents.png)
 
 Nothing refuses, delays or holds your agent.
-
-![Graphene in VS Code. In the side bar, Home lists the folder's session. In the editor, the session's page: four cards joined by curved lines, left to right. The request, done, with the files it changed and a ticked "unittest passed" at its foot; the two subagents it started, side by side, each with what it found; and a follow-up request, done, with its own ticked test. Under each card, one line of what it said last](media/session.png)
-
-*A real Claude Code session in a scratch repository, as its page drew it.*
 
 ## Install
 

@@ -14,6 +14,10 @@ worktree. **Review** shows each step's diff and receipt, merges it on a click, a
 **Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and
 draws that session as a graph, with nothing to set up. Click a card for its terminal.
 
+![Graphene in VS Code. In the side bar, Home with New run… and the folder's session. In the editor, the session's page, laid top to bottom: the request, done, with the two files it changed and a ticked "unittest passed"; the two subagents it launched side by side, "Review count_words for bugs" and "Review slug for bugs", each on haiku with what it found; and the follow-up request, done, with its own ticked test. Under each card its files, time and cost, and in the header the page's totals: 4 done, 486k tokens, about $0.02](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/session.png)
+
+*A real Claude Code session in a scratch repository, as its page drew it.*
+
 **Into every agent.** Each agent a session or a step launched is a card under the one that launched it. Its pane
 opens on the exact prompt it was sent. **Open in terminal** follows it while it works, and **Talk to this agent**
 takes its conversation up in a new `claude` you can talk to.
@@ -28,10 +32,6 @@ Nothing refuses, delays or holds your agent.
   <a href="https://github.com/Alex-lop/Graphene/actions/workflows/ci.yml"><img src="https://github.com/Alex-lop/Graphene/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Alex-lop/Graphene/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5e5d59" alt="License"></a>
 </p>
-
-![Graphene in VS Code. In the side bar, Home lists the folder's session. In the editor, the session's page: four cards joined by curved lines, left to right. The request, done, with the files it changed and a ticked "unittest passed" at its foot; the two subagents it started, side by side, each with what it found; and a follow-up request, done, with its own ticked test. Under each card, one line of what it said last](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/session.png)
-
-*A real Claude Code session in a scratch repository, as its page drew it.*
 
 Every mark on the page answers one of four questions:
 
