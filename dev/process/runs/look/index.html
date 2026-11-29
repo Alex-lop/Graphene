@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Runs, against the canvas</title>
+<style>
+:root{--bg:#141414;--fg:#d8d8d8;--mute:#8a8a8a;--line:#2c2c2c}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,system-ui,sans-serif;padding:32px 24px 64px;max-width:1800px;margin:auto}
+h1{font-size:22px;font-weight:600}h2{font-size:18px;font-weight:600;margin:56px 0 4px;border-top:1px solid var(--line);padding-top:24px}
+h3{font:12px ui-monospace,monospace;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin:24px 0 8px}
+p{max-width:75ch}.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.row.narrow{display:flex;flex-wrap:wrap}
+figure{margin:0}img{display:block;max-width:100%;border:1px solid var(--line)}
+figcaption{color:var(--mute);font-size:13px;margin-top:6px}figcaption b{color:var(--fg);font-weight:500}
+.narrow figure{width:680px;max-width:100%}
+@media(max-width:900px){.row{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Runs, against the canvas</h1>
+<p>Piece 6 of the runs prompt. Each scene is shown as the 16 November canvas (the bar), as 0.11.0 drew it, and as the product draws it now, first at full width, then at 680 px (a Cursor editor area with its chat open). The pictures are from scratch runs and the product's sample data; nothing here is from a real session of the person who owns the repository.</p>
+<h2>A plan</h2><h3>Full width, 1440 px</h3><div class=row>
+<figure><img src="canvas-full.png" alt="Canvas: A plan, full width"><figcaption><b>Canvas.</b> the canvas, <code>dev/ui/canvas.png</code> (hand-built, not a real run)</figcaption></figure>
+<figure><img src="before-plan-full.png" alt="Before: A plan, full width"><figcaption><b>Before.</b> the same planner session as 0.11.0 drew it: one card for the message typed (0.11.0 had no runs)</figcaption></figure>
+<figure><img src="after-plan-full.png" alt="After: A plan, full width"><figcaption><b>After.</b> a real run in VS Code (scratch repo, haiku): the plan just drawn, 4 steps, one question</figcaption></figure>
+</div><h3>680 px</h3><div class='row narrow'>
+<figure><img src="canvas-680.png" alt="Canvas: A plan, 680 px"><figcaption><b>Canvas.</b> <code>dev/ui/canvas.html?still</code> at 680 px (it hides its side pane under 1100 px)</figcaption></figure>
+<figure><img src="before-plan-680.png" alt="Before: A plan, 680 px"><figcaption><b>Before.</b> the same planner session as 0.11.0 drew it: one card for the message typed (0.11.0 had no runs)</figcaption></figure>
+<figure><img src="after-plan-680.png" alt="After: A plan, 680 px"><figcaption><b>After.</b> a real run in Cursor (scratch repo, page beside a typed file, cropped to the page)</figcaption></figure>
+</div>
+<h2>A run with two steps working</h2><h3>Full width, 1440 px</h3><div class=row>
+<figure><img src="canvas-full.png" alt="Canvas: A run with two steps working, full width"><figcaption><b>Canvas.</b> the canvas, <code>dev/ui/canvas.png</code> (hand-built, not a real run)</figcaption></figure>
+<figure><img src="before-step1-full.png" alt="Before: A run with two steps working, full width"><figcaption><b>Before.</b> step 1's own session as 0.11.0 drew it (a different session from the run: 0.11.0 drew sessions one at a time)</figcaption></figure>
+<figure><img src="after-working-full.png" alt="After: A run with two steps working, full width"><figcaption><b>After.</b> a real run in VS Code: two steps at once in two worktrees, one agent's prompt open</figcaption></figure>
+</div><h3>680 px</h3><div class='row narrow'>
+<figure><img src="canvas-680.png" alt="Canvas: A run with two steps working, 680 px"><figcaption><b>Canvas.</b> <code>dev/ui/canvas.html?still</code> at 680 px (it hides its side pane under 1100 px)</figcaption></figure>
+<figure><img src="before-step1-680.png" alt="Before: A run with two steps working, 680 px"><figcaption><b>Before.</b> step 1's own session as 0.11.0 drew it (a different session from the run: 0.11.0 drew sessions one at a time)</figcaption></figure>
+<figure><img src="after-working-680.png" alt="After: A run with two steps working, 680 px"><figcaption><b>After.</b> the product's sample data (fixture run-working, Cursor Dark): no real Cursor picture of this moment exists</figcaption></figure>
+</div>
+<h2>A run waiting on a person</h2><h3>Full width, 1440 px</h3><div class=row>
+<figure><img src="canvas-full.png" alt="Canvas: A run waiting on a person, full width"><figcaption><b>Canvas.</b> the canvas, <code>dev/ui/canvas.png</code> (hand-built, not a real run)</figcaption></figure>
+<figure><img src="before-step2-full.png" alt="Before: A run waiting on a person, full width"><figcaption><b>Before.</b> step 2's session as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-needs-full.png" alt="After: A run waiting on a person, full width"><figcaption><b>After.</b> a real run in VS Code: the card is at needs you (the trust prompt of the step's terminal)</figcaption></figure>
+</div><h3>680 px</h3><div class='row narrow'>
+<figure><img src="canvas-680.png" alt="Canvas: A run waiting on a person, 680 px"><figcaption><b>Canvas.</b> <code>dev/ui/canvas.html?still</code> at 680 px (it hides its side pane under 1100 px)</figcaption></figure>
+<figure><img src="before-step2-680.png" alt="Before: A run waiting on a person, 680 px"><figcaption><b>Before.</b> step 2's session as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-needs-680.png" alt="After: A run waiting on a person, 680 px"><figcaption><b>After.</b> a real run in Cursor (scratch repo, cropped to the page): two steps need you; the stage shrinks to a strip</figcaption></figure>
+</div>
+<h2>A finished run</h2><h3>Full width, 1440 px</h3><div class=row>
+<figure><img src="canvas-full.png" alt="Canvas: A finished run, full width"><figcaption><b>Canvas.</b> the canvas, <code>dev/ui/canvas.png</code> (hand-built, not a real run)</figcaption></figure>
+<figure><img src="before-step4-full.png" alt="Before: A finished run, full width"><figcaption><b>Before.</b> the last step's session (Push main) as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-done-full.png" alt="After: A finished run, full width"><figcaption><b>After.</b> a real run in VS Code: all four steps done, three merged, goal check passed, branch pushed</figcaption></figure>
+</div><h3>680 px</h3><div class='row narrow'>
+<figure><img src="canvas-680.png" alt="Canvas: A finished run, 680 px"><figcaption><b>Canvas.</b> <code>dev/ui/canvas.html?still</code> at 680 px (it hides its side pane under 1100 px)</figcaption></figure>
+<figure><img src="before-step4-680.png" alt="Before: A finished run, 680 px"><figcaption><b>Before.</b> the last step's session (Push main) as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-done-680.png" alt="After: A finished run, 680 px"><figcaption><b>After.</b> the product's sample data (fixture run-review): not finished, its last step asks the person; no real Cursor picture of a finished run exists</figcaption></figure>
+</div>
+<h2>A session with its agents and one agent's Prompt tab</h2><h3>Full width, 1440 px</h3><div class=row>
+<figure><img src="canvas-full.png" alt="Canvas: A session with its agents and one agent's Prompt tab, full width"><figcaption><b>Canvas.</b> the canvas, <code>dev/ui/canvas.png</code> (hand-built, not a real run)</figcaption></figure>
+<figure><img src="before-step2-full.png" alt="Before: A session with its agents and one agent's Prompt tab, full width"><figcaption><b>Before.</b> the same step's session (the one that launched that agent) as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-agent-full.png" alt="After: A session with its agents and one agent's Prompt tab, full width"><figcaption><b>After.</b> a real run in VS Code: the subagent "Write test_muldiv.py" selected, Prompt tab open, 1,690 characters</figcaption></figure>
+</div><h3>680 px</h3><div class='row narrow'>
+<figure><img src="canvas-680.png" alt="Canvas: A session with its agents and one agent's Prompt tab, 680 px"><figcaption><b>Canvas.</b> <code>dev/ui/canvas.html?still</code> at 680 px (it hides its side pane under 1100 px)</figcaption></figure>
+<figure><img src="before-step2-680.png" alt="Before: A session with its agents and one agent's Prompt tab, 680 px"><figcaption><b>Before.</b> the same step's session (the one that launched that agent) as 0.11.0 drew it</figcaption></figure>
+<figure><img src="after-agent-680.png" alt="After: A session with its agents and one agent's Prompt tab, 680 px"><figcaption><b>After.</b> a real run in Cursor (scratch repo, cropped to the page): the subagent's Prompt tab open</figcaption></figure>
+</div>
+<h2>What still differs from the canvas</h2><ul><li>At 680 px the product shows a card's detail under the graph, and with a card open (needs-you and agent scenes) the stage shrinks to a strip a few cards tall, so the graph is mostly gone. The canvas keeps its detail in a side pane and never meets this width, so it has no answer to compare with.</li><li>The canvas's detail pane has a Scope tab (what a step may change, what it may run, what held, tokens). The product's pane has Prompt, Changed, Checks, Activity, Cost: no Scope view of a step's limits is drawn.</li><li>The canvas is one wide flow with 'this machine' and 'leaves your machine' regions side by side. In the product the machine region is cut off by the open detail pane at 1440 px (the Leaves-your-machine region is half hidden), and in the sample data at 680 px the plan stands in one column.</li><li>At 680 px the cards are compact (title only, no tile, no scope chip or check line), where the canvas's card always carries its tile, scope chip and check chip. This is on purpose for width, but it is the biggest visible gap.</li><li>Header: the canvas's single row (title, issue chips, steps, toggle, totals) wraps badly itself at 680 px; the product's two-row header holds, but its totals and the step that needs you sit on different lines from the canvas's. Totals can disagree with the stage (a run page said '3 working' while the stage said 'Run 2 working').</li><li>The foot line under cards (files, time, cost) shows in the full-width pictures; the canvas's badges above cards (question, refused write) are there too, but the walk's cards have few: no 'refused' badge was drawn because no write was refused.</li><li>Before pictures show only a lone card because 0.11.0 drew one card per typed message and the request text is replaced by 'a request of Alex's'; the comparison is by structure, not by text.</li><li>The agent scene, as real pictures, has the editor's terminal under it with Claude Code's vim '-- INSERT --' line; not part of the page, but it is in the frame.</li></ul></body></html>
