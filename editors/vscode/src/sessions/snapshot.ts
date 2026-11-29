@@ -213,8 +213,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
    *  since the group before it, its commits listed whole in its `full` and the last of them in its Activity. */
   const commitCard = (k: string, gs: readonly Group[], folded: boolean): RawTask => {
     const cs = gs.flatMap((g) => g.commits), from = gs[0]!.from, to = gs.at(-1)!.to, n = cs.length;
-    const kind = gs.every((g) => g.pushed) ? ["push", "pushes"] : ["group", "groups"];
-    const title = folded ? `${gs.length} earlier ${kind[gs.length > 1 ? 1 : 0]} · ${n} commit${n > 1 ? "s" : ""}` : titleOf(lead(cs).subject);
+    const title = folded ? `${gs.length} earlier ${gs.every((g) => g.pushed) ? "pushes" : "groups"} · ${n} commits` : titleOf(lead(cs).subject); // two or more
     const full = cs.map((c) => `${c.subject}${c.amended ? `  (amended ${c.amended > 1 ? `${c.amended} times` : "once"})` : ""}${c.gone ? "  (no longer in git's log: reset or rebased away)" : ""}${c.call ? "" : "  (in git's log, by no command of the session's)"}`).join("\n");
     const t = did(base(k, title, full, "commit"), ran.filter((c) => c.at > from && c.at <= to));
     const pushed = gs.every((g) => g.pushed);
@@ -367,10 +366,11 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     // with no list or plan of its own, a request's commits fan out from it, a card a group, older ones folded: a
     // column, as its agents are, so that a long session reads down a narrow page and not off its side
     if (!t.todos.length && !steps.length) {
-      const mine = all.filter((g) => g.turn === t.n), old = mine.filter((g) => !newest.has(g));
-      const cardsOf: [string, Group[], boolean][] = [...(old.length ? [[`r${t.n}cm`, old, true] as [string, Group[], boolean]] : []),
+      // one older group is drawn as itself: folded, it would be a card all the same, saying less
+      const mine = all.filter((g) => g.turn === t.n), old = mine.filter((g) => !newest.has(g)), folds = old.length > 1 ? old : [];
+      const cardsOf: [string, Group[], boolean][] = [...(folds.length ? [[`r${t.n}cm`, folds, true] as [string, Group[], boolean]] : []),
         // numbered among all of the request's groups, so that a card keeps its id when an older one folds
-        ...mine.filter((g) => newest.has(g)).map((g): [string, Group[], boolean] => [`r${t.n}c${mine.indexOf(g) + 1}`, [g], false])];
+        ...mine.filter((g) => !folds.includes(g)).map((g): [string, Group[], boolean] => [`r${t.n}c${mine.indexOf(g) + 1}`, [g], false])];
       for (const [k, gs, folded] of cardsOf) {
         const d = commitCard(k, gs, folded);
         tasks.push(d);
