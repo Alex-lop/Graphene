@@ -346,10 +346,11 @@ try {
   const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length ? t : null; }, 20000);
   // the agent likely waits on a permission prompt in its step's terminal: that is answered there, and its own
   // terminal looked at again until it has moved on
-  // moved: its text is not what it was, and the agent's own transcript grew between the two looks (a redraw alone, 12
-  // rows read as 9, moves nothing)
-  const seen4 = view.rows.join("\n"), size4 = bytes(file4);
-  const moved = (t) => t.name.startsWith("◆") && t.rows.join("\n") !== seen4 && bytes(file4) > size4;
+  // moved: its text is not what it was, and the agent's own transcript grew since the first look that named it (a
+  // redraw alone, 12 rows read as 9, moves nothing; nor does a transcript named only later, counted from nothing)
+  const seen4 = view.rows.join("\n");
+  let size4 = bytes(file4);
+  const moved = (t) => t.name.startsWith("◆") && t.rows.join("\n") !== seen4 && !!file4 && bytes(file4) > size4;
   let later = view;
   for (const end = Date.now() + 90000; !moved(later) && Date.now() < end;) {
     await sleep(2000);
@@ -357,7 +358,7 @@ try {
     if (moved(later)) break;
     await tend(page);
     await clickCard(f, agent.id);
-    file4 ||= await transcript();
+    if (!file4 && (file4 = await transcript())) size4 = bytes(file4);
     await paneButton(f, "Open in terminal").click();
     await sleep(1500);
     later = await terminal(page);
