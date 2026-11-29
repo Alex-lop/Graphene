@@ -11,8 +11,8 @@ worktree. **Review** shows each step's diff and receipt, merges it on a click, a
 
 ![A run at work in VS Code. Across the top: the goal, then Plan, Run with 2 working, and Review, and the run's totals: 1 done, 3 working, 3 waiting, 369k tokens, about $0.12. In the region "This machine · 2 worktrees, one per agent": the plan, then "Subtract, renamed" and "Add multiply and divide" at work side by side, the second with the agent it launched, "Write test_muldiv.py unittest file" on haiku, beside it; "Write README listing functions" says it waits for "Subtract, renamed" and one more; the whole goal's check runs once every step has landed, and "asks you" stands before the push. On the right, the agent's pane open on its Prompt tab](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/run.png)
 
-**Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and
-draws that session as a graph, with nothing to set up. Click a card for its terminal.
+**Any session you start yourself.** Start Claude Code, Codex or Cursor's own agent as you always do: a page opens
+beside your file and draws that session as a graph, with nothing to set up. Click a card for its terminal.
 
 ![Graphene in VS Code. In the side bar, Home with New run… and the folder's session. In the editor, the session's page, laid top to bottom: the request, done, with the two files it changed and a ticked "unittest passed"; the two subagents it launched side by side, "Review count_words for bugs" and "Review slug for bugs", each on haiku with what it found; and the follow-up request, done, with its own ticked test. Under each card its files, time and cost, and in the header the page's totals: 4 done, 486k tokens, about $0.02](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/session.png)
 
@@ -120,8 +120,8 @@ Graphene is early, and nobody outside has used it yet.
   after its click), and its first four steps in Cursor with the page 680 px wide; Talk to this agent, Stop and
   Retry; and sessions started in a terminal (`claude` and `claude -p`), in VS Code and in Cursor. **What did
   not:** the whole run in Cursor (its walk stops after a reload); Retry after a failed check and Resume ran only
-  in unit tests; a run starts only Claude Code; Codex sessions draw from their files and were not walked in an
-  editor; Cursor's own agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+  in unit tests; a run starts only Claude Code; Codex sessions and sessions of Cursor's own agent draw from their files
+  and were not walked in an editor; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - **What a run cannot see.** A step is over at its turn's end; one whose background agent is still at work stays working until the turn
   that takes that agent's report.
   Its worktree starts from the last commit: changes you have not committed are not in it. A folder that is not a
@@ -145,14 +145,22 @@ Graphene is early, and nobody outside has used it yet.
   A commit's card lists the files the session wrote since the group before it, so commits of work written
   elsewhere show few files; a reset shows only through git's log; and the commits of requests folded into
   **earlier** are not drawn. A check is only as strong as your tests.
-- **Private by construction.** The extension reads the session files Claude Code and Codex write on your machine
-  (`~/.claude/projects`, `~/.codex/sessions`) and Claude Code's records of its running processes, lists running
-  processes to find a session's terminal, and runs `git` for the folder: read-only for a session, taking no lock;
-  for a run, its worktrees and the merges you click. For a run it also runs, as you, the checks in its plan: each
-  step's in its worktree when the step ends, and the goal's in your folder after the merges, with no permission
-  prompt of Claude Code's. It runs no `graphene` command and sends nothing anywhere: no request, no telemetry. A
-  run's plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code always does. The hooks a
-  step gets go to that session alone (`--settings`): nothing of your settings changes.
+- **What a Cursor session's page cannot say.** Cursor's own agent writes no time but the minute a request was
+  typed, no tokens and no tool's result. So its page says when each request was asked, never how long anything
+  took, and no tokens or cost; a test it ran is **ran, result not seen**, never a tick, and a flag says only that a
+  command ran. It says **needs you** only while a question it asked is its file's last line. It has no **Resume** and
+  no **Talk to this agent**: Cursor takes its agent's session up in its own chat, and no command opens one. Each of
+  its subagents is read from its own file, tied to the call that launched it by the prompt it was sent (all 24 on
+  one Mac); its model shows only where that call named one. None of those 24 launched an agent of its own, so one
+  that does may not draw.
+- **Private by construction.** The extension reads the session files Claude Code, Codex and Cursor's agent write on
+  your machine (`~/.claude/projects`, `~/.codex/sessions`, `~/.cursor/projects`) and Claude Code's records of its
+  running processes, lists running processes to find a session's terminal, and runs `git` for the folder: read-only
+  for a session, taking no lock; for a run, its worktrees and the merges you click. For a run it also runs, as you,
+  the checks in its plan: each step's in its worktree when the step ends, and the goal's in your folder after the
+  merges, with no permission prompt of Claude Code's. It runs no `graphene` command and sends nothing anywhere: no
+  request, no telemetry. A run's plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code
+  always does. The hooks a step gets go to that session alone (`--settings`): nothing of your settings changes.
 - **Strict mode** is file coordination, not a security sandbox. Its live auto mode is not yet validated, and its
   graph and workflows were checked against a scripted stand-in, not a real run.
   [Enforcement limits](https://github.com/Alex-lop/Graphene/blob/main/docs/HOW_IT_WORKS.md#where-each-mechanism-ends)

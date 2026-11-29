@@ -32,6 +32,11 @@ own terminals are not walked yet, and Retry ran only in unit tests. It includes 
   is matched by what it runs, however it is spelled. Flags are ranked, three shown and the rest behind a count.
   `/clear`, `/model` and other housekeeping commands are not cards.
 - **`graphene.runs.claude`**: the command a run starts Claude Code with.
+- **Cursor's own agent.** A session of Cursor's agent draws too, from `~/.cursor/projects`: a card a request, and
+  each subagent from its own file, with its prompt, its activity, what it changed and its terminal view. Cursor
+  writes no time but a request's minute, no tokens and no tool's result, so its page says no duration and no cost
+  and never ticks a test; it offers no Resume and no Talk to this agent. Read from its files on one Mac, not walked
+  in an editor.
 
 ## 0.11.0 (never released: it ships inside 0.12.0)
 

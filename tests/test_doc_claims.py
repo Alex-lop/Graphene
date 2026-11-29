@@ -217,8 +217,8 @@ def test_the_readme_and_the_pickers_name_no_nemotron_nebius_or_hackathon():
 def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     """The first screen leads with New run, a session of your own and seeing into its agents (dev/VISION.md):
     a picture of a real session and the four questions every mark answers, above "Try it", with no CLI to
-    install. Strict mode is one section, and "Know the limits" says what ran on real sessions, what a run and
-    a receipt cannot see and that nothing is sent. The
+    install. Strict mode is one section, and "Know the limits" says what ran on real sessions, what a run, a
+    receipt and a Cursor session's page cannot see and that nothing is sent. The
     canvas's picture (`dev/process/canvas/shoot.mjs readme`, from Watch the Demo) and what is said of
     workflows are the extension guide's now, under its Strict mode, held to the two commands the machine
     line knows."""
@@ -245,6 +245,15 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
             "runs no `graphene` command and sends nothing anywhere")  # fmt: skip
     for said in told:
         assert said in limits, said
+    # Cursor's own agent draws too, and what its page cannot say is said in both READMEs
+    guide = doc("editors/vscode/README.md")
+    assert "Start Claude Code, Codex or Cursor's own agent as you always do" in first
+    assert "**What a Cursor session's page cannot say.**" in limits and "`~/.cursor/projects`" in limits
+    cursor = ("no time but the minute a request was typed", "never a tick", "no **Talk to this agent**",
+              "tied to the call that launched it by the prompt it was sent")  # fmt: skip
+    for page in (limits, guide.split("## Limits")[1]):
+        for said in cursor:
+            assert said in page, said
     strict = doc("editors/vscode/README.md").split("## Strict mode")[1]
     assert "(media/graph.png)" in strict and "a scripted stand-in, no model ran" in strict
     assert "**Stop after the plan**" in strict and "(`git push`, `gh pr`)" in strict
