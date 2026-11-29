@@ -31,11 +31,19 @@ export interface Part { text: string; then: string; loose?: boolean }
  *  commands, and kept. */
 function unfed(line: string): string {
   const out: string[] = [], ends: string[] = [];
-  let shell = false;
+  let shell = false, quote = "";
   for (const l of line.split("\n")) {
     if (ends.length) { if (l.replace(/^\t+/, "") === ends[0]) ends.shift(); else if (shell) out.push(l); continue; }
     out.push(l);
-    for (const m of l.matchAll(/(?<!<)<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/g)) ends.push(m[2]!);
+    // a `<<` inside quotes (`python3 -c 'print(1 << n)'`) is no here-document: quotes are followed across lines
+    for (let i = 0; i < l.length; i++) {
+      const c = l[i]!;
+      if (quote) { if (c === quote) quote = ""; else if (c === "\\" && quote === '"') i++; continue; }
+      if (c === "'" || c === '"') { quote = c; continue; }
+      if (c === "\\") { i++; continue; }
+      const m = c === "<" && l[i - 1] !== "<" ? /^<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/.exec(l.slice(i)) : null;
+      if (m) { ends.push(m[2]!); i += m[0].length - 1; }
+    }
     shell = /(^|[;&|(]\s*)(\S*\/)?(ba|z|da)?sh(\s+-[a-bd-z]+)*\s*<</.test(l);
   }
   return out.join("\n");

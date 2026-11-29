@@ -301,6 +301,10 @@ test("a subagent's cd moves only the rest of its own line, and a here-document's
   const a = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub", 0, "", { side: "agent-a" }), sh("pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
   const b = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub && pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
   assert.deepEqual([a.tests, b.tests], ["passed", "failed"]);
+  // a `<<` inside quotes starts no here-document: the lines after it are commands, and the later pass decides
+  assert.deepEqual(commands("python3 -c 'print(1 << n)'\npytest -q").map((p) => p.text), ["python3 -c 'print(1 << n)'", "pytest -q"]);
+  assert.deepEqual(commands('echo "a <<b"; pytest -q').map((p) => p.text), ['echo "a <<b"', "pytest -q"]);
+  assert.equal(receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("python3 -c 'print(1 << 2)'\npytest -q", 0, "4\n2 passed in 0.1s")], CWD).tests, "passed");
   // a here-document with a quote in it: the run after its end is a command, and its pass is seen
   const fed = commands("python3 - <<'EOF'\nprint('it''s; | && rm -rf /')\nEOF\nnode --test 2>&1 | grep pass");
   assert.deepEqual(fed.map((p) => p.text), ["python3 - <<'EOF'", "node --test 2>&1", "grep pass"]);
