@@ -330,6 +330,9 @@ test("No to the trust question: the step is stopped, its line says where it exit
   host.exit(host.made[0] as Fake); // "No, exit", its highlighted answer: Claude Code exits before any hook ran
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
   assert.deepEqual([states(r), r.steps[0]!.why, r.steps[0]!.began, r.stage], [{ s1: "stopped", s2: "needs you" }, EXITED_AT_TRUST, false, "run"]);
+  r = await l.retry(r, "s1"); // its line is the page's, never words the session said: the new session is not told it
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.doesNotMatch(prompt, /earlier try|trust/);
 });
 
 test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {

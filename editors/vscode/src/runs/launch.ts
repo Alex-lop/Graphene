@@ -237,7 +237,8 @@ export class Launcher {
     if (step.state !== "failed" && step.state !== "stopped") return now;
     const said = step.session ? lastWords(await this.events(run), step.session) : "";
     const check = step.checked === "failed" ? `Then its check, ${step.check}, failed: ${step.checkLine || "it exited non-zero"}` : "";
-    const words = [said, check].filter(Boolean).join("\n\n") || step.why;
+    // a session that never began has no words of its own: its why is the page's line, not something it said
+    const words = [said, check].filter(Boolean).join("\n\n") || (step.began === false ? "" : step.why);
     if (step.session) terminalOf(this.host, step)?.dispose();
     await this.launch(now, step, words);
     return this.tick(run.id);
