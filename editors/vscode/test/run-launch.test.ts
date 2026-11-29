@@ -191,15 +191,18 @@ test("a session's file is known before its first line: its folder's real path, e
   assert.equal(await sessionFile(folder, "abc", "/home/u"), join("/home/u/.claude/projects", folder.replace(/[^A-Za-z0-9]/g, "-"), "abc.jsonl"));
 });
 
-test("a step whose check failed, resumed, is checked again when its next turn ends", async () => {
+test("Resume on a step whose check failed is its open terminal, never typed into; told more there, it is checked again", async () => {
   const folder = tmp("again");
-  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "test -f ok.txt && echo found" }), plan("s2", ["s1"])]);
+  const { host, l, hook, run } = setup(folder, [plan("s1", [], { check: "test -f ok.txt && echo found" }), plan("s2", ["s1"])]);
   let r = await l.start(run);
   hook(r.steps[0]!.session, "Stop");
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
   assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.why, r.stage], ["failed", "exit 1", "review"]); // nothing else can start: Review
-  writeFileSync(join(folder, "ok.txt"), "");
   r = await l.resume(r, "s1");
+  assert.deepEqual([host.made.length, (host.made[0] as Fake).sent.length], [1, 1]);
+  writeFileSync(join(folder, "ok.txt"), "");
+  hook(r.steps[0]!.session, "UserPromptSubmit");
+  r = await l.tick("r1");
   assert.equal(r.stage, "run");
   hook(r.steps[0]!.session, "Stop");
   r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "working");

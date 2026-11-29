@@ -42,6 +42,17 @@ export const resumeLine = (o: { session: string; settings: string; claude?: stri
 export const sessionFile = async (cwd: string, session: string, home = homedir()): Promise<string> =>
   join(home, ".claude", "projects", encoded(await realpath(cwd).catch(() => cwd)), `${session}.jsonl`);
 
+/** Whether a session has ended since it last started: its SessionEnd, or its terminal closed. */
+export function ended(events: Ev[], session: string): boolean {
+  let over = false;
+  for (const e of events) {
+    if (e.hook === "SessionEnd" && e.session === session) over = true;
+    else if (e.hook === undefined && e.kind === "closed" && e.session === session) over = true;
+    else if (e.hook === undefined && e.kind === "start" && e.session === session) over = false;
+  }
+  return over;
+}
+
 /** The terminal a step's session runs in: the one Graphene made for it, else one named after it (after a reload of
  *  the window, VS Code 1.143 gives the terminals back, their names and processes, but not the environment they
  *  were made with). */
@@ -177,25 +188,33 @@ export class Launcher {
     return this.tick(run.id);
   }
 
-  /** A new session for a step that failed or stopped, the old one's last words in its prompt. */
+  /** A new session for a step that failed or stopped, the old one's last words in its prompt. Its old terminal
+   *  closes. Any other step: nothing happens. */
   async retry(run: Run, stepId: string): Promise<Run> {
     const { run: now, step } = await this.find(run, stepId);
+    if (step.state !== "failed" && step.state !== "stopped") return now;
     const words = (step.session && lastWords(await this.events(run), step.session)) || step.checkLine || step.why;
     if (step.session) terminalOf(this.host, step)?.dispose();
     await this.launch(now, step, words);
     return this.tick(run.id);
   }
 
-  /** The step's own session again, in a terminal: `claude --resume`, with its hooks. In its worktree, or in the
-   *  folder once the worktree has gone with its merge (2.1.332 finds the session from there). */
+  /** The step's own session again. While it is still open in its terminal (a check that failed leaves it at its
+   *  prompt), that terminal. Once it has ended, `claude --resume` with its hooks in a new terminal: in its worktree,
+   *  or in the folder once the worktree has gone with its merge (2.1.332 finds the session from there). */
   async resume(run: Run, stepId: string): Promise<Run> {
-    const { step } = await this.find(run, stepId);
+    const { run: now, step } = await this.find(run, stepId);
     if (!step.session) return this.retry(run, stepId);
+    const open = terminalOf(this.host, step);
+    if (open && !ended(await this.events(run), step.session)) {
+      open.show();
+      return now;
+    }
     await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: step.worktree, branch: step.branch, resume: true });
+    open?.dispose();
     const cwd = step.worktree && existsSync(step.worktree) ? step.worktree : run.folder;
-    const t = terminalOf(this.host, step) ?? this.host.terminal({ name: step.title, cwd, session: step.session });
+    const t = this.host.terminal({ name: step.title, cwd, session: step.session });
     t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude }));
-    t.show();
     return this.tick(run.id);
   }
 
