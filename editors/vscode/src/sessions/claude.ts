@@ -18,10 +18,19 @@ function words(content: unknown): string {
   return list(content).map(obj).filter((b) => b.type === "text").map((b) => str(b.text)).join("\n");
 }
 
-/** A slash command as the person typed it (`/review 12`), out of the tags Claude Code records it in. */
-function slash(text: string): string {
+/** Claude Code's own commands that do their work on the spot (`/model`, `/clear`), for a line whose shape does not
+ *  say so: a fallback, never the rule. */
+const HOUSEKEEPING = /^\/?(clear|model|config|compact|resume|effort|context|cost|status|usage|help|login|logout|mcp|plugins?|agents|hooks|permissions|memory|theme|vim|exit|rename|add-dir|ide|terminal-setup|rate-limit-options)$/;
+
+/** A slash command as the person typed it (`/review 12`), out of the tags Claude Code records it in; null for one
+ *  that is housekeeping. Claude Code says which in the line's own shape: a command that runs on the spot and gets no
+ *  turn of the model's echoes `<command-name>` first (then its output, or a line of its own); one that sends the model
+ *  a prompt (a skill, `/review`, a custom command) starts with `<command-message>`. "" for a line that is no command. */
+function slash(text: string): string | null {
   const name = /<command-name>\s*([^<]+?)\s*<\/command-name>/.exec(text)?.[1];
   if (!name) return "";
+  const said = text.indexOf("<command-message>");
+  if (HOUSEKEEPING.test(name) || (said >= 0 && text.indexOf("<command-name>") < said)) return null;
   const args = /<command-args>\s*([^<]*?)\s*<\/command-args>/.exec(text)?.[1] ?? "";
   return `${name.startsWith("/") ? name : `/${name}`}${args ? ` ${args}` : ""}`;
 }
@@ -85,7 +94,10 @@ export function claudeLine(line: string): Ev[] {
   const origin = str(obj(o.origin).kind);
   if (o.isMeta === true || o.isCompactSummary === true || (origin && origin !== "human")) return out;
   // an agent's first line is the prompt it was sent, kept as it was written
-  const asked = side && text.trim() && !NOT_ASKED.test(text) ? text : slash(text) || (NOT_ASKED.test(text) ? "" : text.trim());
+  const raw = Boolean(side) && Boolean(text.trim()) && !NOT_ASKED.test(text);
+  const command = raw ? "" : slash(text);
+  if (command === null) return out; // housekeeping is never a card
+  const asked = raw ? text : command || (NOT_ASKED.test(text) ? "" : text.trim());
   if (asked) out.push({ k: "ask", at, text: asked, side });
   return out;
 }

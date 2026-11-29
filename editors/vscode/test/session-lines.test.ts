@@ -37,6 +37,23 @@ test("Claude Code: a request is the person's own words; a tool call and its resu
   assert.ok(side.length === 4 && side.every((e) => "side" in e && e.side === "aaa111"));
 });
 
+test("Claude Code: a command that runs on the spot is housekeeping and asks nothing; one that prompts the model is asked as typed", () => {
+  const user = (content: string, more = "") => `{"type":"user","timestamp":"2026-11-24T10:00:00.000Z","message":{"role":"user","content":${JSON.stringify(content)}}${more}}`;
+  const asks = (line: string) => claudeLine(line).filter((e) => e.k === "ask").map((e) => e.k === "ask" && e.text);
+  // as Claude Code 2.1.332 writes them: the local command's echo starts with its name, its output is a line of its own
+  for (const name of ["/clear", "/model", "/effort", "/agents", "/goal"]) {
+    assert.deepEqual(asks(user(`<command-name>${name}</command-name>\n<command-message>${name.slice(1)}</command-message>\n<command-args></command-args>`)), [], name);
+  }
+  assert.deepEqual(asks(user("<local-command-stdout>Set model to haiku</local-command-stdout>")), []);
+  assert.deepEqual(asks(user("<local-command-caveat>Caveat: local commands below</local-command-caveat>", ',"isMeta":true')), []);
+  // one that sends the model a prompt starts with its message, and its expanded text comes as a meta line
+  assert.deepEqual(asks(user("<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>12</command-args>")), ["/review 12"]);
+  assert.deepEqual(asks(user("<command-message>tools:lint</command-message>\n<command-name>/tools:lint</command-name>")), ["/tools:lint"]);
+  assert.deepEqual(asks(user("Review pull request 12 and say what is wrong.", ',"isMeta":true')), []);
+  // a line with no message tag to order by: the short list of Claude Code's own decides
+  assert.deepEqual([asks(user("<command-name>/compact</command-name>")), asks(user("<command-name>/init</command-name>"))], [[], ["/init"]]);
+});
+
 test("Codex: the records of what ran, in Claude Code's names: a command by its exit code, a patch a write a file", () => {
   const evs = lines("rollout-2026-11-24T10-00-00-01a20f92-0000-7000-8000-000000000001.jsonl").flatMap(codexLine);
   assert.deepEqual(evs[0], { k: "meta", id: "01a20f92-0000-7000-8000-000000000001", cwd: "/work/app", branch: "main", head: "25af821668c07e663e06a4bba858439a3cb4fe7e" });
