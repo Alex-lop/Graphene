@@ -163,7 +163,8 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
   assert.deepEqual([said({ checked: "passed", checkLine: "ℹ pass 12, ℹ fail 0" }).card!.sent?.returned, said({ checked: "running" }).card!.sent?.returned],
                    ["ℹ pass 12, ℹ fail 0", ""], "Returned is the check's line once it ran, never a final message its file does not hold");
-  assert.equal(said({ check: null }).note, "the plan names no check");
+  assert.equal(runSnapshot(run({ check: null }), new Map(), NOW).tasks.find((t) => t.id === "r1/check")!.note, "the plan names no check", "at Plan, where one can be added");
+  assert.equal(runSnapshot(run({ check: null, stage: "review" }), new Map(), NOW).tasks.find((t) => t.id === "r1/check"), undefined, "once it runs, no card waits for a check that never comes");
   const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);
   const s2 = merge.tasks.find((t) => t.id === "r1/s2")!;
   assert.deepEqual([s2.state, s2.why, s2.note], ["came back", "conflicts in app.py", ""], "a merge that did not go: not landed, its own line, the step's last words not replaced");

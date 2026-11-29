@@ -111,7 +111,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
 
   // the whole goal's check: after every step nothing else waits for
   const leaves = run.steps.filter((s) => !waitedFor.has(s.id) && !s.leaves).map((s) => taskId(run, s.id));
-  if (run.steps.length) {
+  // a plan that names no check: its card says so at Plan, where one can be added, and is gone once the run starts, so
+  // no card waits for a check that will never run
+  if (run.steps.length && (run.check || run.stage === "plan")) {
     const verdict = run.checked;
     const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
       : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };
