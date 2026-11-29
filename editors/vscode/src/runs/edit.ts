@@ -4,6 +4,7 @@
 // a step that is not there) gives back the same run, so the host can tell by `===` and say so.
 // Pure: no VS Code, no file system.
 import { checkPlan, ring, titled } from "./plan.ts";
+import type { Launcher } from "./launch.ts";
 import { drafted, type Plan, type PlanQuestion, type Run, type Step } from "./types.ts";
 
 const open = (run: Run, id: string): Step | undefined => run.steps.find((s) => s.id === id && s.state === "drafted");
@@ -118,19 +119,80 @@ export function withPlan(run: Run, plan: Plan): Run {
 }
 
 /** What a run's page may ask: the drawing's own acts (graph/check.ts `check` reads them, against the State the
- *  page was sent), and a run's own, `{ type: "run", act, id?, value? }`. */
-export const RUN_ACTS = ["prompt", "text", "replan", "cancel", "stopAfterPlan", "run"] as const;
+ *  page was sent), and a run's own, `{ type: "run", act, id?, value? }`: the plan's edits from the pane (prompt,
+ *  title, files, check, wait and unwait a step by its task id, drop, add a step by its title, answer a question by
+ *  its id `<run>/<step>/q<n>`), the host's own (Edit as text, Try again, Cancel, the switch), and the launcher's. */
+export const RUN_ACTS = ["prompt", "title", "files", "check", "wait", "unwait", "drop", "add", "answer", "text", "replan", "cancel", "stopAfterPlan",
+                         "run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal"] as const;
 export type RunAct = (typeof RUN_ACTS)[number];
 export type FromRunPage = { type: "run"; act: RunAct; id: string; value: string | boolean | null };
+/** The acts on one step: their `id` is a step's task id the run has. */
+const ON_STEP: readonly RunAct[] = ["prompt", "title", "files", "check", "wait", "unwait", "drop", "retry", "resume", "approve", "merge"];
+const WORDS: readonly RunAct[] = ["prompt", "title", "files", "check", "wait", "unwait", "add"];
 
 /** A run's own message, or null. `id` a task id the page was sent (`<run>/<step>`), where the act takes one. */
 export function checkRun(m: unknown, run: Run): FromRunPage | null {
   const r = m && typeof m === "object" ? (m as Record<string, unknown>) : null;
   if (r?.type !== "run" || !(RUN_ACTS as readonly unknown[]).includes(r.act)) return null;
   const act = r.act as RunAct, id = typeof r.id === "string" ? r.id : "";
-  if (act === "prompt") return stepOf(run, id) && typeof r.value === "string" && r.value.length <= 100_000 ? { type: "run", act, id, value: r.value } : null;
   if (act === "stopAfterPlan") return typeof r.value === "boolean" ? { type: "run", act, id: "", value: r.value } : null;
-  return { type: "run", act, id: "", value: null };
+  if (act === "answer") {
+    const q = /^(.+)\/q\d+$/.exec(id);
+    return q && stepOf(run, q[1]!) && (r.value === null || (typeof r.value === "string" && r.value.length <= 2000)) ? { type: "run", act, id, value: r.value as string | null } : null;
+  }
+  if (ON_STEP.includes(act) && !stepOf(run, id)) return null;
+  if (WORDS.includes(act)) {
+    if (typeof r.value !== "string" || r.value.length > 100_000) return null;
+    if ((act === "wait" || act === "unwait") && !stepOf(run, r.value)) return null;
+    return { type: "run", act, id: ON_STEP.includes(act) ? id : "", value: r.value };
+  }
+  return { type: "run", act, id: ON_STEP.includes(act) ? id : "", value: null };
+}
+
+/** A run's own message that edits its drafted plan, as the run it makes (the same run when the edit does not hold);
+ *  null for any other act. */
+export function runEdit(run: Run, m: FromRunPage): Run | null {
+  const id = stepOf(run, m.id) ?? "", v = typeof m.value === "string" ? m.value : "";
+  switch (m.act) {
+    case "prompt": return editPrompt(run, id, v);
+    case "title": return rename(run, id, v);
+    case "files": { const files = v.split(/[\s,]+/).filter(Boolean); return open(run, id) && files.join() !== open(run, id)!.files.join() ? change(run, id, () => ({ files })) : run; }
+    case "check": return open(run, id) && (v.trim() || null) !== open(run, id)!.check ? change(run, id, () => ({ check: v.trim() || null })) : run;
+    case "wait": return link(run, stepOf(run, v) ?? "", id);
+    case "unwait": return unlink(run, stepOf(run, v) ?? "", id);
+    case "drop": return drop(run, id);
+    case "add": return add(run, { title: v, prompt: v });
+    case "answer": {
+      const q = /^(.+)\/q(\d+)$/.exec(m.id)!, step = stepOf(run, q[1]!)!;
+      return answer(run, step, Number(q[2]) - 1, typeof m.value === "string" ? m.value : null);
+    }
+  }
+  return null;
+}
+
+/** What the launcher does (launch.ts `Launcher`), as a run's page asks for it. */
+export type Acts = Pick<Launcher, "start" | "stop" | "retry" | "resume" | "approve" | "merge" | "mergeAll" | "checkGoal">;
+
+/** Whether the whole goal's check is due on its own: every step merged, the run has a check, and it has not run. */
+export const goalDue = (run: Run): boolean => Boolean(run.check) && !run.checked && run.steps.length > 0 && run.steps.every((s) => s.merged);
+
+/** A run's own message that the launcher does, done: Run starts, Stop stops, and so on; after a merge that brought
+ *  the last step back, the whole goal's check, once. The run as it is after; null for an act that is not one. */
+export async function launchAct(l: Acts, run: Run, m: FromRunPage): Promise<Run | null> {
+  const step = stepOf(run, m.id) ?? "";
+  let next: Run;
+  switch (m.act) {
+    case "run": next = await l.start(run); break;
+    case "stop": next = await l.stop(run); break;
+    case "retry": next = await l.retry(run, step); break;
+    case "resume": next = await l.resume(run, step); break;
+    case "approve": next = await l.approve(run, step); break;
+    case "merge": next = await l.merge(run, step); break;
+    case "mergeAll": next = await l.mergeAll(run); break;
+    case "checkGoal": return l.checkGoal(run);
+    default: return null;
+  }
+  return (m.act === "merge" || m.act === "mergeAll") && goalDue(next) ? l.checkGoal(next) : next;
 }
 
 /** A step's id from a card's task id, where the run has that step. */
@@ -163,3 +225,10 @@ export function pageEdit(run: Run, m: { act: string; id: string; target?: string
   }
   return run;
 }
+
+/** The run a page's saved state names (`page: ["run:<id>"]`), or "". */
+export const runOfPage = (saved: unknown): string => {
+  const page = (saved as { page?: unknown } | null | undefined)?.page;
+  const first = Array.isArray(page) && typeof page[0] === "string" ? page[0] : "";
+  return first.startsWith("run:") ? first.slice(4) : "";
+};

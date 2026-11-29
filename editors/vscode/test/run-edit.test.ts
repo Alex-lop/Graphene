@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { add, answer, checkRun, drop, editPrompt, link, pageEdit, planFromText, planText, rename, stepOf, unlink, withPlan } from "../src/runs/edit.ts";
+import { add, answer, checkRun, drop, editPrompt, goalDue, launchAct, runOfPage, link, pageEdit, planFromText, planText, rename, runEdit, stepOf, unlink, withPlan, type Acts, type FromRunPage } from "../src/runs/edit.ts";
 import { drafted, type Plan, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
@@ -110,4 +110,62 @@ test("a run's own messages, checked", () => {
   assert.equal(checkRun({ type: "run", act: "stopAfterPlan", value: "no" }, r), null);
   assert.equal(stepOf(r, "r1/s2"), "s2");
   assert.equal(stepOf(r, "r1/plan"), null);
+});
+
+test("the pane's fields as the plan's edits: title, prompt, files, check, waits, drop, add, answer", () => {
+  const r = run(), m = (act: string, id: string, value: string | boolean | null) => checkRun({ type: "run", act, id, value }, r)!;
+  const edit = (act: string, id: string, value: string | null) => runEdit(r, m(act, id, value))!;
+  assert.equal(edit("title", "r1/s1", "JSON export").steps[0]!.title, "JSON export");
+  assert.equal(edit("prompt", "r1/s1", "whole\nprompt").steps[0]!.prompt, "whole\nprompt");
+  assert.deepEqual(edit("files", "r1/s1", "a.py, b/*").steps[0]!.files, ["a.py", "b/*"]);
+  assert.equal(edit("files", "r1/s1", "s1.py"), r, "the same files: nothing to save");
+  assert.equal(edit("check", "r1/s1", "pytest -k json").steps[0]!.check, "pytest -k json");
+  assert.equal(edit("check", "r1/s4", " ").steps[3]!.check, null);
+  assert.deepEqual(waits(edit("wait", "r1/s3", "r1/s2")).s3, ["s1", "s2"]);
+  assert.deepEqual(waits(edit("unwait", "r1/s4", "r1/s3")).s4, ["s2"]);
+  assert.equal(edit("wait", "r1/s1", "r1/s4"), r, "a ring is not linked");
+  assert.deepEqual(edit("drop", "r1/s3", null).steps.map((s) => s.id), ["s1", "s2", "s4"]);
+  assert.deepEqual(edit("add", "", "Write the docs").steps.at(-1)!, { ...edit("add", "", "Write the docs").steps.at(-1)!, id: "s5", title: "Write the docs", waits_for: [] });
+  assert.equal(edit("answer", "r1/s2/q1", "two flags").steps[1]!.questions[0]!.answer, "two flags");
+  assert.equal(edit("answer", "r1/s2/q1", null).steps[1]!.questions[0]!.answer, null);
+  assert.equal(runEdit(r, m("merge", "r1/s1", null)), null, "not an edit");
+  assert.equal(checkRun({ type: "run", act: "wait", id: "r1/s3", value: "r1/s9" }, r), null, "a step the run does not have");
+  assert.equal(checkRun({ type: "run", act: "title", id: "r1/s1", value: 3 }, r), null);
+  assert.equal(checkRun({ type: "run", act: "retry", id: "r1/plan" }, r), null);
+  assert.equal(checkRun({ type: "run", act: "answer", id: "r1/s2/q1", value: 1 }, r), null);
+  assert.deepEqual(checkRun({ type: "run", act: "mergeAll", id: "r1/s1", value: "x" }, r), { type: "run", act: "mergeAll", id: "", value: null });
+});
+
+test("each act the page sends for a run, and what the launcher is asked: the goal's check once after the last merge", async () => {
+  const calls: string[] = [];
+  const r = run(), merged = (x: Run, ids: string[]): Run => ({ ...x, steps: x.steps.map((s) => ({ ...s, merged: ids.includes(s.id) })) });
+  const l: Acts = {
+    start: async (x) => { calls.push("start"); return { ...x, stage: "run" }; },
+    stop: async (x) => { calls.push("stop"); return x; },
+    retry: async (x, s) => { calls.push(`retry ${s}`); return x; },
+    resume: async (x, s) => { calls.push(`resume ${s}`); return x; },
+    approve: async (x, s) => { calls.push(`approve ${s}`); return x; },
+    merge: async (x, s) => { calls.push(`merge ${s}`); return merged(x, s === "s4" ? ["s1", "s2", "s3", "s4"] : [s]); },
+    mergeAll: async (x) => { calls.push("mergeAll"); return merged(x, ["s1", "s2", "s3", "s4"]); },
+    checkGoal: async (x) => { calls.push("checkGoal"); return { ...x, checked: "passed" }; },
+  };
+  const go = (act: string, id = "") => launchAct(l, r, checkRun({ type: "run", act, id }, r) as FromRunPage);
+  assert.equal((await go("run"))!.stage, "run");
+  await go("stop"); await go("retry", "r1/s2"); await go("resume", "r1/s2"); await go("approve", "r1/s4");
+  await go("merge", "r1/s1");
+  assert.equal((await go("merge", "r1/s4"))!.checked, "passed");
+  await go("mergeAll"); await go("checkGoal");
+  assert.equal(await launchAct(l, r, { type: "run", act: "title", id: "r1/s1", value: "x" }), null);
+  assert.deepEqual(calls, ["start", "stop", "retry s2", "resume s2", "approve s4", "merge s1", "merge s4", "checkGoal", "mergeAll", "checkGoal", "checkGoal"]);
+  assert.equal(goalDue(merged(r, ["s1", "s2", "s3", "s4"])), true);
+  assert.equal(goalDue({ ...merged(r, ["s1", "s2", "s3", "s4"]), checked: "failed" }), false, "once");
+  assert.equal(goalDue({ ...merged(r, ["s1", "s2", "s3", "s4"]), check: null }), false);
+  assert.equal(goalDue(merged(r, ["s1"])), false);
+});
+
+test("a run's page names its run in its saved state, so two runs with one goal never swap pages", () => {
+  assert.equal(runOfPage({ page: ["run:r1abc"], view: "graph" }), "r1abc");
+  assert.equal(runOfPage({ page: ["/a/session.jsonl"] }), "");
+  assert.equal(runOfPage(undefined), "");
+  assert.equal(runOfPage({ page: "run:r1" }), "");
 });
