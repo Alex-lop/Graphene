@@ -97,11 +97,18 @@ const foot = (p, title) => p.frame.evaluate((t) => {
   return card?.querySelector(".foot title")?.textContent ?? card?.querySelector(".foot-v")?.textContent ?? lane?.querySelector(".l-scope")?.textContent ?? "";
 }, title.slice(0, 14));
 /** The pane of the chosen card: the files it changed, the tests it ran, what is worth a second look, what git says. */
-const receiptOf = (p) => p.frame.evaluate(() => ({
-  files: [...document.querySelectorAll("#details .rc-file")].map((b) => b.textContent),
-  tests: [...document.querySelectorAll("#details .checkrow")].map((r) => r.textContent),
-  flags: [...document.querySelectorAll("#details .rc-flag")].map((f) => [f.querySelector(".rc-kind")?.textContent, f.querySelector("code")?.textContent]),
-}));
+const receiptOf = (p) => p.frame.evaluate(() => {
+  // the pane opens on Prompt: its Changed and Checks tabs are clicked in turn (each draws at once), then Changed is left open
+  const tab = (name) => document.querySelector(`#details button.tab[data-tab="${name}"]`)?.click();
+  const read = () => ({ files: [...document.querySelectorAll("#details .rc-file")].map((b) => b.querySelector("code")?.textContent ?? b.textContent),
+                        tests: [...document.querySelectorAll("#details .checkrow")].map((r) => r.textContent),
+                        flags: [...document.querySelectorAll("#details .rc-flag")].map((f) => [f.querySelector(".rc-kind")?.textContent, f.querySelector("code")?.textContent]) });
+  tab("checks");
+  const checks = read();
+  tab("changed");
+  const changed = read();
+  return { files: changed.files, tests: [...checks.tests, ...changed.tests], flags: changed.flags };
+});
 
 /** What the file in front holds, and whether the keyboard is in it. */
 const typed = (page) => page.evaluate(() => ({
@@ -291,6 +298,7 @@ try {
     await page.locator(".tabs-container .tab", { hasText: "2 sessions" }).first().click();
     const again = await until("the page of two bands, for its receipts", async () => (await pages(page)).find((p) => p.bands.length === 2 && p.tasks.length), 15000);
     await clickCard(again, one.goal);
+    await again.frame.locator('#details button.tab[data-tab="changed"]').click(); // the pane opens on Prompt
     await again.frame.locator("#details .rc-file", { hasText: "wordcount.py" }).first().click();
     await page.waitForSelector(".monaco-diff-editor, .multiDiffEditor, .multi-diff-editor", { timeout: 20000 }).catch(() => { throw new Error("a changed file opened no diff"); });
     say("a changed file on its card opened its diff");
