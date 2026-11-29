@@ -654,6 +654,7 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   const step = (state: string, needs_you = false) => ({ id: "r1/s2", state, needs_you, card: { kind: "step" } }) as never;
   const at = (stage: "plan" | "run" | "review", merged: string[] = []) => ({ ...work.runInfo!, stage, merged, base: "main" });
   assert.deepEqual(stepActs(step("came back"), at("run")).map((b) => b.act), ["retry", "resume"]);
+  assert.deepEqual(stepActs(step("came back"), { ...at("run"), unbegun: ["s2"] }).map((b) => b.act), ["retry"], "a session that never began: nothing to resume");
   assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
   assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
   assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);

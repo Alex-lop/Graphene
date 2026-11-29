@@ -116,7 +116,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
     started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
     check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
-    conflicts: steps.filter((s) => s.conflict).map((s) => s.id),
+    conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id),
   };
   return parseState(JSON.stringify({
     schema: 1, graphene: "", repo: run.folder, goal: run.goal, asked: run.goal, tasks, edges, questions: qs, goals: [], news: [],

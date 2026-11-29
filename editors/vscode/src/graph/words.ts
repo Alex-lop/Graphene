@@ -684,7 +684,7 @@ export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card" | 
   if (r.conflicts?.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: true, title: `try the merge onto ${r.base} again, once the conflict is settled by hand: a conflict said in one line` }];
   if (t.state === "came back") return [
     { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },
-    { label: "Resume", act: "resume", icon: "play", title: "its own session again, in a terminal: claude --resume" },
+    ...(r.unbegun?.includes(stepPart(t.id)) ? [] : [{ label: "Resume", act: "resume" as const, icon: "play", title: "its own session again, in a terminal: claude --resume" }]), // a session that never began has no conversation to take up
   ];
   if (t.state === "ready" && t.needs_you) return [{ label: "Let it go", act: "approve", icon: "rocket", main: true, title: "it leaves your machine (a push, a pull request): it starts on this click, and not before" }];
   if (t.state === "done" && r.base && !t.leaves && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];

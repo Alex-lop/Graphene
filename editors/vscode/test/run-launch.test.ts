@@ -145,6 +145,7 @@ test("a closed terminal stops its step; Retry is a new session told the old one'
   const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[1]!.session}.prompt.md`), "utf8");
   assert.match(prompt, /An earlier try at this step ended with these words:\nHalf of it is done\./);
 
+  hook(r.steps[1]!.session, "SessionStart"); // it began: there is a conversation to take up
   host.made.at(-1)!.dispose();
   r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "stopped");
   r = await l.resume(r, "s2");
@@ -295,4 +296,17 @@ test("where no shell integration sees it end, a session with no line and no file
   hook(r.steps[0]!.session, "SessionStart");
   r = await l.tick("r1");
   assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working", s2: "working" }, ""]);
+});
+
+test("Resume on a step whose session never began is a Retry: a new session, never claude --resume of one Claude Code has not heard of", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  host.exit(host.made[0] as Fake);
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.equal(r.steps[0]!.began, false);
+  const old = r.steps[0]!.session;
+  r = await l.resume(r, "s1");
+  const t = host.made.at(-1) as Fake;
+  assert.ok(r.steps[0]!.session !== old && t.sent[0]!.includes(`--session-id ${r.steps[0]!.session}`) && !t.sent[0]!.includes("--resume"), t.sent[0]);
 });

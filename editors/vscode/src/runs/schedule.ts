@@ -84,6 +84,7 @@ export function fold(run: Run, events: Ev[]): Run {
   const out: Run = { ...run, stage: run.stage === "plan" ? "plan" : "run", steps: run.steps.map((p) => steps.get(p.id)!), checked, checkLine };
   if (run.stage === "plan") return out;
   for (const s of out.steps) {
+    if (s.session) s.began = said.has(s.session);
     if (s.state !== "working" || said.has(s.session)) continue;
     if (run.untrusted) Object.assign(s, { state: "needs you", why: TRUST_ASK });
     else if (silent.has(s.session)) Object.assign(s, { state: "needs you", why: SILENT });

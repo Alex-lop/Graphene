@@ -107,6 +107,8 @@ export interface Step extends PlanStep {
   merged: boolean;
   conflict: string;
   why: string;
+  /** Its session has written a line (a hook ran): false for one that never began, which has nothing to resume. */
+  began?: boolean;
 }
 
 /** A run, as it is kept. `folder`: the folder it was started in. `stage`: Plan until Run is pressed, Run until

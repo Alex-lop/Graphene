@@ -245,7 +245,7 @@ export class Launcher {
    *  or in the folder once the worktree has gone with its merge (2.1.332 finds the session from there). */
   async resume(run: Run, stepId: string): Promise<Run> {
     const { run: now, step } = await this.find(run, stepId);
-    if (!step.session) return this.retry(run, stepId);
+    if (!step.session || step.began === false) return this.retry(run, stepId); // "No conversation found" otherwise
     const open = terminalOf(this.host, step);
     if (open && !ended(await this.events(run), step.session)) {
       open.show();
