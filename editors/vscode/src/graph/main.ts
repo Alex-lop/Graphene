@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -710,8 +710,8 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, zt = k1 ?? (p ? onto(start, room, size, p) : hold(start, room, size)), dsize = sizeOf(at.lay);
     // scrolled to the card in hand, so that the canvas's top and foot cut no card through its words, as a plan
     // wider than its canvas is moved across (zoom.ts `settle`, turned); another card is only brought whole on
-    const turn = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
-    const ty = zt.ty < 0 && (!page || clear) ? settle({ k: zt.k, tx: zt.ty, ty: zt.tx }, { w: pane.h - f, h: room.w }, { w: dsize.h, h: dsize.w }, Object.values(at.lay.boxes).map(turn), p && turn(p)).tx : zt.ty;
+    // within the room `downAt` placed it in (a narrow tab's faded foot, where the buttons are not drawn)
+    const ty = zt.ty < 0 && (!page || clear) ? settleDown(zt, pane, page ? clear : f, dsize, Object.values(at.lay.boxes), p) : zt.ty;
     return { level: at === full ? "full" : "compact", at, zoom: { k: zt.k, tx: zt.tx, ty }, whole: false };
   }
   const page = Boolean(s.sessions || s.runInfo);

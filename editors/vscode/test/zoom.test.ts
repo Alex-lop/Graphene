@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, settleDown, switchK, TO_COMPACT, TO_FULL, wheelK,
          READ_MIN, ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -325,4 +325,13 @@ test("laid downward in a short tab, the card that matters is whole on screen, cl
   assert.ok(row.whole && row.k === 1 && row.k >= READ_MIN);
   // no card that matters: the drawing's start
   assert.deepEqual(downAt(short, drawing, foot), { k: 1, tx: 60, ty: 0, whole: true });
+});
+
+test("settled after downAt in the same room, the last card in hand keeps clear of the faded foot a narrow tab's canvas has with no buttons", () => {
+  // twelve compact cards, 48 px tall with 8 px between, in a canvas 500 px wide: its foot fades over 56 px
+  const rows = Array.from({ length: 12 }, (_, i) => ({ x: 100, y: 24 + i * 56, w: 168, h: 48 })), drawing = { w: 420, h: 48 + 12 * 56 }, fade = 56;
+  for (const h of [128, 160, 200]) {
+    const canvas = { w: 500, h }, last = rows.at(-1)!, z = downAt(canvas, drawing, fade, last), ty = settleDown(z, canvas, fade, drawing, rows, last);
+    assert.ok(last.y * z.k + ty >= -1e-9 && (last.y + last.h) * z.k + ty <= h - fade + 1e-9, `${h} px: whole over the fade`);
+  }
 });
