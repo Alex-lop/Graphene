@@ -34,7 +34,7 @@ const t0 = Date.now(), say = (l) => console.log(`${((Date.now() - t0) / 1000).to
 // at the window's own size (CSS pixels, not the display's two to one): a picture of the pull request stays under 400 KB;
 // --scale device keeps the display's pixels, for a README's picture cropped from one
 const scale = arg("--scale", "css");
-const video = arg("--video", null) ? path.resolve(arg("--video")) : undefined; // the window recorded (a .webm in that folder, finished when the editor closes): dev/launch/clip.md cuts it
+const video = arg("--video", null) ? path.resolve(arg("--video")) : undefined; // the window recorded (a .webm in that folder, finished when the editor closes): dev/launch/runs-clip.md cuts it
 const shot = async (page, name) => { mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `${appName}-${name}.png`), scale }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tending = null; // what is done between looks while the walk waits: answer what the steps ask

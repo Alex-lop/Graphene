@@ -28,7 +28,7 @@ The extension's README leads with this; the first screen of the page is all most
 >
 > **New run.** Type a goal. Claude Code plans it in your folder, in 10 to 40 seconds, and the page draws the plan: a few steps, what waits on what, a question with its default. Change it where it is drawn, then press **Run**. Each step is one Claude Code session in the editor's own terminal, and steps that can run at once each get a git worktree. **Review** shows each step's diff and receipt, merges it on a click, and runs the goal's check.
 >
-> **Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and draws that session as a graph. Click a card for its terminal. When it finishes, each card carries a receipt: the files it changed and whether its tests passed.
+> **Any session you start yourself.** Start Claude Code, Codex or Cursor's own agent as you always do: a page opens beside your file and draws that session as a graph. Click a card for its terminal. When it finishes, each card carries a receipt: the files it changed and whether its tests passed.
 >
 > **Into every agent.** Each agent a session or a step launched is a card under the one that launched it. Its pane opens on the exact prompt it was sent. **Open in terminal** follows it while it works.
 >

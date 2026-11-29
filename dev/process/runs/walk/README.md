@@ -52,4 +52,8 @@ The pictures are in walk order. A reload (step 7) comes before the merges (step 
 ## Not walked
 
 - All eight steps in Cursor at 680 px (`--beside`, `/tmp/gr-walk-30`): steps 1 to 5 and the mid-run reload passed. After the reload Cursor shows its side bar again, the page is narrower and comes back as the list (lanes), whose rows carry no mark the walk reads; it stopped answering prompts and step 6 waited out its 900 s.
-- Retry, Resume, Stop, Edit as text, Add step and Talk to this agent were not clicked. The whole goal's check ran by itself.
+- runs.mjs clicks none of Retry, Resume, Merge anyway, Stop, Edit as text, Add step and Talk to this agent. The whole goal's check ran by itself.
+
+## Walked by hand
+
+Eight more goals went through New run on 29 November, after this walk, each in a new scratch repository in a throwaway VS Code driven through `e2e/lib.mjs` by hand, steps on haiku (the report of ui/runs-next's piece 11). Among them: Retry on a step whose check failed, the new session told that check (two goals); Resume on a step whose check could never pass, then Merge all; Merge anyway on a join whose check no work could pass, then Review and the goal's check, which failed and said why; Stop, then Retry on steps that never began; Edit as text with a step added by hand. No picture of these is committed.
