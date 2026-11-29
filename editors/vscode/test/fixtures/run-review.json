@@ -132,8 +132,8 @@
   },
   {
    "id": "r1/s1",
-   "title": "A test that fails today",
-   "full": "Write tests/test_export.py: a test that exports the visible rows and fails today. Commit it.",
+   "title": "A test for the export",
+   "full": "Write tests/test_export.py: a test that exports the visible rows. Commit it.",
    "state": "done",
    "parent": null,
    "scope": [
@@ -204,7 +204,7 @@
      "flags": []
     },
     "sent": {
-     "prompt": "Write tests/test_export.py: a test that exports the visible rows and fails today. Commit it.",
+     "prompt": "Write tests/test_export.py: a test that exports the visible rows. Commit it.",
      "type": "",
      "model": "sonnet",
      "effort": "",

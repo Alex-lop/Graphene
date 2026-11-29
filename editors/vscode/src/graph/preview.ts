@@ -53,6 +53,9 @@ for (const t of state.tasks) {
     if (typeof rf.idle === "number") f.idle = rf.idle;
   }
 }
+// a fixture's `now`: the page draws at that time, so a working card reads 1:58 and not the hours since it was written
+const at = typeof raw.now === "string" ? Date.parse(raw.now) : NaN;
+if (!Number.isNaN(at)) { const real = Date.now.bind(Date), t0 = real(); Date.now = () => at + real() - t0; }
 wearTheme(params.get("theme"));
 const dir = params.get("dir");
 if (dir) document.body.dataset.dir = dir;
