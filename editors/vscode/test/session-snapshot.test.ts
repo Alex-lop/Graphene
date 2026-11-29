@@ -254,6 +254,27 @@ test("Codex: a subagent Codex refused to launch says failed, and the same name a
   assert.equal(status(m, now), "working"); // the second request is under way; no agent of its keeps it so
 });
 
+test("an agent cut off says stopped, not done: a Codex subagent its parent's file says was interrupted, a Claude Code agent the person interrupted", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: "u1", content: [{ type: "text", text: "read the docs" }] } } });
+  rec({ type: "response_item", payload: { type: "function_call", name: "spawn_agent", call_id: "c1", arguments: JSON.stringify({ task_name: "rd", message: "read README.md" }) } });
+  rec({ type: "response_item", payload: { type: "function_call_output", call_id: "c1", output: JSON.stringify({ task_name: "/root/rd" }) } });
+  rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "SubAgentActivity", id: "s1", kind: "interrupted", agent_thread_id: "t", agent_path: "/root/rd" } } });
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  const now = at("2026-11-24T10:00:05.000Z");
+  assert.deepEqual(snapshot([m], now).tasks.map((t) => [t.card!.kind, t.card!.says]), [["request", "done"], ["subagent", "stopped"]]);
+  assert.equal(status(m, now), "idle");
+  // a Claude Code agent the person interrupted, as its own transcript says it
+  const c = empty("claude", "y", "s1"), t0 = "2026-11-24T10:00:01.000Z";
+  fold(c, { k: "ask", at: t0, text: "read the docs", side: "" });
+  fold(c, { k: "tool", at: t0, id: "a1", name: "Agent", input: { description: "read", prompt: "read README.md" }, side: "" });
+  fold(c, { k: "result", at: t0, id: "a1", error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: "g1" } });
+  fold(c, { k: "ask", at: t0, text: "read README.md", side: "g1" });
+  fold(c, { k: "stop", at: t0, side: "g1" });
+  fold(c, { k: "end", at: t0, side: "" });
+  assert.deepEqual(snapshot([c], now).tasks.map((t) => [t.card!.kind, t.card!.says]), [["request", "done"], ["subagent", "stopped"]]);
+});
+
 test("Codex: a request that ends on a question to the person needs them until their answer, the next request", () => {
   const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
   const ask = (text: string) => rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: text, content: [{ type: "text", text }] } } });
