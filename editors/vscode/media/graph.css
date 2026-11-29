@@ -239,6 +239,7 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   /* under 700 px the graph keeps its zoom buttons (a graph laid downward too); only under 560 px, lanes or a
      graph laid downward, do the keys and the wheel zoom it alone (below) */
   #legend { display: none; }
+  #legend.dots:not([hidden]) { display: flex; gap: 10px; font-size: 11px; } /* a session's or a run's: four dots and words, beside the zoom's three buttons */
   /* the question's chip keeps what Start or Run picks for it unanswered, cut to its room: no answer is taken unseen */
   #b-ask span { min-width: 0; max-width: calc(100vw - 320px); overflow: hidden; text-overflow: ellipsis; }
   /* the stages keep their row: only the stage the work is at says its note, cut to the room there is */
