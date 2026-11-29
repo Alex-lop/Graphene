@@ -208,6 +208,14 @@ export function settle(z: Zoom, canvas: Size, drawing: Size, boxes: readonly Rec
   return { ...z, tx: lo <= hi ? (lo + hi) / 2 : t };
 }
 
+/** `settle` turned, for a drawing laid downward: the ``ty`` at which the canvas's top and the room over ``foot`` (the
+ *  buttons, or a narrow tab's faded foot) cut no card through its words, ``keep`` whole in that room. Give it the
+ *  foot `downAt` placed the card by, or the drawing's end is held to the canvas's own foot, under the fade. */
+export function settleDown(z: Zoom, canvas: Size, foot: number, drawing: Size, boxes: readonly Rect[], keep?: Rect): number {
+  const turn = (b: Rect) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
+  return settle({ k: z.k, tx: z.ty, ty: z.tx }, { w: canvas.h - foot, h: canvas.w }, { w: drawing.h, h: drawing.w }, boxes.map(turn), keep && turn(keep)).tx;
+}
+
 /** A pan never loses the drawing: one larger than the canvas stays against an edge at most, a smaller one
  *  stays inside it, wherever it was put. */
 export function hold(z: Zoom, canvas: Size, drawing: Size): Zoom {

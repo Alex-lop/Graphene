@@ -125,21 +125,27 @@ export function legend(tasks: readonly Stated[], drafts = 0): [Mark, string, num
   }).filter(([, , n]) => n > 0);
 }
 
+/** The dots of a session's or a run's page, in the canvas's order, each its class and its word: the legend shows those
+ *  its cards have, and the help's Marks all of them, so a canvas too short for the legend still has its key. */
+export const PAGE_DOTS: readonly (readonly [string, string])[] = [
+  ["landed", "passed"], ["over", "done"], ["you", "needs you"], ["working", "working"], ["suggested", DRAFT], ["back", "failed"], ["unseen", "result not seen"],
+];
+
 /** The legend of a session's or a run's page: dots and words for what its cards have, each only when one has it, in
- *  the canvas's order: passed (a tick seen), done, needs you, working, drafted, failed, result not seen. The dot's
- *  class is the first of each row. ``drafts``: drafted steps not yet cards. */
+ *  the canvas's order (`PAGE_DOTS`): passed (a tick seen), done, needs you, working, drafted, failed, result not seen.
+ *  The dot's class is the first of each row. ``drafts``: drafted steps not yet cards. */
 export function pageDots(tasks: readonly (Stated & { card?: { receipt?: { tests?: string } | null } | null })[], drafts = 0): [string, string, number][] {
   const has = (f: (t: (typeof tasks)[number]) => boolean) => tasks.some(f);
-  const rows: [string, string, boolean][] = [
-    ["landed", "passed", has((t) => cornerMark(t) === "landed")],
-    ["over", "done", has((t) => stateMark(t) === "over" && cornerMark(t) !== "landed")],
-    ["you", "needs you", has((t) => WANTS.includes(stateMark(t)) && stateMark(t) !== "back")],
-    ["working", "working", has((t) => stateMark(t) === "working")],
-    ["suggested", DRAFT, drafts > 0 || has((t) => stateMark(t) === "suggested")],
-    ["back", "failed", has((t) => stateMark(t) === "back" || t.card?.receipt?.tests === "failed")],
-    ["unseen", "result not seen", has((t) => t.card?.receipt?.tests === "unseen")],
-  ];
-  return rows.filter(([, , on]) => on).map(([k, w]) => [k, w, 0]);
+  const on: Record<string, boolean> = {
+    landed: has((t) => cornerMark(t) === "landed"),
+    over: has((t) => stateMark(t) === "over" && cornerMark(t) !== "landed"),
+    you: has((t) => WANTS.includes(stateMark(t)) && stateMark(t) !== "back"),
+    working: has((t) => stateMark(t) === "working"),
+    suggested: drafts > 0 || has((t) => stateMark(t) === "suggested"),
+    back: has((t) => stateMark(t) === "back" || t.card?.receipt?.tests === "failed"),
+    unseen: has((t) => t.card?.receipt?.tests === "unseen"),
+  };
+  return PAGE_DOTS.filter(([k]) => on[k]).map(([k, w]) => [k, w, 0]);
 }
 
 /** The goal card's row: a cell a task, grouped by sub-goal, each group a bar (landed first). The groups come

@@ -530,7 +530,7 @@ test("the frame's hand-written fixtures: the header's totals count the cards eac
   }
 });
 
-import { pageDots } from "../src/graph/marks.ts";
+import { PAGE_DOTS, pageDots } from "../src/graph/marks.ts";
 test("a session's or a run's legend lists what its cards have, each only when one has it", () => {
   const card = (state: string, tests = "", extra = {}) => ({ state, needs_you: false, leaves: false, card: { kind: "step", receipt: tests ? { tests } : null }, ...extra }) as never;
   const words = (ts: never[], drafts = 0) => pageDots(ts, drafts).map(([k, w]) => `${k}:${w}`);
@@ -545,6 +545,11 @@ test("the ? says what a page's marks mean as well as its keys, a line each, shor
   for (const re of [/Claude Code/, /subagent/, /workflow/, /drafted/, /working/, /needs you/, /tick: a test pass that was seen/, /solid/, /dashed/, /dotted/,
                     /files/, /check/, /badge/, /leaves your machine/, /Stop after the plan/]) assert.match(said, re);
   assert.ok(PAGE_MARKS.every(([m, w]) => m.length + w.length <= 110), "a row reads in one breath");
+  // and every dot the legend can show, so a canvas too short for the legend still has its key there (main.ts `help`)
+  const all = (t: string) => ({ state: t === "running" ? "running" : "done", needs_you: false, leaves: false, card: { kind: "step", receipt: { tests: t } } }) as never;
+  const shown = pageDots([all("passed"), all(""), all("running"), all("failed"), all("unseen"), { ...(all("running") as object), needs_you: true } as never], 1).map(([k]) => k);
+  assert.deepEqual(shown, PAGE_DOTS.map(([k]) => k), "the legend shows only dots the help has");
+  assert.match(readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8"), /for \(const \[kind, word\] of PAGE_DOTS\)/);
 });
 
 test("a question's badge gives what it goes by the room and cuts the question first; its hover keeps both whole", () => {

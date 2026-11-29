@@ -9,12 +9,12 @@ import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, ownChip, stateMark, tailPath, tally, wanting, wantingLine, wrap,
-         type CheckMark, type Mark, pageDots } from "./marks.ts";
+         type CheckMark, type Mark, PAGE_DOTS, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -695,23 +695,25 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
     const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
-    // the card that matters: on a session's or a run's page the card in hand, else the one that needs you, else
-    // those at work, else the first not done yet, else the drawing's start; its badge with it
-    const id = page ? [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]) : matters(full.lay);
-    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = page ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
+    // the card that matters: on a session's or a run's page in a narrow tab the card in hand, else the one that needs
+    // you, else those at work, else the first not done yet, else the drawing's start; its badge with it. Wider (laid
+    // downward under PAGE_DOWN) it opens as it did: on the card in hand only, at its own size
+    const near = page && narrow();
+    const id = !page ? matters(full.lay) : !near ? (selected && full.lay.boxes[selected] ? selected : undefined) : [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]);
+    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = near ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
     // from its top at its own size, the rest a scroll down; on a page, a canvas too short for that card whole (a
     // pane under it in a short tab) draws it smaller down to DOWN_FIT, and under that as its compact card, down
     // to READ_MIN (zoom.ts `downAt`). The card in hand clear of the buttons; any other only whole on the canvas, so
     // that the drawing's start stays where it shows that card too
     // (a narrow tab's canvas fades into the ground over its foot, buttons or none: graph.css `#canvas::after`)
     const clear = id === selected ? (narrow() ? Math.max(f, PAGE_FOOT) : f) : 0;
-    let at: Placed = full, p = keep(full), k1 = page ? downAt(pane, size, clear, p, DOWN_FIT) : null;
+    let at: Placed = full, p = keep(full), k1 = near ? downAt(pane, size, clear, p, DOWN_FIT) : null;
     if (k1 && !k1.whole && p) { at = rows ??= place(s, down, "compact", 1); p = keep(at); k1 = downAt(pane, sizeOf(at.lay), clear, p); }
     const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, zt = k1 ?? (p ? onto(start, room, size, p) : hold(start, room, size)), dsize = sizeOf(at.lay);
     // scrolled to the card in hand, so that the canvas's top and foot cut no card through its words, as a plan
     // wider than its canvas is moved across (zoom.ts `settle`, turned); another card is only brought whole on
-    const turn = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
-    const ty = zt.ty < 0 && (!page || clear) ? settle({ k: zt.k, tx: zt.ty, ty: zt.tx }, { w: pane.h - f, h: room.w }, { w: dsize.h, h: dsize.w }, Object.values(at.lay.boxes).map(turn), p && turn(p)).tx : zt.ty;
+    // within the room `downAt` placed it in (a narrow tab's faded foot, where the buttons are not drawn)
+    const ty = zt.ty < 0 && (!near || clear) ? settleDown(zt, pane, near ? clear : f, dsize, Object.values(at.lay.boxes), p) : zt.ty;
     return { level: at === full ? "full" : "compact", at, zoom: { k: zt.k, tx: zt.tx, ty }, whole: false };
   }
   const page = Boolean(s.sessions || s.runInfo);
@@ -1999,9 +2001,9 @@ function legendRow(s: StateX) {
     }));
   }
   root.hidden = false;
-  // a session's or a run's page in a canvas under 260 px tall (a pane under it in a short tab): no room for it
-  // over the cards, and the help's Marks say the same
-  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56 || (dots && $("canvas").clientHeight < 260);
+  // a session's or a run's page in a narrow tab whose canvas is under 260 px tall (a pane under it in a short tab): no
+  // room for it over the cards, and the help's Marks say the same; a wide tab keeps it, its pane beside the canvas
+  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56 || (dots && narrow() && $("canvas").clientHeight < 260);
 }
 
 /** The steps to act on, in the plan's order: what the header's chip counts, and `n` walks.
@@ -3043,6 +3045,10 @@ function help(show: boolean) {
       div("help-title help-sub", "Marks", card);
       const marks = div("help-rows", undefined, card);
       for (const [mark, what] of PAGE_MARKS) { div("help-key gesture", mark, marks); div("help-what", what, marks); }
+      // the legend's dots, every one: a canvas too short for the legend (a pane under it in a short tab) keeps its key here
+      div("help-key gesture", "dots", marks);
+      const key = div("help-what help-dots", undefined, marks);
+      for (const [kind, word] of PAGE_DOTS) div("", word, key).prepend(Object.assign(document.createElement("i"), { className: `dot ${kind}` }));
     }
   }
   (h.firstElementChild as HTMLElement).focus({ preventScroll: true });

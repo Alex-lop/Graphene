@@ -13,7 +13,7 @@ What changed, for a session's or a run's page in a narrow tab (wide tabs and str
   for it draws it smaller, down to 80%, and under that as its compact card.
 - A pane opening under the canvas fits the page again on the card in hand, also after fit all.
 - The pane takes half the page at most. The canvas keeps 128 px: a compact card, 12 px round it, and the buttons.
-- Under 260 px of canvas the legend goes. The help's Marks say the same.
+- Under 260 px of canvas the legend goes. The help's Marks show every dot it can show, with its word.
 
 Preview page, Cursor Dark, 680x420, before and after. Shot with `node shoot.mjs editors/vscode OUT TAG`, which also
 shoots 680x560, 500x400 and 680x900. These are hand-made fixtures, not a real session.
