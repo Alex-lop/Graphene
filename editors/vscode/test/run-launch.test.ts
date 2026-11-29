@@ -298,6 +298,19 @@ test("where no shell integration sees it end, a session with no line and no file
   assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working", s2: "working" }, ""]);
 });
 
+test("a step that began and whose Claude Code exited is resumed by Resume in a new terminal", async () => {
+  const folder = repo();
+  const { host, l, hook, run } = setup(folder, [plan("s1")]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "UserPromptSubmit");
+  host.exit(host.made[0] as Fake); // a crash or a kill: no SessionEnd
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.equal(r.steps[0]!.began, true);
+  r = await l.resume(r, "s1");
+  const t = host.made.at(-1) as Fake;
+  assert.deepEqual([host.made.length, t.sent], [1, [resumeLine({ session: r.steps[0]!.session, settings: l.files(r).settings })]]);
+});
+
 test("Resume on a step whose session never began is a Retry: a new session, never claude --resume of one Claude Code has not heard of", async () => {
   const folder = repo();
   const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);

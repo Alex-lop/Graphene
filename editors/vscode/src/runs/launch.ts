@@ -61,12 +61,12 @@ export async function trusted(folder: string, home = homedir()): Promise<boolean
 
 export const UNTRUSTED = "Claude Code has not been told to trust this folder: each step's terminal asks first";
 
-/** Whether a session has ended since it last started: its SessionEnd, or its terminal closed. */
+/** Whether a session has ended since it last started: its SessionEnd, its terminal closed, or Claude Code exited in it. */
 export function ended(events: Ev[], session: string): boolean {
   let over = false;
   for (const e of events) {
     if (e.hook === "SessionEnd" && e.session === session) over = true;
-    else if (e.hook === undefined && e.kind === "closed" && e.session === session) over = true;
+    else if (e.hook === undefined && (e.kind === "closed" || e.kind === "exited") && e.session === session) over = true;
     else if (e.hook === undefined && e.kind === "start" && e.session === session) over = false;
   }
   return over;
