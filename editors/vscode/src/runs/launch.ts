@@ -33,9 +33,13 @@ export interface Host {
 
 /** The command a step's terminal is sent. The prompt is read from its file, so no prompt is ever cut or mangled
  *  by the shell's quoting, and comes after `--`, so one that starts with "-" is not taken for an option (2.1.332
- *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. */
-export function startLine(o: { session: string; title: string; settings: string; promptFile: string; claude?: string }): string {
-  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"`;
+ *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. Once it
+ *  exits, however it exits, the same line notes it in the run's `events` file, so its end is known in any editor
+ *  and only once it has run (no `$?`, which fish will not parse). */
+export function startLine(o: { session: string; title: string; settings: string; promptFile: string; events: string; claude?: string }): string {
+  const exited = quote(`{"at":"%s","g":{"kind":"exited","session":"${o.session}"}}\\n`);
+  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"` +
+    `; printf ${exited} "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> ${quote(o.events)}`;
 }
 
 /** The command that takes a step's session up again in a terminal, with the same hooks. */
@@ -178,7 +182,7 @@ export class Launcher {
   }
 
   /** A step's session: its worktree (in a repository), its prompt written down, its start noted, its terminal. */
-  private async launch(run: Run, step: Step, words = ""): Promise<void> {
+  private async launch(run: Run, step: Step, words = "", cut = ""): Promise<void> {
     const events = this.files(run).events;
     let cwd = run.folder, worktree = "", branch = "", from = "";
     if (run.base) {
@@ -192,12 +196,12 @@ export class Launcher {
     }
     const session = randomUUID();
     const promptFile = join(this.dir, `${session}.prompt.md`);
-    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words }));
+    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words, cut }));
     this.sessions.set(session, run.id);
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
-    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
-    // where no shell integration sees it end: a session with no line and no file a while after its start says so
+    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, events, claude: this.claude }));
+    // a session with no line and no file a while after its start says so (its line notes its exit itself)
     setTimeout(() => void (async () => {
       if ((await this.events(run)).some((e) => e.hook !== undefined && e.session === session)) return;
       if (existsSync(await sessionFile(cwd, session, this.home))) return;
@@ -237,9 +241,12 @@ export class Launcher {
     if (step.state !== "failed" && step.state !== "stopped") return now;
     const said = step.session ? lastWords(await this.events(run), step.session) : "";
     const check = step.checked === "failed" ? `Then its check, ${step.check}, failed: ${step.checkLine || "it exited non-zero"}` : "";
-    const words = [said, check].filter(Boolean).join("\n\n") || step.why;
+    // with no words of its own, its why is the page's line, never something it said: it is told it was cut off, and
+    // a session that never began, nothing
+    const words = [said, check].filter(Boolean).join("\n\n");
+    const cut = words || step.began === false ? "" : step.why || "stopped";
     if (step.session) terminalOf(this.host, step)?.dispose();
-    await this.launch(now, step, words);
+    await this.launch(now, step, words, cut);
     return this.tick(run.id);
   }
 

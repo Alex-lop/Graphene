@@ -645,7 +645,7 @@ export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions"> & { runIn
 }
 
 /** The acts a run's page asks of its own host as a run's (`{ type: "run" }`), not as the drawing's. */
-export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop"];
+export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop", "replan"];
 
 /** A step's own id from its card's (`<run>/<step>`). */
 const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
@@ -662,6 +662,9 @@ export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): 
  *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
 export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card" | "leaves">[]): Button | null {
   if (r.stage === "plan") {
+    // no plan came (the window closed while it planned, or the planner's answer did not hold): the page asks again,
+    // as the toast does, which a person who reloaded may never have seen
+    if (!r.planning && !r.plan.steps && r.plan.error) return { label: "Plan again", act: "replan", icon: "debug-step-back", main: true, title: `ask Claude Code for a plan of the same goal again: ${r.plan.error}` };
     const off = r.planning || !r.plan.steps;
     return { label: "Run", act: "run", icon: "play", main: !off, off,
              title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };

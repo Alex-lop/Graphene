@@ -9,6 +9,10 @@ const ANSWERED = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "Post
 
 /** A step's one line when its Claude Code ended before its turn did, and when it has said nothing at all. */
 export const EXITED = "Claude Code exited before its turn ended";
+/** The same, when it had said nothing in a folder it was not told to trust: most likely No (or Esc) at that question,
+ *  a guess, as a missing `claude`, a sign-in or a crash end the same way; its terminal says which (2.1.332 prints
+ *  "Claude Code didn't start because this folder isn't trusted."). */
+export const EXITED_AT_TRUST = "Claude Code exited before it wrote a line, most likely at its question whether to trust this folder (its terminal says why): if so, Retry, then in its terminal arrow down to Yes, then Enter";
 export const SILENT = "Claude Code has written nothing since it was started: look at its terminal";
 
 /** What a step whose session has said nothing yet waits on, in a folder Claude Code was not told to trust: its own
@@ -67,7 +71,7 @@ export function fold(run: Run, events: Ev[]): Run {
         if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, "its terminal closed before its turn ended");
         break;
       case "exited":
-        if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, EXITED);
+        if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, run.untrusted && !said.has(e.session) ? EXITED_AT_TRUST : EXITED);
         break;
       case "silent": if (s && s.session === e.session) silent.add(e.session); break;
       case "check":
@@ -125,10 +129,12 @@ export function next(run: Run): Step[] {
 /** What a step's session is sent: its plan prompt, the answer to each of its questions (the default unless the
  *  person chose), for a retry the last words of the try before, the check it will be held to, and a line asking it
  *  to commit. */
-export function promptOf(step: Step, opts: { git: boolean; lastWords?: string } = { git: true }): string {
+export function promptOf(step: Step, opts: { git: boolean; lastWords?: string; cut?: string } = { git: true }): string {
   const parts = [step.prompt.trim()];
   if (step.questions.length) parts.push(step.questions.map((q) => `${q.text}: ${q.answer || q.default}`).join("\n"));
   if (opts.lastWords?.trim()) parts.push(`An earlier try at this step ended with these words:\n${opts.lastWords.trim()}`);
+  // a try cut off before its turn ended (Stop, its terminal closed) said no last words; what it changed is kept
+  else if (opts.cut?.trim()) parts.push(`An earlier try at this step was cut off before its turn ended (${opts.cut.trim()}): what it changed so far is still where you work.`);
   // its check as the run has it, which the person may have changed in its pane since the planner wrote the prompt
   if (step.check?.trim()) parts.push(`Once your turn ends, this step is checked with this command, run where you work: ${step.check.trim()}\nIt is done when that passes.`);
   // a planner writes the folder's own path into a prompt; a step that followed it would write in the person's folder
