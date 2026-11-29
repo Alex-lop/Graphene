@@ -70,6 +70,17 @@ test("the plan as text and back: the same plan, its answers kept", () => {
   assert.deepEqual(withPlan(r, back), r);
 });
 
+test("the plan as text and back keeps a prompt's own headings, an option with a bar and a question with a dot", () => {
+  const r = run();
+  r.steps[0]!.prompt = "Add the export.\n\n## Acceptance\n\n- it prints JSON";
+  r.steps[1]!.questions = [{ text: "JSON · or CSV?", options: ["--format json | csv", "two flags"], default: "two flags", answer: "--format json | csv" }];
+  const back = planFromText(planText(r)) as Plan;
+  assert.equal(typeof back, "object", String(back));
+  assert.equal(back.steps.length, 4, "## Acceptance is the prompt's, not a step");
+  assert.equal(back.steps[0]!.prompt, r.steps[0]!.prompt);
+  assert.deepEqual(back.steps[1]!.questions, r.steps[1]!.questions);
+});
+
 test("text that is not a plan says why in one line", () => {
   const text = planText(run()).replace("waits for: s2, s3", "waits for: s2, s7");
   assert.equal(planFromText(text), "step s4 waits for s7, which is not in the plan");

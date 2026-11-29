@@ -60,9 +60,10 @@ export function answer(run: Run, id: string, question: number, value: string | n
   return change(run, id, (s) => ({ questions: s.questions.map((x, i) => (i === question ? { ...x, answer: a } : x)) }));
 }
 
-// The plan as text: the goal, its check, then a section a step, its fields on lines of their own and its prompt
-// after a blank line, whole.
-const QUESTION = /^question:\s*(.+?)\s*·\s*(.+?)\s*·\s*default\s+(.+?)(?:\s*·\s*answer\s+(.+))?$/;
+// The plan as text: the goal, its check, then a section a step (`## <id> · <title>`), its fields on lines of their
+// own (a question on its own line, each of its options, its default and its answer on the lines after it) and its
+// prompt after a blank line, whole: a heading in a prompt that is not a step's (`## Acceptance`) stays in it.
+const STEP = /^## (?=[\w-]+ · )/m;
 
 export function planText(run: Run): string {
   const out = [`# ${run.goal.replace(/\s+/g, " ")}`, "", `check: ${run.check ?? ""}`, ""];
@@ -72,7 +73,7 @@ export function planText(run: Run): string {
     if (s.files.length) out.push(`files: ${s.files.join(", ")}`);
     if (s.check) out.push(`check: ${s.check}`);
     if (s.leaves) out.push("leaves: yes");
-    for (const q of s.questions) out.push(`question: ${q.text} · ${q.options.join(" | ")} · default ${q.default}${q.answer ? ` · answer ${q.answer}` : ""}`);
+    for (const q of s.questions) out.push(`question: ${q.text}`, ...q.options.map((o) => `option: ${o}`), `default: ${q.default}`, ...(q.answer ? [`answer: ${q.answer}`] : []));
     out.push("", s.prompt.trim(), "");
   }
   return out.join("\n");
@@ -80,7 +81,7 @@ export function planText(run: Run): string {
 
 /** The text back as a Plan, its answers kept, or one line that says what is wrong with it. */
 export function planFromText(text: string): Plan | string {
-  const [head = "", ...parts] = text.replace(/\r\n/g, "\n").split(/^## /m);
+  const [head = "", ...parts] = text.replace(/\r\n/g, "\n").split(STEP);
   const check = /^check:\s*(.*)$/m.exec(head)?.[1]?.trim() || null;
   const answers: (string | null)[][] = [];
   const steps = parts.map((part, i) => {
@@ -89,10 +90,18 @@ export function planFromText(text: string): Plan | string {
     const fields = blank < 0 ? lines : lines.slice(0, blank), prompt = blank < 0 ? "" : lines.slice(blank + 1).join("\n").trim();
     const field = (k: string) => fields.find((l) => l.startsWith(`${k}:`))?.slice(k.length + 1).trim() ?? "";
     const list = (k: string) => field(k).split(",").map((x) => x.trim()).filter(Boolean);
-    const qs = fields.map((l) => QUESTION.exec(l)).filter((q): q is RegExpExecArray => q !== null);
-    answers[i] = qs.map((q) => q[4]?.trim() || null);
+    const qs: (PlanQuestion & { answer: string | null })[] = [];
+    for (const l of fields) {
+      const [, k, v = ""] = /^(question|option|default|answer):\s*(.*)$/.exec(l) ?? [];
+      const q = qs.at(-1), w = v.trim();
+      if (k === "question") qs.push({ text: w, options: [], default: "", answer: null });
+      else if (q && k === "option" && w) q.options.push(w);
+      else if (q && k === "default") q.default = w;
+      else if (q && k === "answer") q.answer = w || null;
+    }
+    answers[i] = qs.map((q) => q.answer);
     return { id: m?.[1] ?? first.trim(), title: m?.[2] ?? "", prompt, files: list("files"), waits_for: list("waits for"), check: field("check") || null,
-             questions: qs.map((q) => ({ text: q[1]!, options: q[2]!.split(/\s\|\s/).map((o) => o.trim()).filter(Boolean), default: q[3]! })), leaves: /^yes$/i.test(field("leaves")) };
+             questions: qs.map(({ text, options, default: d }) => ({ text, options, default: d })), leaves: /^yes$/i.test(field("leaves")) };
   });
   const plan = checkPlan({ steps, check });
   if (typeof plan === "string") return plan;
