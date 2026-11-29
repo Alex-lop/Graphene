@@ -8,6 +8,10 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 /** The zoom's bounds: out to a fifth, where a plan of hundreds is still a shape, in to three times. */
 export const ZOOM_MIN = 0.2, ZOOM_MAX = 3;
+/** The least a page fits its drawing to by itself (on open, a reload, a pane opening or shutting, the tab's size
+ *  changing): a compact card's title (`ROW_TEXT`, 14 px) still 9 px tall on screen. The person's own zoom (the
+ *  buttons, a pinch, "fit all") goes on to `ZOOM_MIN`. */
+export const READ_MIN = 9 / 14;
 export const zoomK = (k: number) => (Number.isFinite(k) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k)) : 1);
 
 /** One move of the wheel (with ⌘ or Ctrl) or of a pinch: a quarter in or out at most, as a button's step is,
@@ -84,14 +88,29 @@ export function fitView(canvas: Size, drawing: Size, foot = 0, most = 1, least =
 
 /** A session's or a run's page laid downward: whole cards fitted where they hold at DOWN_FIT or more; else the
  *  compact cards (mark and title, no chips, no line under them) fitted whole in one screen where they read
- *  (ROWS_FROM or more, never past their own size); else whole cards at their own size from the top (``whole`` false:
- *  the page then opens on the card that matters). */
-export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Zoom & { level: Level; whole: boolean } {
+ *  (``least``, ROWS_FROM unless asked for less, never past their own size); else whole cards at their own size from
+ *  the top (``whole`` false: the page then opens on the card that matters). "Fit all" asks for ZOOM_MIN: the whole page
+ *  however small, as compact cards where whole cards would not fit even at that. */
+export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0, least = ROWS_FROM): Zoom & { level: Level; whole: boolean } {
   const z = fitView(canvas, full, foot, 1, DOWN_FIT);
   if (z.whole) return { level: "full", ...z };
-  const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
+  const r = fitView(canvas, rows(), foot, ROWS_MOST, least);
   if (r.whole) return { level: "compact", ...r };
   return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
+}
+
+/** A session's or a run's page laid downward and larger than its canvas: from its top, centred across, at its own
+ *  size; where ``b`` (the card that matters, its badge included) is not whole there, moved onto it, and drawn smaller
+ *  where the room over ``foot`` is too short to hold it whole at its own size, down to ``least`` (``whole`` false
+ *  under that: it is then at ``least``, on the card's top). */
+export function downAt(canvas: Size, drawing: Size, foot: number, b?: Rect, least = READ_MIN): Zoom & { whole: boolean } {
+  const room = { w: canvas.w, h: Math.max(1, canvas.h - foot) }, m = 12;
+  const want = b ? Math.min(1, (room.h - 2 * m) / Math.max(1, b.h)) : 1, k = Math.max(least, want);
+  const start = { k, tx: (room.w - drawing.w * k) / 2, ty: 0 };
+  if (!b) return { ...hold(start, room, drawing), whole: true };
+  // too tall even at `least`: its top in view, the rest a scroll
+  const z = b.h * k > room.h - 2 * m ? hold({ ...start, tx: onto(start, room, drawing, b, m).tx, ty: m - b.y * k }, room, drawing) : onto(start, room, drawing, b, m);
+  return { ...z, whole: want >= least };
 }
 
 /** A session's or a run's page: its frames at least this far from the window's sides and top. */
@@ -111,6 +130,12 @@ export function paneFit(canvas: Size, drawing: Size, foot: number, keep: readonl
   const box = { x, y, w: Math.max(...keep.map((b) => b.x + b.w)) - x, h: Math.max(...keep.map((b) => b.y + b.h)) - y };
   return { ...onto(at, { w: canvas.w, h: canvas.h - foot }, drawing, box, EDGE), whole: false };
 }
+
+/** A region's label on screen (``b``, in the canvas's pixels) that the page placed half under the zoom's buttons, the
+ *  legend or the minimap (``over``) is not shown. One the canvas's side cuts still shows, as it did: a letter or a
+ *  word cut off says more than a region with no words. */
+export const labelOff = (b: Rect, over: readonly Rect[]) =>
+  over.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
 
 /** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
  *  at (FULL_FROM), else the last: a session's or a run's page takes the canvas's room between its columns where it
@@ -188,6 +213,14 @@ export function settle(z: Zoom, canvas: Size, drawing: Size, boxes: readonly Rec
     else { lo = Math.max(lo, t - p); hi = Math.min(hi, t + w - q); }
   }
   return { ...z, tx: lo <= hi ? (lo + hi) / 2 : t };
+}
+
+/** `settle` turned, for a drawing laid downward: the ``ty`` at which the canvas's top and the room over ``foot`` (the
+ *  buttons, or a narrow tab's faded foot) cut no card through its words, ``keep`` whole in that room. Give it the
+ *  foot `downAt` placed the card by, or the drawing's end is held to the canvas's own foot, under the fade. */
+export function settleDown(z: Zoom, canvas: Size, foot: number, drawing: Size, boxes: readonly Rect[], keep?: Rect): number {
+  const turn = (b: Rect) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
+  return settle({ k: z.k, tx: z.ty, ty: z.tx }, { w: canvas.h - foot, h: canvas.w }, { w: drawing.h, h: drawing.w }, boxes.map(turn), keep && turn(keep)).tx;
 }
 
 /** A pan never loses the drawing: one larger than the canvas stays against an edge at most, a smaller one

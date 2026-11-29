@@ -73,7 +73,7 @@ export function cornerWord(t: TaskX): string {
   return t.state === "running" && t.model ? cut(t.model, 7) : "";
 }
 
-/** Who does a step, for the tile on its card: you, or the executor by a letter (Claude Code `C`, Codex `X`, any
+/** Who does a step, for the tile on its card: you, or the executor by a letter (Claude Code `C`, Codex `X`, Cursor `Cu`, any
  *  other named one by its first), or a command of your own by its first two letters, as a terminal names it. */
 export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | null; card?: TaskX["card"]; agent?: string }, executor: string):
   { kind: "you" | "claude" | "codex" | "agent" | "cmd" | "sub"; mark: string; label: string } {
@@ -82,6 +82,7 @@ export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | nul
     const a = t.agent ?? "";
     if (t.card.kind === "subagent") return { kind: "sub", mark: "S", label: `a subagent (${a || "its type is not said"})` };
     if (t.card.kind === "workflow") return { kind: "sub", mark: "W", label: "a workflow's agents" };
+    if (a === "Cursor") return { kind: "agent", mark: "Cu", label: "Cursor" }; // its tile in the plain tint: Cursor has no colour of its own here
     return a === "Codex" ? { kind: "codex", mark: "X", label: "Codex" } : { kind: "claude", mark: "C", label: "Claude Code" };
   }
   if (t.state === "yours" || (t.owner && t.owner !== "agent")) return { kind: "you", mark: "◆", label: "you" };
@@ -95,6 +96,11 @@ export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | nul
 
 /** An agent's name as a person writes it (`Nemotron`, not the setting's `nemotron`). */
 const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+/** A session's agent by its name: `claude`, `codex`, `cursor` as a session's file is read (SessionInfo.agent). */
+export const agentName = (agent: string): string => (agent === "codex" ? "Codex" : agent === "cursor" ? "Cursor" : "Claude Code");
+/** Whether an agent of this session's can be talked to (Talk to this agent): only Claude Code's, whose conversation is
+ *  copied into a session `claude --resume` takes up. Cursor's is taken up in its own chat, Codex's by no command. */
+export const talks = (agent: string | undefined): boolean => agent !== "cursor" && agent !== "codex";
 
 /** The part of a command step's command its chip shows: the one its tile names (`gh pr create --draft` of
  *  `cd .. && git push && gh pr create --draft`), so the chip says what leaves the machine and not the `cd` before it. */
@@ -238,7 +244,7 @@ export function stopsOf(t: Pick<TaskX, "id" | "title" | "stops">, tasks: readonl
 }
 
 /** Done when: the check's result on the code as it was, and after the work. */
-export function checkWords(t: Pick<TaskX, "check" | "checked" | "state">): { tone: "red" | "warn" | "ok" | "dim"; line: string }[] {
+export function checkWords(t: Pick<TaskX, "check" | "checked" | "state"> & { card?: TaskX["card"] }): { tone: "red" | "warn" | "ok" | "dim"; line: string }[] {
   if (!t.check) return [{ tone: "dim", line: "no check: your approval finishes it" }];
   const before: Record<string, [("red" | "warn" | "ok" | "dim"), string]> = {
     red: ["red", "failed before the work, so it can tell"],
@@ -248,9 +254,11 @@ export function checkWords(t: Pick<TaskX, "check" | "checked" | "state">): { ton
     landed: ["dim", "passed when it landed; reopened, it passes until the check is changed"],
   };
   const b = before[t.checked.before ?? ""] ?? ["dim", "not run on the code as it is yet: it runs once before the work starts"];
-  const a: [("red" | "warn" | "ok" | "dim"), string] = t.checked.after === "passed" ? ["ok", "passed after the work, in a clean copy"]
+  // a run's step is checked where it worked (its worktree, or the folder with no git: launch.ts `step`), never a clean copy
+  const where = t.card?.kind === "step" ? "where the step worked" : "in a clean copy";
+  const a: [("red" | "warn" | "ok" | "dim"), string] = t.checked.after === "passed" ? ["ok", `passed after the work, ${where}`]
     : t.checked.after === "failed" ? ["red", "failed after the work"]
-    : ["dim", t.state === "running" ? "runs in a clean copy when the agent says done" : "runs in a clean copy after the work"];
+    : ["dim", t.state === "running" ? `runs ${where} when the agent says done` : `runs ${where} after the work`];
   return [{ tone: b[0], line: b[1] }, { tone: a[0], line: a[1] }];
 }
 
@@ -479,7 +487,9 @@ const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
 export function flagsWords(r: Receipt): string {
   const { shown, more } = flagsFold(r);
   const words = shown.map(({ flag: { kind: k }, n }) => {
-    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
+    const said = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
+    // a guess (`git push && gh pr create` on a line that exited 4) is never said as what it did
+    const word = r.flags.filter((f) => f.kind === k).every((f) => f.guess) ? `may have ${said.replace(/^ran\b/, "run").replace(/^wrote\b/, "written")}` : said;
     return n > 1 ? `${word} ×${n}` : word;
   });
   return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
@@ -518,7 +528,7 @@ export function receiptLine(r: Receipt): string {
 export function sessionsLine(sessions: NonNullable<StateX["sessions"]>): string {
   const bad = sessions.find((x) => x.error);
   if (bad) return bad.error;
-  const who = (x: { agent: string }) => (x.agent === "codex" ? "Codex" : "Claude Code");
+  const who = (x: { agent: string }) => agentName(x.agent);
   if (sessions.length === 1) {
     const s = sessions[0]!;
     const r = s.receipt && s.requests ? s.receipt : null, n = r?.changed.length ?? 0; // what is worth a look is its chips (`sessionChips`)
@@ -588,7 +598,7 @@ export function topLine(s: Pick<StateX, "replay" | "stand_in">): string {
  *  against the scripted stand-in or a replay, which spend nothing (state.ts `free`). */
 export function headerFor(s: StateX): { goal: string; auto: string; stages: Stage[] } {
   // a run: its goal and its own stepper, whatever its steps' sessions are doing (their totals are the header's right side)
-  if (s.runInfo) return { goal: s.goal || "your run", auto: "", stages: runStages(s.runInfo, s.tasks) };
+  if (s.runInfo) return { goal: s.goal || "your run", auto: s.runInfo.beside ?? "", stages: runStages(s.runInfo, s.tasks) }; // another run at work in its folder, said under it
   // a page of sessions: its session's title, or how many it draws; no stages, a session is not a plan to start
   // one session: its title whole, from its card (a session's title is cut for a list), and cut by the header's own width
   const whole = (title: string) => s.tasks.find((t) => t.title === title && t.full.startsWith(title.replace(/…$/, "")))?.full.split("\n")[0] || title;
@@ -640,7 +650,7 @@ export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions"> & { runIn
 }
 
 /** The acts a run's page asks of its own host as a run's (`{ type: "run" }`), not as the drawing's. */
-export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop"];
+export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop", "replan"];
 
 /** A step's own id from its card's (`<run>/<step>`). */
 const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
@@ -657,6 +667,9 @@ export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): 
  *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
 export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card" | "leaves">[]): Button | null {
   if (r.stage === "plan") {
+    // no plan came (the window closed while it planned, or the planner's answer did not hold): the page asks again,
+    // as the toast does, which a person who reloaded may never have seen
+    if (!r.planning && !r.plan.steps && r.plan.error) return { label: "Plan again", act: "replan", icon: "debug-step-back", main: true, title: `ask Claude Code for a plan of the same goal again: ${r.plan.error}` };
     const off = r.planning || !r.plan.steps;
     return { label: "Run", act: "run", icon: "play", main: !off, off,
              title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };
@@ -666,6 +679,13 @@ export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" |
   const left = tasks.filter((t) => t.card?.kind === "step" && (t.state === "done" || r.conflicts?.includes(stepPart(t.id))) && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
   return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
                             title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
+}
+
+/** Plan again beside the Plan stage, for a plan that came without the question its goal asked for: Run stays the
+ *  header's act (the plan is drafted, and nothing holds it), and this asks for the same goal again. null for any other. */
+export function planAgain(r: RunInfo): Button | null {
+  return r.stage === "plan" && !r.planning && r.plan.unasked
+    ? { label: "Plan again", act: "replan", icon: "debug-step-back", title: `ask Claude Code for a plan of the same goal again: ${r.plan.unasked}` } : null;
 }
 
 /** The whole goal's check by hand: once the run has started, while it has a check that has not passed and is not
@@ -685,6 +705,10 @@ export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card" | 
   if (t.state === "came back") return [
     { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },
     ...(r.unbegun?.includes(stepPart(t.id)) ? [] : [{ label: "Resume", act: "resume" as const, icon: "play", title: "its own session again, in a terminal: claude --resume" }]), // a session that never began has no conversation to take up
+    // its check failed, which may be the check's fault (one no work could pass): the person may take its work as it is,
+    // and nothing refuses them; the whole goal's check runs after, as for any merge
+    ...(t.card?.says === "failed" && t.card.session && r.base && !t.leaves && !r.merged.includes(stepPart(t.id))
+      ? [{ label: "Merge anyway", act: "merge" as const, icon: "check", title: `bring its work back onto ${r.base} though its check failed: the whole goal's check runs once every step is back` }] : []),
   ];
   if (t.state === "ready" && t.needs_you) return [{ label: "Let it go", act: "approve", icon: "rocket", main: true, title: "it leaves your machine (a push, a pull request): it starts on this click, and not before" }];
   if (t.state === "done" && r.base && !t.leaves && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];
@@ -898,17 +922,20 @@ export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly 
 /** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`, `4 merged ·
  *  check passed · 1 asks you`), at
  *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
-export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "needs_you" | "card">[]): Stage[] {
+export function runStages(r: RunInfo, tasks: readonly (Pick<TaskX, "id" | "state" | "needs_you" | "card"> & Partial<Pick<TaskX, "checked">>)[]): Stage[] {
   const steps = tasks.filter((t) => t.card?.kind === "step");
   const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
-  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
+  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error : r.plan.unasked ? r.plan.unasked // Plan again beside it (graph/main.ts)
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
-  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done" || conflicted(t));
-  const stopped = n((t) => t.state === "came back" && !conflicted(t));
+  // a step merged over its check that failed (Merge anyway) is done, its check still failed: counted with the failed
+  const over = (t: (typeof steps)[number]) => t.state === "done" && t.checked?.after === "failed";
+  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => (t.state === "done" && !over(t)) || conflicted(t));
+  // a step whose check failed is not one the person stopped: each said as what it is (the run's step state, `says`)
+  const failed = n((t) => (t.state === "came back" && !conflicted(t) && t.card?.says === "failed") || over(t)), stopped = n((t) => t.state === "came back" && !conflicted(t) && t.card?.says !== "failed");
   const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
-    ? [working ? `${working} working` : "", done ? `${done} done` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
-    : `${done} of ${steps.length} done`;
+    ? [working ? `${working} working` : "", done ? `${done} done` : "", failed ? `${failed} failed` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
+    : [`${done} of ${steps.length} done`, n(over) ? `${n(over)} failed its check` : ""].filter(Boolean).join(" · ");
   const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
     : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ") || (asks ? `${asks} asks you` : ""); // the pill says who needs you

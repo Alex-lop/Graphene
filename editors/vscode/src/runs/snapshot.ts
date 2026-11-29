@@ -4,7 +4,10 @@
 import type { StepDiff } from "./merge.ts";
 import { parseState, tokensOf, type Changed, type Card, type Sent, type State, type Usage, type Word } from "../state.ts";
 import type { Model } from "../sessions/model.ts";
+import { suiteOf } from "../sessions/receipt.ts";
 import { cards, status } from "../sessions/snapshot.ts";
+import { unasked } from "./plan.ts";
+import { workingSteps } from "./schedule.ts";
 import type { Run, Step, StepState } from "./types.ts";
 
 type Raw = Record<string, unknown>;
@@ -65,7 +68,18 @@ export function withDiff(changed: readonly Changed[], diff: StepDiff | undefined
 
 /** The run as the page's State. `models`: the sessions it started (the planner's, each step's), by session id, as
  *  sessions/model.ts reads them; a session with no model yet is drawn from the run alone. */
-export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number, diffs: ReadonlyMap<string, StepDiff> = new Map()): State {
+/** One line for a run not yet over while another run of its folder is at work (a step working or needing you):
+ *  nothing refuses or holds either, so the page and Home's row say it. Where the folder is no git repository, the
+ *  two change the same files at once, and the line says so. "" for none. */
+export function besideLine(run: Pick<Run, "id" | "folder" | "stage" | "base">, runs: readonly Run[]): string {
+  const other = run.stage === "review" ? undefined : runs.find((r) => r.id !== run.id && r.folder === run.folder && workingSteps(r) > 0);
+  if (!other) return "";
+  const goal = other.goal.length > 48 ? `${other.goal.slice(0, 47).replace(/\s+\S*$/, "")}…` : other.goal; // at a whole word
+  return `another run is at work in this folder: ${goal}${run.base ? "" : ", and with no git here both change this folder itself"}`;
+}
+
+/** ``beside``: `besideLine`'s, said under the page's goal. */
+export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number, diffs: ReadonlyMap<string, StepDiff> = new Map(), beside = ""): State {
   const tasks: Raw[] = [], edges: [string, string, string][] = [];
   const add = (t: Raw) => { tasks.push(t); for (const e of (t.edges as typeof edges | undefined) ?? []) edges.push(e); delete t.edges; };
   const base = (id: string, title: string, full: string, kind: Card["kind"], session: string, w: { state: Word; needs_you?: boolean }, says: string, prompt: string, type: string): Raw => ({
@@ -94,7 +108,10 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     // a merge that did not go: not drawn as landed, the conflict its own line, and its last words kept as they were
     const id = taskId(run, s.id), w = s.conflict ? WORD.failed : WORD[s.state];
     const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
-    Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why || s.conflict || s.left || "",
+    // its own check, run by Graphene in its worktree once its turn ended: a tick or a cross on its chip when its session
+    // ran no test of its own to say it (`grep -q Usage README.md` passed, and the card read as a check never run)
+    const after = s.checked === "passed" || s.checked === "failed" ? s.checked : null;
+    Object.assign(t, { checked: { before: null, after }, scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, suite: s.check ? suiteOf(s.check) : "", checkLine: s.checkLine, leaves: s.leaves, why: [s.why || s.conflict, s.left].filter(Boolean).join(" · "),
                        note: s.why || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
@@ -108,7 +125,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
 
   // the whole goal's check: after every step nothing else waits for
   const leaves = run.steps.filter((s) => !waitedFor.has(s.id) && !s.leaves).map((s) => taskId(run, s.id));
-  if (run.steps.length) {
+  // a plan that names no check: its card says so at Plan, where one can be added, and is gone once the run starts, so
+  // no card waits for a check that will never run
+  if (run.steps.length && (run.check || run.stage === "plan")) {
     const verdict = run.checked;
     const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
       : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };
@@ -116,6 +135,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     // in its Prompt tab and the line that shows it under the card
     const c = base(taskId(run, "check"), GOAL_CARD, run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), run.check ?? "", "check");
     Object.assign(c, { agent: GOAL_BY, command: run.check, check: run.check, needs: leaves, note: goalNote(run) });
+    // what came back is the line that shows its verdict: it has no file, so no final message to look for
+    const card = c.card as Raw;
+    if ((verdict === "passed" || verdict === "failed") && card.sent) card.sent = { ...(card.sent as Sent), returned: run.checkLine || verdict };
     add(c);
     for (const l of leaves) edges.push([l, c.id as string, "needs"]);
   }
@@ -127,16 +149,17 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   const said = (t: Raw) => ({ state: t.state as Word, needs_you: t.needs_you === true });
   const usage = tasks.map((t) => (t.card as Raw).usage as Usage | null), usds = tasks.map((t) => (t.card as Raw).usd).filter((u): u is number => typeof u === "number");
   const totals = {
-    done: tasks.filter((t) => said(t).state === "done").length, working: tasks.filter((t) => said(t).state === "running" && !said(t).needs_you).length,
+    // a step merged over a check that failed is done, not done well: the stepper counts it as failed, and so do these
+    done: tasks.filter((t) => said(t).state === "done" && !((t.card as Raw).kind === "step" && (t.checked as { after: unknown }).after === "failed")).length, working: tasks.filter((t) => said(t).state === "running" && !said(t).needs_you).length,
     waiting: tasks.filter((t) => ["waiting", "ready"].includes(said(t).state) && !said(t).needs_you).length, needsYou: tasks.filter((t) => said(t).needs_you).length,
     tokens: usage.reduce((n, u) => n + tokensOf(u), 0), usd: usds.length ? usds.reduce((a, b) => a + b, 0) : null,
   };
   const steps = run.steps;
   const runInfo = {
-    id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
+    id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error, unasked: run.stage === "plan" && !planning ? unasked(run.goal, steps) : "" }, stopAfterPlan: run.stopAfterPlan,
     started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
     check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
-    conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id),
+    conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id), beside,
   };
   return parseState(JSON.stringify({
     schema: 1, graphene: "", repo: run.folder, goal: run.goal, asked: run.goal, tasks, edges, questions: qs, goals: [], news: [],

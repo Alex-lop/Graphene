@@ -9,9 +9,9 @@ worktree. **Review** shows each step's diff and receipt, merges it on a click, a
 
 ![A run at work in VS Code. Across the top: the goal, then Plan, Run with 2 working, and Review, and the run's totals: 1 done, 3 working, 3 waiting, 369k tokens, about $0.12. In the region "This machine · 2 worktrees, one per agent": the plan, then "Subtract, renamed" and "Add multiply and divide" at work side by side, the second with the agent it launched, "Write test_muldiv.py unittest file" on haiku, beside it; "Write README listing functions" says it waits for "Subtract, renamed" and one more; the whole goal's check runs once every step has landed, and "asks you" stands before the push. On the right, the agent's pane open on its Prompt tab](media/run.png)
 
-**Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and
-draws that session as a graph, with nothing to set up. Click a card for its terminal. When it finishes, each card
-carries a receipt: the files it changed and whether its tests passed.
+**Any session you start yourself.** Start Claude Code, Codex or Cursor's own agent as you always do: a page opens
+beside your file and draws that session as a graph, with nothing to set up. Click a card for its terminal. When it
+finishes, each card carries a receipt: the files it changed and whether its tests passed.
 
 ![Graphene in VS Code. In the side bar, Home with New run… and the folder's session. In the editor, the session's page, laid top to bottom: the request, done, with the two files it changed and a ticked "unittest passed"; the two subagents it launched side by side, "Review count_words for bugs" and "Review slug for bugs", each on haiku with what it found; and the follow-up request, done, with its own ticked test. Under each card its files, time and cost, and in the header the page's totals: 4 done, 486k tokens, about $0.02](media/session.png)
 
@@ -53,8 +53,8 @@ else to install.
    is done; in a git repository each works in its own worktree. **Needs you** comes from hooks Graphene passes to
    that session alone with `--settings`: nothing in your own settings changes. A step that pushes, opens a pull
    request or publishes waits, in the **leaves your machine** region, for your click. One that fails or stops offers
-   **Retry** (a new session, told the old one's last words) and **Resume**. **Stop** and **Merge all** are in the
-   header.
+   **Retry** (a new session, told the old one's last words and the check that failed) and **Resume**; one whose
+   check failed, **Merge anyway**, which takes its work as it is. **Stop** and **Merge all** are in the header.
 3. **Review.** Each step's receipt and diff, a button that merges it into the branch the run started from (a
    conflict said in one line), and the goal's check, run once after the merges.
 4. **A session of your own.** Start Claude Code or Codex in any folder, git or not, in a terminal or in its own
@@ -174,12 +174,13 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 
 ## Trust and privacy
 
-- **It reads, and sends nothing.** With no plan in the folder it reads the session files Claude Code and Codex
-  write on your machine (`~/.claude/projects`, `~/.codex/sessions`; `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are
-  honoured) and Claude Code's records of its running processes (`~/.claude/sessions`), lists running processes
-  (`ps`) to find the terminal a session runs in, and runs read-only `git` for the session's folder, with git's
-  optional locks off so an agent's own `git add` is never refused for it. It runs no `graphene` command and no
-  `uv`, and for a session you started yourself it writes nothing into your folder.
+- **It reads, and sends nothing.** With no plan in the folder it reads the session files Claude Code, Codex and
+  Cursor's agent write on your machine (`~/.claude/projects`, `~/.codex/sessions`, `~/.cursor/projects`;
+  `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are honoured) and Claude Code's records of its running processes
+  (`~/.claude/sessions`), lists running processes (`ps`) to find the terminal a session runs in, and runs read-only
+  `git` for the session's folder, with git's optional locks off so an agent's own `git add` is never refused for it.
+  It runs no `graphene` command and no `uv`, and for a session you started yourself it writes nothing into your
+  folder.
 - **A run is yours to start.** Its plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code
   always does; the extension itself sends nothing. A run is kept in the extension's own storage. Its steps'
   worktrees live in the folder under `.graphene/steps/`, which ignores itself so `git status` stays empty, and a
@@ -202,16 +203,18 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 - VS Code 1.95 or later, or Cursor 3.25.6 or later (its agent layout hides the side bar: Home needs the classic
   layout).
 - On Claude Code 2.1.332, on macOS, on scratch repositories: sessions started in a terminal were walked in VS Code
-  and in Cursor; a whole run was walked in VS Code, from its plan to its push (two steps at once in the editor's
-  own terminals and in worktrees, an agent's Prompt tab and terminal, needs you and its answer, Review, the merges,
-  the goal's check, a reload mid-run, a push only after its click), and its first four steps in Cursor with the
-  page 680 px wide; Talk to this agent, Stop and Retry ran on real sessions. The whole run was not walked in Cursor
-  (its walk stops after a reload), and Retry after a failed check and Resume ran only in unit tests. A run
-  starts only Claude Code. Codex sessions draw from their files and were not walked in an editor; Cursor's own
-  agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+  and in Cursor; runs were walked whole in VS Code, from the plan through steps at once in the editor's own
+  terminals and worktrees, needs you, their checks, Retry and Merge anyway, Review, the merges and the goal's check,
+  and in Cursor, its page 680 px beside a file, all of that but Retry and Merge anyway; an agent's terminal and Talk to this agent ran on real
+  agents. A run starts only Claude Code. A Codex session was drawn in a real VS Code and a real Cursor window only
+  from a hand-made file in the shape Codex writes, never from one Codex itself wrote, and `codex resume` was not run; a
+  session of Cursor's own agent was drawn in a real Cursor window only from a hand-made file in the shape Cursor
+  writes, never from one its agent wrote; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end; one whose background agent is still at work stays working until the turn
   that takes that agent's report. A step's worktree starts
-  from the last commit: changes you have not committed are not in it. A folder that is not a git repository runs
+  from the last commit: changes you have not committed are not in it. Nor is anything git ignores, no
+  `node_modules` or `.venv`: a step's check installs what it needs (`npm ci && npm test`, `uv run pytest`), as the
+  planner is told to write it. A folder that is not a git repository runs
   its steps one at a time, in place: they change its files and commit nothing. A cost is an estimate at API
   prices, not what a subscription charges.
 - What waits for your click is a step the plan or its prompt marks as leaving (a push, a pull request, a publish):
@@ -228,6 +231,13 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
   with no tool call, a test whose result never reached the session (sent to a file, run in the background) is
   **ran, result not seen**, and a session you started yourself that waits on a permission prompt does not say
   **needs you** (the prompt is not in its file; a run's steps say it through their hooks).
+- Cursor's own agent writes no time but the minute a request was typed, no tokens and no tool's result. Its page
+  says when each request was asked, never how long anything took, and no tokens or cost; a test it ran is **ran,
+  result not seen**, never a tick, and a flag says only that a command ran. It says **needs you** only while a
+  question it asked is its file's last line. No **Resume** and no **Talk to this agent**: Cursor takes its agent's
+  session up in its own chat, and no command opens one. Each subagent is read from its own file, tied to the call
+  that launched it by the prompt it was sent (all 24 on one Mac); its model shows only where that call named one.
+  None of those 24 launched an agent of its own, so one that does may not draw.
 - A commit's card lists the files the session wrote since the group before it, so commits of work written
   elsewhere show few files. A reset shows only through git's log, and the commits of requests folded into
   **earlier** are not drawn.

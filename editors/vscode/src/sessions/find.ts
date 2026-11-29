@@ -8,6 +8,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { claudeLine } from "./claude.ts";
 import { codexLine } from "./codex.ts";
+import { cursorLine, cursorReader } from "./cursor.ts";
 import type { Agent, Ev } from "./events.ts";
 
 /** A session's file, and whose it is. */
@@ -23,6 +24,7 @@ export interface Reader {
 
 export const claudeHome = (env: NodeJS.ProcessEnv = process.env): string => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 export const codexHome = (env: NodeJS.ProcessEnv = process.env): string => env.CODEX_HOME || path.join(os.homedir(), ".codex");
+export const cursorHome = (): string => path.join(os.homedir(), ".cursor");
 
 /** Claude Code's name for a folder's sessions: its path with every character that is no letter or digit a dash. */
 export const encoded = (folder: string): string => folder.replace(/[^A-Za-z0-9]/g, "-");
@@ -96,8 +98,22 @@ export async function findClaude(folder: string, home = claudeHome()): Promise<F
   return out.filter((f): f is Found => f !== null);
 }
 
+/** A Codex subagent's rollout: the thread that spawned it and its path (/root/<task>), from its session_meta, its
+ *  first line (in its `source`, near the line's start); null for a session's own. Its parent's page draws it (follow.ts);
+ *  it is no session to list. Read once a file: its first line never changes. */
+export interface Spawned { parent: string; path: string }
+const spawned = new Map<string, Spawned | null>();
+export async function spawnedBy(file: string): Promise<Spawned | null> {
+  if (spawned.has(file)) return spawned.get(file)!;
+  const first = (await head(file)).split("\n")[0] ?? "";
+  const parent = /"parent_thread_id":\s*"([^"]+)"/.exec(first)?.[1] ?? "", at = /"agent_path":\s*"([^"]+)"/.exec(first)?.[1] ?? "";
+  const is = parent ? { parent, path: at } : null;
+  if (first) spawned.set(file, is);
+  return is;
+}
+
 /** Codex's sessions that started in the folder or inside it, among the rollouts of the last `days` days (a
- *  session lives in the day it began). */
+ *  session lives in the day it began). A subagent's rollout is not one (`spawnedBy`). */
 export async function findCodex(folder: string, home = codexHome(), days = 30, now = Date.now()): Promise<Found[]> {
   const root = path.join(home, "sessions"), here = [...new Set([await real(folder), folder])], out: (Found | null)[] = [];
   for (let d = 0; d < days; d++) {
@@ -106,19 +122,49 @@ export async function findCodex(folder: string, home = codexHome(), days = 30, n
     let files: string[];
     try { files = (await readdir(dir)).filter((f) => f.startsWith("rollout-") && f.endsWith(".jsonl")); } catch { continue; }
     // rollout-2026-11-24T17-00-21-<id>.jsonl: the id is what `codex resume` takes
-    out.push(...await Promise.all(files.map((f) => found("codex", path.join(dir, f), /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/.exec(f)?.[1] ?? f.slice(8, -6), here))));
+    out.push(...await Promise.all(files.map(async (f) => await spawnedBy(path.join(dir, f)) ? null
+      : found("codex", path.join(dir, f), /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/.exec(f)?.[1] ?? f.slice(8, -6), here))));
   }
   return out.filter((f): f is Found => f !== null);
 }
 
+/** Cursor's name for a folder's directory under ~/.cursor/projects: its path with each run of characters that are no
+ *  letter or digit one dash, and no dash first or last (/Users/a/my - app -> Users-a-my-app). Cursor folds runs: on
+ *  this Mac a folder whose two spellings differ is there only folded. */
+export const cursorNames = (folder: string): string[] => [folder.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")];
+
+/** Cursor's own agent's sessions of the folder: <home>/projects/<the folder's name>/agent-transcripts/<id>/<id>.jsonl.
+ *  Its lines say no folder, so the directory's name is all there is: the folder opened, not one inside it (a
+ *  subfolder opened in Cursor is a directory of its own). A subagent's file, under <id>/subagents/, is not one. */
+export async function findCursor(folder: string, home = cursorHome()): Promise<Found[]> {
+  const here = [...new Set([await real(folder), folder])], out: Found[] = [];
+  // its folder is the spelling the directory is named by: Cursor names it, and writes its paths, as the folder was
+  // opened (/tmp/app, not /private/tmp/app), and a path in the other spelling would read as outside the folder
+  for (const [name, cwd] of new Map(here.flatMap((h) => cursorNames(h).map((n) => [n, h] as const)).reverse())) {
+    const root = path.join(home, "projects", name, "agent-transcripts");
+    let ids: string[];
+    try { ids = await readdir(root); } catch { continue; }
+    for (const id of ids) {
+      const file = path.join(root, id, `${id}.jsonl`);
+      try {
+        const s = await stat(file);
+        if (s.isFile() && s.size) out.push({ agent: "cursor", file, id, cwd, mtime: s.mtimeMs, size: s.size });
+      } catch { /* a directory with no transcript of its own yet */ }
+    }
+  }
+  return out;
+}
+
 export const CLAUDE: Reader = { agent: "claude", name: "Claude Code", line: claudeLine, find: findClaude };
 export const CODEX: Reader = { agent: "codex", name: "Codex", line: codexLine, find: findCodex };
-export const READERS: readonly Reader[] = [CLAUDE, CODEX];
-export const readerOf = (agent: Agent): Reader => (agent === "codex" ? CODEX : CLAUDE);
+export const CURSOR: Reader = { agent: "cursor", name: "Cursor", line: cursorLine, find: findCursor };
+export const READERS: readonly Reader[] = [CLAUDE, CODEX, CURSOR];
+/** A file's reader: Cursor's keeps what a line leaves open for the next one, so each file is read by its own. */
+export const readerOf = (agent: Agent): Reader => agent === "cursor" ? { ...CURSOR, line: cursorReader() } : READERS.find((r) => r.agent === agent) ?? CLAUDE;
 
-/** Every session of the folder, both agents', the last written first. */
-export async function findAll(folder: string, homes: { claude?: string; codex?: string } = {}): Promise<Found[]> {
-  const all = await Promise.all([findClaude(folder, homes.claude), findCodex(folder, homes.codex)]);
+/** Every session of the folder, every agent's, the last written first. */
+export async function findAll(folder: string, homes: { claude?: string; codex?: string; cursor?: string } = {}): Promise<Found[]> {
+  const all = await Promise.all([findClaude(folder, homes.claude), findCodex(folder, homes.codex), findCursor(folder, homes.cursor)]);
   return all.flat().sort((a, b) => b.mtime - a.mtime);
 }
 
@@ -132,16 +178,20 @@ export class Scan {
   private fullAt = 0;
   private dirs = new Map<string, number>(); // where a new session shows: each directory's mtime at the last full listing
   private readonly folder: string;
-  private readonly homes: { claude: string; codex: string };
+  private readonly homes: { claude: string; codex: string; cursor: string };
 
-  constructor(folder: string, homes: { claude?: string; codex?: string } = {}) {
+  constructor(folder: string, homes: { claude?: string; codex?: string; cursor?: string } = {}) {
     this.folder = folder;
-    this.homes = { claude: homes.claude ?? claudeHome(), codex: homes.codex ?? codexHome() };
+    this.homes = { claude: homes.claude ?? claudeHome(), codex: homes.codex ?? codexHome(), cursor: homes.cursor ?? cursorHome() };
   }
 
   /** The folder's sessions now, the last written first. */
   async look(now = Date.now()): Promise<Found[]> {
-    if (!this.names.length) this.names = [...new Set([encoded(await real(this.folder)), encoded(this.folder)])];
+    if (!this.names.length) {
+      const here = [...new Set([await real(this.folder), this.folder])];
+      this.names = [...new Set(here.map(encoded))];
+      this.cursor = [...new Set(here.flatMap(cursorNames))].map((n) => path.join(this.homes.cursor, "projects", n, "agent-transcripts"));
+    }
     if (now - this.fullAt >= FULL_MS || await this.added(now)) {
       this.fullAt = now;
       this.found = await findAll(this.folder, this.homes);
@@ -162,8 +212,10 @@ export class Scan {
     const day = new Date(now), codex = path.join(this.homes.codex, "sessions"), projects = path.join(this.homes.claude, "projects");
     const today = path.join(codex, String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0"));
     // the folder's own directory too, though it may hold no session of the folder's yet (its old ones cleaned away)
-    return [...new Set([projects, ...this.names.map((n) => path.join(projects, n)), codex, today, ...this.found.map((f) => path.dirname(f.file))])];
+    // Cursor's: the folder's agent-transcripts, where a new session is a new directory
+    return [...new Set([projects, ...this.names.map((n) => path.join(projects, n)), codex, today, ...this.cursor, ...this.found.map((f) => path.dirname(f.file))])];
   }
+  private cursor: string[] = []; // the folder's agent-transcripts directories, by Cursor's names for it
   private names: string[] = []; // the folder as Claude Code names its directory: by its real path, and as the editor has it
 
   private async added(now: number): Promise<boolean> {

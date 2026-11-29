@@ -1,10 +1,11 @@
-// Claude Code's transcript and Codex's rollout, a line at a time, read into one vocabulary of events
-// (src/sessions/claude.ts, codex.ts), on hand-made files (test/fixtures/sessions).
+// Claude Code's transcript, Codex's rollout and Cursor's agent transcript, a line at a time, read into one vocabulary of events
+// (src/sessions/claude.ts, codex.ts, cursor.ts), on hand-made files (test/fixtures/sessions).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { claudeLine } from "../src/sessions/claude.ts";
 import { codexLine } from "../src/sessions/codex.ts";
+import { cursorLine, stamped } from "../src/sessions/cursor.ts";
 import type { Ev } from "../src/sessions/events.ts";
 
 const lines = (name: string) => readFileSync(new URL(`./fixtures/sessions/${name}`, import.meta.url), "utf8").split("\n");
@@ -14,6 +15,7 @@ test("a line that is not understood says nothing: another type, not JSON, cut sh
   for (const line of ['{"type":"a-type-from-the-future","payload":[1]}', "not JSON {", '{"type":"user","message":{"content":[{"type":"tool_res', "[1,2]", "null", '"user"', "{}"]) {
     assert.deepEqual(claudeLine(line), [], line);
     assert.deepEqual(codexLine(line), [], line);
+    assert.deepEqual(cursorLine(line), [], line);
   }
 });
 
@@ -63,6 +65,7 @@ test("Codex: the records of what ran, in Claude Code's names: a command by its e
   const evs = lines("rollout-2026-11-24T10-00-00-01a20f92-0000-7000-8000-000000000001.jsonl").flatMap(codexLine);
   assert.deepEqual(evs[0], { k: "meta", id: "01a20f92-0000-7000-8000-000000000001", cwd: "/work/app", branch: "main", head: "25af821668c07e663e06a4bba858439a3cb4fe7e" });
   assert.deepEqual(kinds(evs.slice(1)), [
+    "meta", // the turn's turn_context: its model
     "ask slug() keeps punctuation. Strip it, add a test, and run the tests.", // the environment Codex writes into the person's turn is no request
     "say", "tool Bash", "result", "tool Edit", "result", "tool Write", "result", "tool Bash", "result",
     "tool Agent", "result", // a subagent is launched and left running: the call itself is answered at once
@@ -74,6 +77,8 @@ test("Codex: the records of what ran, in Claude Code's names: a command by its e
   assert.deepEqual(tools.map((e) => e.k === "tool" && (e.input.command ?? e.input.file_path ?? e.input.description)),
                    ["cat slug.py", "/work/app/slug.py", "/work/app/test_punctuation.py", "python3 -m unittest", "check the docs", "python3 -m unittest"]);
   assert.deepEqual(codexLine('{"type":"event_msg","payload":{"type":"turn_aborted"},"timestamp":"t"}'), [{ k: "stop", at: "t", side: "" }]);
+  // its model is said at each turn's start, not on its replies
+  assert.deepEqual(codexLine('{"type":"turn_context","payload":{"turn_id":"t1","model":"gpt-5.6-sol","effort":"medium"},"timestamp":"t"}'), [{ k: "meta", model: "gpt-5.6-sol" }]);
 });
 
 test("a call keeps what a card reads of it, never a file's text or megabytes of output", () => {
@@ -135,4 +140,34 @@ test("Codex: a model call's tokens, its cached input apart, counted once by the 
   const evs = [line(990), line(990)].flatMap(codexLine);
   assert.deepEqual(evs.map((e) => e.k === "use" && [e.msg, e.usage]), [["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }], ["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }]]); // the same total twice: one call, counted once
   assert.deepEqual(codexLine(JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: null } })), []); // its first, before any call
+});
+
+test("Cursor: a request is the words inside its query, at the minute it was stamped; each call is made and its outcome not seen", () => {
+  const evs = lines("cursor.jsonl").flatMap(cursorLine);
+  assert.deepEqual(kinds(evs), [
+    "ask Fix the word counter: two spaces in a row count as a word.",
+    "say", "tool Read", "result", "tool Edit", "result", "tool Write", "result", "tool Bash", "result", "say", "end", // a kind it does not know: nothing
+    "ask Now make it count hyphenated words as one, and tidy the old notes away.",
+    "tool TodoWrite", "result", "tool Edit", "result", "tool Write", "result", "tool Edit", "result", "tool Agent", "result", "tool UpdateTodos", "result",
+    "tool Bash", "result", // the truncated last line: not read
+  ]);
+  const ask = evs.find((e) => e.k === "ask");
+  assert.equal(ask?.k === "ask" && ask.at, "2026-11-24T14:05:00.000Z"); // 9:05 AM at UTC-5
+  // no result is in the file: a command is done with no exit code and no output, so no check can pass
+  assert.ok(evs.every((e) => e.k !== "result" || (e.exit === null && !e.error && !e.out)));
+  assert.ok(evs.every((e) => e.k === "ask" || !("at" in e) || e.at === "")); // only a request has a time
+  // what each write changed, by Claude Code's names: a patch's files each, a deleted file as deleted
+  const files = evs.flatMap((e) => (e.k === "tool" && (e.name === "Edit" || e.name === "Write") ? [`${e.name} ${String(e.input.file_path)}`] : []));
+  assert.deepEqual(files, ["Edit /work/app/count.py", "Write /work/app/test_count.py", "Edit /work/app/count.py", "Write /work/app/NOTES.md", "Edit /work/app/old_notes.txt"]);
+  const more = evs.flatMap((e) => (e.k === "result" && e.more.type ? [String(e.more.type)] : []));
+  assert.deepEqual(more, ["create", "delete"]);
+  const ids = evs.flatMap((e) => (e.k === "tool" ? [e.id] : []));
+  assert.equal(new Set(ids).size, ids.length); // a call has no id of its own: two of the same words are two
+});
+
+test("Cursor: a stamp in another shape, or none, is no time", () => {
+  assert.equal(stamped("<timestamp>Sunday, Nov 29, 2026, 12:15 AM (UTC+5:30)</timestamp>"), "2026-11-28T18:45:00.000Z");
+  assert.equal(stamped("<timestamp>Friday, Dec 4, 2026, 11:59 PM (UTC-8)</timestamp>"), "2026-12-05T07:59:00.000Z");
+  assert.equal(stamped("<timestamp>yesterday</timestamp>"), "");
+  assert.deepEqual(cursorLine('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>hello</user_query>"}]}}'), [{ k: "ask", at: "", text: "hello", side: "" }]);
 });

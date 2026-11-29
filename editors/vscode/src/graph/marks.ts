@@ -3,13 +3,36 @@
 // chip's latest fact, and the one act a card wears. A mark is drawn only for what a field of the snapshot
 // says (state.ts); the words are words.ts's and `SAY`'s. No DOM here, so `node --test` reads them.
 import { SAY, type Goal, type Receipt } from "../state.ts";
-import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
+import { actsFor, asksYou, attemptsOf, checkWords, chipCommand, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
 
 /** The one mark a step's state wears, the same shape at every size: a circle is the run's own business
  *  (waiting, ready, working, landed, suggested), a diamond is the person (you, yours), a triangle is trouble (back). */
 export type Mark = "waiting" | "ready" | "working" | "you" | "yours" | "back" | "landed" | "over" | "suggested";
 
-type Stated = Pick<TaskX, "state" | "needs_you" | "leaves"> & { card?: unknown };
+type Stated = Pick<TaskX, "state" | "needs_you" | "leaves"> & { card?: unknown; checked?: { after: string | null } };
+
+/** A run's step's own check, run by Graphene in its worktree once its turn ended: when it ran, it is the step's
+ *  verdict, over what its session's tests said. A step merged over a check that failed keeps its cross, never the
+ *  tick of a `pytest passed` its session saw. null for any other card, or a step whose check has not run. */
+export function ownCheck(t: { card?: unknown; checked?: { after: string | null } }): "passed" | "failed" | null {
+  const a = t.checked?.after;
+  return (t.card as { kind?: string } | undefined)?.kind === "step" && (a === "passed" || a === "failed") ? a : null;
+}
+
+/** The chip of a step whose own check ran, in ``n`` characters: its suite and verdict as a receipt's foot says them
+ *  (`unittest passed`), or, where it runs no suite known here, its command cut at whole words (`grep -q Usage…`), its
+ *  tick or cross before it. null where its check has not run. Its hover: the whole command and the line it ended on. */
+export function ownChip(t: Pick<TaskX, "card" | "check" | "checked" | "suite" | "checkLine">, n: number): { words: string; hover: string } | null {
+  const own = ownCheck(t);
+  if (!own || !t.check) return null;
+  return { words: t.suite ? cutWhole(`${t.suite} ${own}`, n) : chipCommand(t.check, n), hover: [t.check, t.checkLine].filter(Boolean).join(" · ") };
+}
+
+/** A card whose check chip is its receipt's tests: a session's card, or a run's step whose own check has not run
+ *  once its tests were seen. A step that ran none yet keeps its own check, hollow, so its card keeps its chip and its
+ *  height for its whole life. */
+export const receiptSays = (t: Pick<TaskX, "card" | "check" | "checked">): boolean =>
+  Boolean(t.card?.receipt && !ownCheck(t) && (t.card.receipt.tests !== "none" || !t.check));
 
 /** Loudest first, as the legend lists them. A bar reads landed first, then the same order. */
 const LOUD: readonly Mark[] = ["you", "back", "yours", "working", "landed", "over", "ready", "waiting", "suggested"];
@@ -38,7 +61,8 @@ export function cornerMark(t: Stated): Mark | "" {
   const m = stateMark(t);
   if (t.card) { // a session's or a run's card: a tick only for a pass that was seen; a draft's dashed border says it alone
     const c = t.card as { receipt?: { tests?: string } | null; kind?: string; says?: string };
-    if (m === "over") return c.receipt?.tests === "passed" || (c.kind === "check" && c.says === "passed") ? "landed" : "";
+    const own = ownCheck(t);
+    if (m === "over") return (own ? own === "passed" : c.receipt?.tests === "passed") || (c.kind === "check" && c.says === "passed") ? "landed" : "";
     if (m === "suggested") return "";
   }
   return m === "waiting" || m === "ready" || m === "over" ? "" : m;
@@ -63,10 +87,11 @@ export interface Tally { landed: number; total: number; portion: number; marks: 
 
 /** The count of a band's tasks, or the plan's: `3 of 6`, the ring's portion, the bar of marks, and the words
  *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does).
- *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it. */
+ *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it: not a step
+ *  merged over its own check that failed (Merge anyway), which the stepper and the header count with the failed. */
 export function tally(tasks: readonly Stated[]): Tally {
   const own = tasks.map(stateMark);
-  const landed = own.filter((m) => m === "landed" || m === "over").length;
+  const landed = own.filter((m, i) => m === "landed" || (m === "over" && ownCheck(tasks[i]!) !== "failed")).length;
   const wants: Want[] = [];
   for (const word of [WORD.you, WORD.back, WORD.yours, ASKS]) {
     const mine = own.filter((m, i) => WANTS.includes(m) && markWord(m, tasks[i]) === word);
@@ -100,21 +125,27 @@ export function legend(tasks: readonly Stated[], drafts = 0): [Mark, string, num
   }).filter(([, , n]) => n > 0);
 }
 
+/** The dots of a session's or a run's page, in the canvas's order, each its class and its word: the legend shows those
+ *  its cards have, and the help's Marks all of them, so a canvas too short for the legend still has its key. */
+export const PAGE_DOTS: readonly (readonly [string, string])[] = [
+  ["landed", "passed"], ["over", "done"], ["you", "needs you"], ["working", "working"], ["suggested", DRAFT], ["back", "failed"], ["unseen", "result not seen"],
+];
+
 /** The legend of a session's or a run's page: dots and words for what its cards have, each only when one has it, in
- *  the canvas's order: passed (a tick seen), done, needs you, working, drafted, failed, result not seen. The dot's
- *  class is the first of each row. ``drafts``: drafted steps not yet cards. */
+ *  the canvas's order (`PAGE_DOTS`): passed (a tick seen), done, needs you, working, drafted, failed, result not seen.
+ *  The dot's class is the first of each row. ``drafts``: drafted steps not yet cards. */
 export function pageDots(tasks: readonly (Stated & { card?: { receipt?: { tests?: string } | null } | null })[], drafts = 0): [string, string, number][] {
   const has = (f: (t: (typeof tasks)[number]) => boolean) => tasks.some(f);
-  const rows: [string, string, boolean][] = [
-    ["landed", "passed", has((t) => cornerMark(t) === "landed")],
-    ["over", "done", has((t) => stateMark(t) === "over" && cornerMark(t) !== "landed")],
-    ["you", "needs you", has((t) => WANTS.includes(stateMark(t)) && stateMark(t) !== "back")],
-    ["working", "working", has((t) => stateMark(t) === "working")],
-    ["suggested", DRAFT, drafts > 0 || has((t) => stateMark(t) === "suggested")],
-    ["back", "failed", has((t) => stateMark(t) === "back" || t.card?.receipt?.tests === "failed")],
-    ["unseen", "result not seen", has((t) => t.card?.receipt?.tests === "unseen")],
-  ];
-  return rows.filter(([, , on]) => on).map(([k, w]) => [k, w, 0]);
+  const on: Record<string, boolean> = {
+    landed: has((t) => cornerMark(t) === "landed"),
+    over: has((t) => stateMark(t) === "over" && cornerMark(t) !== "landed"),
+    you: has((t) => WANTS.includes(stateMark(t)) && stateMark(t) !== "back"),
+    working: has((t) => stateMark(t) === "working"),
+    suggested: drafts > 0 || has((t) => stateMark(t) === "suggested"),
+    back: has((t) => stateMark(t) === "back" || t.card?.receipt?.tests === "failed"),
+    unseen: has((t) => t.card?.receipt?.tests === "unseen"),
+  };
+  return PAGE_DOTS.filter(([k]) => on[k]).map(([k, w]) => [k, w, 0]);
 }
 
 /** The goal card's row: a cell a task, grouped by sub-goal, each group a bar (landed first). The groups come
@@ -137,7 +168,7 @@ export type Box = "approval" | "passed" | "failed" | "hollow" | "tells" | "unrun
  *  red) and the hover's words: the pane's own Done when lines for the same fields, or none. */
 export interface CheckMark { box: Box; tone: "you" | "ok" | "warn" | "red" | "plain" | "dim"; words: string }
 
-type Checked = Pick<TaskX, "check" | "checked" | "state" | "hollow"> & { command?: string | null; leaves?: boolean };
+type Checked = Pick<TaskX, "check" | "checked" | "state" | "hollow"> & { command?: string | null; leaves?: boolean; card?: TaskX["card"] };
 /** Its work is not finished: words.ts's one rule for it. */
 const unfinished = (t: Pick<TaskX, "state">) => provesNothing({ hollow: true, state: t.state });
 
@@ -156,7 +187,7 @@ function standing(t: Checked): "passed" | "failed" | null {
 
 /** The pane's Done when lines for a step's check: its own table (`checkWords`), read with the verdict after
  *  the work only where it stands, as the box below reads it. */
-export const checkLines = (t: Checked) => checkWords({ check: t.check, state: t.state, checked: { before: t.checked.before, after: standing(t) } });
+export const checkLines = (t: Checked) => checkWords({ check: t.check, state: t.state, card: t.card, checked: { before: t.checked.before, after: standing(t) } });
 
 /** What the check's box says, by the snapshot's `checked` and nothing else: a tick or a cross only for a
  *  verdict after the work that still stands (`standing`); else by the verdict before it, hollow, telling or
@@ -175,9 +206,9 @@ export function checkMark(t: Checked): CheckMark {
     return { box: "unrun", tone: "dim", words: !open ? "" : t.leaves ? "it runs when you approve it" : "it runs once what it waits on has landed" };
   }
   const before = t.checked.before ?? (t.hollow ? "passes" : null);
-  const [b, a] = checkWords({ check: t.check, state: t.state, checked: { before, after } });
+  const [b, a] = checkWords({ check: t.check, state: t.state, card: t.card, checked: { before, after } });
   if (!a) return { box: "approval", tone: "you", words: b!.line }; // no check: the pane's one line
-  const unsaid = checkWords({ check: t.check, state: t.state, checked: { before: null, after: null } })[0]!.line;
+  const unsaid = checkWords({ check: t.check, state: t.state, card: t.card, checked: { before: null, after: null } })[0]!.line;
   const said = b!.line === unsaid ? "" : b!.line; // what the snapshot said of the code as it was, if anything
   const both = [said, a.line].filter(Boolean).join(" · ");
   if (a.tone === "ok") return { box: "passed", tone: t.hollow || before === "passes" ? "warn" : "ok", words: both };
@@ -186,6 +217,15 @@ export function checkMark(t: Checked): CheckMark {
   if (b!.tone === "red") return { box: "tells", tone: "plain", words: said };
   return { box: "unrun", tone: "dim", words: said || (!open ? "" : t.state === "running" || t.state === "came back" ? a.line : unsaid) };
 }
+
+/** A question's badge over its step: the room the question gets of ``room``, the rest its tail's (` · Accept as
+ *  minutes`, ` · default CSV`), ``tailW`` wide. What it goes by is what tells two badges apart that begin alike, so it
+ *  has the room and the question is cut first, down to a quarter of the badge. */
+export const askedRoom = (room: number, tailW: number): number => Math.max(room / 4, room - tailW);
+
+/** That badge's hover: the question and what it goes by, both whole, and its options. */
+export const badgeHover = (q: { text: string; options: readonly string[]; default: string | null; answer?: string | null }): string =>
+  `${q.text} (${q.options.join(", ")})${q.answer ? `: answered ${q.answer}` : q.default ? `: default ${q.default}` : ""}. A click: its answers, in its step's pane`;
 
 /** The foot of a session's card: its receipt's tests. A tick only for a pass that was seen; a cross for a failure;
  *  a dashed box where tests ran and their result was not seen; a dotted one, dim, where none ran. Its hover says

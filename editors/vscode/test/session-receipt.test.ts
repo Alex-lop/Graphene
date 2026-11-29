@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Call } from "../src/sessions/model.ts";
 import { testsWords as testsLine } from "../src/graph/words.ts";
-import { commands, isTest, receipt, shared } from "../src/sessions/receipt.ts";
+import { commands, isTest, receipt, shared, suiteOf } from "../src/sessions/receipt.ts";
 
 const CWD = "/work/app";
 let n = 0;
@@ -352,4 +352,12 @@ test("two unittest runs on a line are seen by two summaries: one that did not lo
   const loaded = "Ran 2 tests in 0.000s\n\nOK", broken = "ImportError: Start directory is not importable: '/work/app/tests'\nexit=0\n";
   assert.deepEqual(res(broken + loaded), ["unseen", Array(2).fill("the line ran it 2 times, and its output says how only 1 of them ended")]);
   assert.deepEqual(res(`${loaded}\nexit=0\n${loaded}`), ["passed", Array(2).fill("its output says Ran 2 tests in 0.000s, OK")]);
+});
+
+test("a command's suites by the names a receipt gives them, none for a command that runs no suite known here", () => {
+  assert.equal(suiteOf("python3 -m unittest discover -s tests"), "unittest");
+  assert.equal(suiteOf("cd app && uv run pytest -q"), "pytest");
+  assert.equal(suiteOf("npm ci && npm test"), "npm test");
+  assert.equal(suiteOf("ruff check . && pytest"), "ruff, pytest");
+  assert.deepEqual([suiteOf("grep -q Usage README.md"), suiteOf("test -f x")], ["", ""]);
 });

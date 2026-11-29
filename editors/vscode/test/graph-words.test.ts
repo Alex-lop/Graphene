@@ -256,6 +256,9 @@ test("a card's tile says who does the step: you, the executor by its letter, or 
   assert.deepEqual(who(greet, "claude"), { kind: "claude", mark: "C", label: "Claude Code" });
   assert.deepEqual(who(greet, "codex --full-auto"), { kind: "codex", mark: "X", label: "Codex" });
   assert.equal(who(greet, "nemotron").mark, "N");
+  assert.deepEqual(who({ ...greet, card: { ...task("greet").card!, kind: "request" } as never, agent: "Cursor" }, "claude"), { kind: "agent", mark: "Cu", label: "Cursor" }, "a session of Cursor's agent");
+  assert.deepEqual(["claude", "codex", "cursor"].map(agentName), ["Claude Code", "Codex", "Cursor"]);
+  assert.deepEqual(["claude", "codex", "cursor", undefined].map(talks), [true, false, false, true], "Talk to this agent: Claude Code's agents only (a run's step is one)");
   assert.deepEqual(who(greet, "stand-in"), { kind: "agent", mark: "S", label: "Stand-in" }, "the demo's scripted stand-in");
   assert.equal(who(greet, "nemotron").label, "Nemotron", "a name as a person writes it, not the setting's word");
   assert.deepEqual(who(greet, "claude:opus"), { kind: "claude", mark: "C", label: "Claude Code" }, "the setting names the model too: the family is who");
@@ -560,11 +563,18 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   // stopped: the run stays at Run and says how many, and its header offers neither Stop nor a check of the goal
   const stopped = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "came back")];
   assert.equal(runStages({ ...info, merged: [] }, stopped)[1]!.note, "1 done · 2 stopped");
+  const checkFailed = { card: { kind: "step", says: "failed" } as TaskX["card"] };
+  assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("b", "came back", checkFailed), runStep("c", "came back")])[1]!.note, "1 done · 1 failed · 1 stopped",
+               "a step whose check failed is said failed, not stopped");
   assert.equal(runMain({ ...info, merged: [], check: { command: "pytest", verdict: "", line: "" } }, stopped), null);
   // a merge that conflicted draws its step as came back: its work is done, not stopped
   const conflicted = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "running")];
   assert.equal(runStages({ ...info, merged: [], conflicts: ["b"] }, conflicted)[1]!.note, "1 working");
   assert.equal(runStages({ ...info, stage: "review", merged: ["a"], conflicts: ["b"] }, [runStep("a", "done"), runStep("b", "came back"), runStep("c", "done")])[1]!.note, "3 of 3 done");
+  // Merge anyway: done, its check still failed, so counted with the failed and never as done
+  const anyway = [runStep("a", "done", { checked: { before: null, after: "passed" } }), runStep("b", "done", { checked: { before: null, after: "failed" } })];
+  assert.equal(runStages({ ...info, merged: ["b"] }, anyway)[1]!.note, "1 done · 1 failed");
+  assert.equal(runStages({ ...info, stage: "review", merged: ["a", "b"] }, anyway)[1]!.note, "1 of 2 done · 1 failed its check");
 });
 
 test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {
@@ -651,6 +661,9 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.equal(runTone(review.runInfo!, review.tasks.map((t) => ({ ...t, state: "done" as const, needs_you: false }))), "over");
   assert.deepEqual([mainAct(plan)?.label, mainAct(plan)?.main], ["Run", true]);
   assert.equal(runMain({ ...plan.runInfo!, planning: true }, plan.tasks)?.off, true, "nothing to run while it plans");
+  // the window reloaded while it planned (a real VS Code): Run sat greyed with no plan; the page asks for one again
+  const went = runMain({ ...plan.runInfo!, planning: false, plan: { ...plan.runInfo!.plan, steps: 0, error: "the window closed while it planned" } }, []);
+  assert.deepEqual([went?.label, went?.act, went?.main, RUN_PRESS.includes(went!.act)], ["Plan again", "replan", true, true]);
   assert.equal(mainAct(work)?.label, "Stop");
   const left = review.tasks.some((t) => t.card?.kind === "step" && t.state === "done" && !review.runInfo!.merged.includes(t.id.split("/")[1]!));
   assert.equal(mainAct(review)?.label, left ? "Merge all" : undefined);
@@ -659,6 +672,11 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   const at = (stage: "plan" | "run" | "review", merged: string[] = []) => ({ ...work.runInfo!, stage, merged, base: "main" });
   assert.deepEqual(stepActs(step("came back"), at("run")).map((b) => b.act), ["retry", "resume"]);
   assert.deepEqual(stepActs(step("came back"), { ...at("run"), unbegun: ["s2"] }).map((b) => b.act), ["retry"], "a session that never began: nothing to resume");
+  // its check failed, maybe the check's own fault: its work may be taken as it is, never as the main act
+  const checkFailed = { id: "r1/s2", state: "came back", needs_you: false, card: { kind: "step", says: "failed", session: "u2" } } as never;
+  assert.deepEqual(stepActs(checkFailed, at("run")).map((b) => [b.label, b.main ?? false]), [["Retry", true], ["Resume", false], ["Merge anyway", false]]);
+  assert.deepEqual(stepActs(checkFailed, at("run", ["s2"])).map((b) => b.act), ["retry", "resume"]);
+  assert.deepEqual(stepActs(checkFailed, { ...at("run"), base: "" }).map((b) => b.act), ["retry", "resume"], "outside git nothing merges");
   assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
   assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
   assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);
@@ -699,9 +717,14 @@ test("a card's badge says its flag most worth a look and how many of its kind, t
   assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "! deleted files ×22");
   assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "! force-pushed");
   assert.equal(topFlag(r()), "");
+  // `git push && gh pr create` on a line that exited 4 (gh signed in to nothing): whether either worked is not seen
+  const guess = (kind: Receipt["flags"][number]["kind"], line = "") => ({ ...f(kind, line), guess: true });
+  assert.equal(topFlag(r(guess("pull request", "gh pr create --fill"), guess("push", "git push -u origin x"))), "! may have opened a pull request");
+  assert.equal(flagsWords(r(guess("push"), guess("hard reset"), guess("force", "git push -f"))), "may have pushed · may have run a hard reset · may have force-pushed");
+  assert.equal(flagsWords(r(guess("push"), f("push"))), "pushed ×2", "one push that surely ran says it pushed");
 });
 
-import { modelName, sessionLine, wordCut } from "../src/graph/words.ts";
+import { agentName, talks, modelName, sessionLine, wordCut } from "../src/graph/words.ts";
 test("a model's chip reads short and whole, and a session card's line ends on a word with no backticks", () => {
   assert.deepEqual(["claude-opus-4-5-20251101", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5[1m]", "claude-3-5-haiku-20241022", "claude-sonnet-4-6", "gpt-5-codex", ""].map(modelName),
     ["opus-4.5", "opus-5.5", "fable-5.2", "haiku-5.5", "haiku-3.5", "sonnet-4.6", "gpt-5-codex", ""]);

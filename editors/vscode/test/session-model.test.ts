@@ -1,13 +1,13 @@
 // A session as it stands (src/sessions/model.ts), found by its folder (find.ts) and followed as it grows
 // (follow.ts), on hand-made files (test/fixtures/sessions).
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { cwdOf, encoded, findAll, findCodex, GAP, glance, GLANCE, inside, NEWEST, procs, Scan } from "../src/sessions/find.ts";
 import { Follow } from "../src/sessions/follow.ts";
 import { empty, fold, sidesOf, subOver } from "../src/sessions/model.ts";
-import { snapshot } from "../src/sessions/snapshot.ts";
+import { snapshot, status } from "../src/sessions/snapshot.ts";
 import { FIX, read, ROLLOUT, scratch } from "./sessions.ts";
 
 test("Claude Code: a request is the person's own words, not what Claude Code wrote into their turn", async () => {
@@ -61,7 +61,7 @@ test("a subagent's thread is found by its call's result, by its own file's note,
 test("Codex: a rollout reads into the same model, its commands by their exit codes and a patch by its files", async () => {
   const m = await read(ROLLOUT, "codex");
   assert.equal(m.id, "01a20f92-0000-7000-8000-000000000001");
-  assert.deepEqual([m.cwd, m.branch, m.head.slice(0, 7)], ["/work/app", "main", "25af821"]);
+  assert.deepEqual([m.cwd, m.branch, m.head.slice(0, 7), m.model], ["/work/app", "main", "25af821", "gpt-5.6-sol"]); // its model from the turn's turn_context
   assert.equal(m.turns.length, 1); // the environment Codex writes into the person's turn is not a request
   const calls = m.turns[0]!.calls;
   assert.deepEqual(calls.map((c) => [c.name, c.input.command ?? c.input.file_path, c.exit, c.error]), [
@@ -90,6 +90,10 @@ test("a session is a folder's by the cwd its lines say, in the folder or inside 
     mkdirSync(day, { recursive: true });
     writeFileSync(path.join(day, ROLLOUT), readFileSync(path.join(FIX, ROLLOUT), "utf8").replaceAll('"/work/app', `"${folder}`));
     copyFileSync(path.join(FIX, ROLLOUT), path.join(day, "rollout-2026-11-24T11-00-00-elsewhere.jsonl")); // another folder's
+    // a subagent's rollout, in the folder too: its session_meta names the thread that spawned it, whose page draws it
+    writeFileSync(path.join(day, "rollout-2026-11-24T10-00-14-01a20f92-0000-7000-8000-000000000002.jsonl"), `${JSON.stringify({ timestamp: "2026-11-24T10:00:14.000Z", type: "session_meta",
+      payload: { id: "01a20f92-0000-7000-8000-000000000002", source: { subagent: { thread_spawn: { parent_thread_id: "01a20f92-0000-7000-8000-000000000001", depth: 1, agent_path: "/root/check_the_docs" } } },
+                 cwd: folder, thread_source: "subagent", parent_thread_id: "01a20f92-0000-7000-8000-000000000001" } })}\n`);
     const all = await findAll(folder, { claude: path.join(home, "claude"), codex: path.join(home, "codex") });
     // ponytail: findCodex looks back 30 days from now; the fixture's day is asked for by its own date below
     const codex = findCodex(folder, path.join(home, "codex"), 2, Date.parse("2026-11-25T00:00:00Z"));
@@ -294,4 +298,114 @@ test("an agent's file read again from its start keeps its tokens, its calls and 
   await f.read();
   assert.deepEqual(now(), [100, 1, "Explore", true]);
   rmSync(dir, { recursive: true });
+});
+
+test("Cursor: a subagent's own file beside the session is its thread, tied to the call that launched it by its prompt", async () => {
+  const dir = scratch(), home = path.join(dir, "c1"), sub = path.join(home, "subagents");
+  mkdirSync(sub, { recursive: true });
+  copyFileSync(path.join(FIX, "cursor.jsonl"), path.join(home, "c1.jsonl"));
+  const user = (text: string) => `${JSON.stringify({ role: "user", message: { content: [{ type: "text", text: `<timestamp>Tuesday, Nov 24, 2026, 12:42 PM (UTC-5)</timestamp>\n<user_query>\n${text}\n</user_query>` }] } })}\n`;
+  const tool = (name: string, input: object) => `${JSON.stringify({ role: "assistant", message: { content: [{ type: "tool_use", name, input }] } })}\n`;
+  writeFileSync(path.join(sub, "aa11.jsonl"), user("Read count.py and say what is wrong.") + tool("Read", { path: "/work/app/count.py" }));
+  writeFileSync(path.join(sub, "bb22.jsonl"), user("A prompt no call of this session sent.")); // its call is not in the file: drawn loose, not lost
+  const f = new Follow({ agent: "cursor", file: path.join(home, "c1.jsonl"), id: "c1", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const m = f.model, review = m.subs.find((s) => s.title === "Review the counter")!;
+  assert.deepEqual([...m.sides.keys()].sort(), ["aa11", "bb22"]); // the session's own file is not one of them
+  assert.deepEqual(sidesOf(m, review).map((x) => [x.id, x.prompt, x.first, x.calls.map((c) => c.name), x.ended, x.file]),
+    [["aa11", "Read count.py and say what is wrong.", "2026-11-24T17:42:00.000Z", ["Read"], false, path.join(sub, "aa11.jsonl")]]);
+  assert.ok(m.sides.get("aa11")!.touched > 0); // its file's last write: the only clock it has
+  // it grows, and ends on its turn's end
+  appendFileSync(path.join(sub, "aa11.jsonl"), `${tool("Shell", { command: "python -m pytest -q" })}${JSON.stringify({ role: "assistant", message: { content: [{ type: "text", text: "Two spaces count as a word." }] } })}\n{"type":"turn_ended","status":"success"}\n`);
+  assert.ok(await f.read());
+  const side = m.sides.get("aa11")!;
+  assert.deepEqual([side.calls.map((c) => c.name), side.said, side.ended], [["Read", "Bash"], ["Two spaces count as a word."], true]);
+  rmSync(dir, { recursive: true });
+});
+
+test("two subagents sent the same words each have a thread of their own, by the order they began", () => {
+  const m = empty("cursor", "x");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "check both", side: "" });
+  for (const id of ["c1", "c2"]) fold(m, { k: "tool", at: "", id, name: "Agent", input: { description: "Check", prompt: "Check the tests." }, side: "" });
+  fold(m, { k: "ask", at: "2026-11-24T10:01:00.000Z", text: "Check the tests.", side: "late" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Check the tests.", side: "early" });
+  assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["early"], ["late"]]);
+});
+
+test("a call of the same words as one whose file its note already names takes the other file, not none", () => {
+  const m = empty("claude", "x");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "check both", side: "" });
+  for (const id of ["c1", "c2"]) fold(m, { k: "tool", at: "", id, name: "Agent", input: { description: "Check", prompt: "Check the tests." }, side: "" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:01.000Z", text: "Check the tests.", side: "a" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:02.000Z", text: "Check the tests.", side: "b" });
+  m.sides.get("b")!.call = "c1"; // b's note came first and names c1; a's has not been read yet
+  assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["b"], ["a"]]);
+});
+
+test("Cursor: two same-prompt subagent files of one minute are read in the order they were made, not by their names", async () => {
+  const dir = scratch(), home = path.join(dir, "c1"), sub = path.join(home, "subagents");
+  mkdirSync(sub, { recursive: true });
+  copyFileSync(path.join(FIX, "cursor.jsonl"), path.join(home, "c1.jsonl"));
+  const line = `${JSON.stringify({ role: "user", message: { content: [{ type: "text", text: "<timestamp>Tuesday, Nov 24, 2026, 12:42 PM (UTC-5)</timestamp>\n<user_query>\nCheck.\n</user_query>" }] } })}\n`;
+  writeFileSync(path.join(sub, "ffe-first.jsonl"), line);
+  const t = Date.now(); while (Date.now() - t < 20) { /* a later birth time */ }
+  writeFileSync(path.join(sub, "0aa-second.jsonl"), line);
+  const [a, b] = ["ffe-first", "0aa-second"].map((n) => statSync(path.join(sub, `${n}.jsonl`)).birthtimeMs);
+  const f = new Follow({ agent: "cursor", file: path.join(home, "c1.jsonl"), id: "c1", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  if (a! && b! > a!) assert.deepEqual([...f.model.sides.keys()], ["ffe-first", "0aa-second"]); // a disk with no birth time: readdir's order
+  rmSync(dir, { recursive: true });
+});
+
+test("Codex: a subagent's own rollout, beside its parent's, is its thread: its prompt, its calls, its end and its last words", async () => {
+  const home = scratch(), day = path.join(home, "sessions", "2026", "11", "24"), next = path.join(home, "sessions", "2026", "11", "25");
+  mkdirSync(day, { recursive: true });
+  mkdirSync(next, { recursive: true });
+  const parent = path.join(day, ROLLOUT), sub = path.join(next, "rollout-2026-11-25T00-00-01-01a20f92-0000-7000-8000-000000000002.jsonl"); // past midnight: the next day's
+  copyFileSync(path.join(FIX, ROLLOUT), parent);
+  const rec = (type: string, payload: object) => `${JSON.stringify({ timestamp: "2026-11-25T00:00:01.000Z", type, payload })}\n`;
+  const meta = (id: string, of: string, at: string) => rec("session_meta", { id, cwd: "/work/app", source: { subagent: { thread_spawn: { parent_thread_id: of, depth: 1, agent_path: at } } }, thread_source: "subagent", parent_thread_id: of, agent_path: at });
+  const item = (it: object) => rec("event_msg", { type: "item_completed", item: it });
+  writeFileSync(sub, meta("01a20f92-0000-7000-8000-000000000002", "01a20f92-0000-7000-8000-000000000001", "/root/check the docs")
+    + rec("turn_context", { model: "gpt-5.6-terra" }) + item({ type: "UserMessage", id: "u", content: [{ type: "text", text: "Read README.md" }] })
+    + item({ type: "CommandExecution", id: "e1", command: ["/bin/zsh", "-lc", "cat README.md"], aggregated_output: "# app", exit_code: 0 }));
+  writeFileSync(path.join(day, "rollout-2026-11-24T10-00-30-0000.jsonl"), meta("0000", "another-session", "/root/check the docs")); // another session's agent
+  const f = new Follow({ agent: "codex", file: parent, id: "01a20f92-0000-7000-8000-000000000001", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const m = f.model, s = m.subs[0]!;
+  assert.deepEqual([...m.sides.keys()], ["check the docs"]);
+  assert.deepEqual(sidesOf(m, s).map((x) => [x.prompt, x.calls.map((c) => c.input.command), x.ended, x.file]), [["Read README.md", ["cat README.md"], false, sub]]);
+  assert.equal(m.model, "gpt-5.6-sol"); // the session's own model: its agent's turn_context is the agent's
+  assert.ok(!subOver(m, s)); // its rollout has not ended: at work behind the request that is over
+  appendFileSync(sub, item({ type: "AgentMessage", id: "m", content: [{ type: "Text", text: "README.md says nothing of slug()." }], phase: "final_answer" }) + rec("event_msg", { type: "task_complete" }));
+  assert.ok(await f.read());
+  assert.ok(subOver(m, s));
+  const card = snapshot([m], Date.parse("2026-11-25T00:00:05.000Z")).tasks.find((t) => t.card!.kind === "subagent")!;
+  assert.deepEqual([card.card!.says, card.card!.side, card.card!.sent!.returned, card.card!.sent!.file], ["done", "check the docs", "README.md says nothing of slug().", sub]);
+  rmSync(home, { recursive: true });
+});
+
+test("Codex: its parent's file saying a subagent was interrupted stands, though the agent's own rollout, read after it, was cut off at work", async () => {
+  const home = scratch(), day = path.join(home, "sessions", "2026", "11", "24");
+  mkdirSync(day, { recursive: true });
+  const parent = path.join(day, ROLLOUT), sub = path.join(day, "rollout-2026-11-24T10-00-14-01a20f92-0000-7000-8000-000000000002.jsonl");
+  const rec = (at: string, type: string, payload: object) => `${JSON.stringify({ timestamp: at, type, payload })}\n`;
+  const item = (at: string, it: object) => rec(at, "event_msg", { type: "item_completed", item: it });
+  // the parent's file says the agent was cut off at 10:00:20, after the last line its own rollout has
+  writeFileSync(parent, readFileSync(path.join(FIX, ROLLOUT), "utf8") + item("2026-11-24T10:00:20.000Z", { type: "SubAgentActivity", id: "s1", kind: "interrupted", agent_thread_id: "t", agent_path: "/root/check the docs" }));
+  const of = "01a20f92-0000-7000-8000-000000000001";
+  writeFileSync(sub, rec("2026-11-24T10:00:14.000Z", "session_meta", { id: "01a20f92-0000-7000-8000-000000000002", cwd: "/work/app", source: { subagent: { thread_spawn: { parent_thread_id: of, depth: 1, agent_path: "/root/check the docs" } } } })
+    + item("2026-11-24T10:00:14.000Z", { type: "UserMessage", id: "u", content: [{ type: "text", text: "Read README.md" }] })
+    + item("2026-11-24T10:00:15.000Z", { type: "AgentMessage", id: "m", content: [{ type: "Text", text: "reading" }] })
+    + item("2026-11-24T10:00:16.000Z", { type: "CommandExecution", id: "e1", command: ["/bin/zsh", "-lc", "cat README.md"], aggregated_output: "# app", exit_code: 0 }));
+  const f = new Follow({ agent: "codex", file: parent, id: of, cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const m = f.model, now = Date.parse("2026-11-24T10:00:25.000Z");
+  assert.deepEqual(sidesOf(m, m.subs[0]!).map((x) => [x.file, x.ended, x.stopped]), [[sub, true, true]]);
+  assert.deepEqual([status(m, now), snapshot([m], now).tasks.filter((t) => t.card!.kind === "subagent").map((t) => t.card!.says)], ["idle", ["stopped"]]);
+  // sent more later, it is at work again: a line from after the end said of it
+  appendFileSync(sub, item("2026-11-24T10:00:30.000Z", { type: "AgentMessage", id: "m2", content: [{ type: "Text", text: "reading on" }] }));
+  await f.read();
+  assert.deepEqual(sidesOf(m, m.subs[0]!).map((x) => [x.ended, x.stopped]), [[false, false]]);
+  rmSync(home, { recursive: true });
 });

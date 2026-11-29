@@ -49,6 +49,9 @@ test("shell keeps a quoted argument whole, as the driver's `sh` line needs", () 
 
 test("Cursor's project dir for a folder: its path with dashes, under ~/.cursor/projects", () => {
   assert.equal(L.cursorProjectDir("/tmp/shots-cursor-sGsk18/wordkit"), `${process.env.HOME}/.cursor/projects/tmp-shots-cursor-sGsk18-wordkit`);
+  // every run of non-letters is one dash, as Cursor names it and find.ts cursorNames looks for it
+  assert.equal(L.cursorProjectDir("/tmp/gr-a_b-1"), `${process.env.HOME}/.cursor/projects/tmp-gr-a-b-1`);
+  assert.equal(L.cursorProjectDir("/tmp/gr-a25--1"), `${process.env.HOME}/.cursor/projects/tmp-gr-a25-1`);
 });
 
 test("a sample's summary: nearest-rank percentiles, the mean rounded", () => {
@@ -65,7 +68,17 @@ test("an app the harness launches cannot reach the real Token Factory: no shell 
   assert.ok(dead.ZDOTDIR && dead.ZDOTDIR !== process.env.HOME, "zsh reads no profile in the app's terminals");
   assert.equal(L.safeEnv("http://127.0.0.1:5000/v1").GRAPHENE_TOKENFACTORY_URL, "http://127.0.0.1:5000/v1");
   // launch() puts it in the app's environment after the person's own variables, so it wins over them
-  assert.match(L.launch.toString(), /\.\.\.cleanEnv\(\), \.\.\.safeEnv\(standin\)/);
+  assert.match(L.launch.toString(), /\.\.\.cleanEnv\(own\), \.\.\.safeEnv\(standin\)/);
+});
+
+test("a variable the caller gives the app is kept, though cleanEnv drops the same name from the person's own", () => {
+  const was = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = "/home/someone/.codex";
+  try {
+    assert.equal(L.cleanEnv().CODEX_HOME, undefined); // the person's: an agent's mark, dropped
+    assert.equal(L.cleanEnv({ CODEX_HOME: "/tmp/gr-x/codex" }).CODEX_HOME, "/tmp/gr-x/codex"); // codex.mjs's own
+    assert.equal({ ...L.cleanEnv({ NEBIUS_API_KEY: "real" }), ...L.safeEnv() }.NEBIUS_API_KEY, "fake-key"); // never over safeEnv
+  } finally { if (was === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = was; }
 });
 
 test("a PATH with no graphene on it: every directory that has one is left out, the rest keep their order", () => {

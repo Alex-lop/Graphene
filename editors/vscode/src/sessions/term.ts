@@ -108,7 +108,7 @@ export function commandsOf(ps: string): Map<number, string> {
 
 /** Whether a command line is that agent's own program: its first word, or the script a `node` runs, is named so.
  *  What a record of a process is held to before it is believed: a pid is given to another program in time. */
-export function runs(command: string, agent: "claude" | "codex"): boolean {
+export function runs(command: string, agent: "claude" | "codex" | "cursor"): boolean {
   const line = command.trim(), words = line.split(/\s+/), name = (w: string | undefined) => (w ?? "").split("/").pop()!.replace(/\.(js|mjs|cjs|exe)$/, "");
   // started by its versioned binary (…/claude/versions/2.1.331), or from a path with a space in it: still the agent
   if (words[0]!.includes(`/${agent}/`) || (line.startsWith("/") && line.split(/\s+-/)[0]!.endsWith(`/${agent}`))) return true;
@@ -126,7 +126,8 @@ export function ancestors(pid: number, table: ReadonlyMap<number, number>): numb
 /** The command that takes a session up again in a terminal, or "" for an id that is not one: the id is a file's
  *  name, and only letters, digits and dashes go on a shell's line. `claude`: how Claude Code is started, as a run
  *  starts it (the setting's program, else `command claude`, which passes over a shell function of that name). */
-export function resumeLine(agent: "claude" | "codex", id: string, claude = "claude"): string {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{5,80}$/.test(id)) return "";
+export function resumeLine(agent: "claude" | "codex" | "cursor", id: string, claude = "claude"): string {
+  // Cursor's agent is taken up in Cursor's own chat: no command on this machine opens one of its transcripts
+  if (agent === "cursor" || !/^[A-Za-z0-9][A-Za-z0-9_-]{5,80}$/.test(id)) return "";
   return agent === "codex" ? `codex resume ${id}` : `${claude} --resume ${id}`;
 }

@@ -205,6 +205,12 @@ const TOOLS: readonly Tool[] = [
   { tool: "tsc", kind: "check", is: /^tsc\b/, dry: /\s(--help|-h|--version|-v|--showConfig)(\s|$)/, says: says(null, /error TS\d+/) },
   { tool: "mypy", kind: "check", is: /^mypy\b/, says: says(/Success: no issues found/, /Found \d+ errors?/) },
 ];
+/** The tool a simple command runs, as a receipt names its suite. */
+const toolOf = (text: string): Tool | undefined => TOOLS.find((t) => t.is.test(bare(text).text));
+/** The suites a command line runs, by the names a receipt gives them (`python3 -m unittest discover` is `unittest`,
+ *  `npm ci && npm test` is `npm test`); "" where it runs none known here (`grep -q Usage README.md`). */
+export const suiteOf = (command: string): string =>
+  [...new Set(commands(command).map((p) => toolOf(p.text)?.tool).filter(Boolean))].join(", ");
 
 /** clip() (events.ts) keeps a long output's start and its end: what it took out, it marks so. */
 const clipped = (c: Call): boolean => c.out.includes("\n…\n") || c.err.includes("\n…\n");
@@ -246,6 +252,14 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
   if (said.passed && !said.failed) return { verdict: "passed", why: `its output says ${said.passed}` };
   if (own) return { verdict: "passed", why: "it exited 0" };
   return { verdict: "unseen", why: c.exit === null ? "its exit code was not recorded" : "its output has no summary, and the exit code is another command's" };
+}
+
+/** How a command's output sums up the tests or checks it ran, in each tool's own words (`ℹ pass 12, ℹ fail 0`, `Ran 3
+ *  tests in 0.001s, OK`): the first failure, else the last pass; "" for either where it runs no tool known here, or
+ *  its output sums nothing up. */
+export function summary(command: string, out: string): { failed: string; passed: string } {
+  const said = commands(command).map((p) => toolOf(p.text)?.says(out) ?? {});
+  return { failed: said.find((s) => s.failed)?.failed ?? "", passed: said.filter((s) => s.passed).at(-1)?.passed ?? "" };
 }
 
 /** A file that looks like a test's, by its name or its folder. */
@@ -374,14 +388,15 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran
         // and that is its own exit code. Anything else: it is on a line that ran, and no more is seen
         const sure = c.exit === 0 && !loose && parts[i - 1]?.then !== "||" && parts.slice(i).every((x) => x.then === "" || x.then === "&&");
-        const only = parts.length === 1 && !loose && c.exit !== null;
-        const exit = c.exit === null ? "with no exit code recorded" : `exited ${c.exit}`;
+        // a line with no exit code (Cursor records none): alone on it, it ran, and that is all that is seen
+        const only = parts.length === 1 && !loose;
+        const [alone, line] = c.exit === null ? ["; its exit code was not recorded", "whose exit code was not recorded"] : [`, which exited ${c.exit}`, `that exited ${c.exit}`];
         for (const f of flagsOf(p.text)) {
           flag({ kind: f.kind, line: p.text, guess: !sure && !only,
-                 note: sure ? `it ran ${f.ran}` : only ? `it ran ${f.ran}, which ${exit}` : `${f.ran} is on a line that ${exit}: whether it ran, or worked, is not seen` });
+                 note: sure ? `it ran ${f.ran}` : only ? `it ran ${f.ran}${alone}` : `${f.ran} is on a line ${line}: whether it ran, or worked, is not seen` });
         }
       }
-      const tool = TOOLS.find((x) => x.is.test(b.text));
+      const tool = toolOf(p.text);
       if (!tool || !ran || tool.dry?.test(unquoted(b.text))) return; // a run that lists, compiles or prints help runs no test
       const v = verdict(tool, c, parts, i, loose);
       // the last run of a suite decides: a run replaces every earlier one it covers, whatever their spelling

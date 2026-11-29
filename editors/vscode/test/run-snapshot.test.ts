@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { besideLine, clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { headerFor, planAgain, runMain } from "../src/graph/words.ts";
+import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { stateMark } from "../src/graph/marks.ts";
+import { checkLines, checkMark, cornerMark, ownChip, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -38,8 +40,8 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.deepEqual(s.questions, [{ id: "r1/s2/q1", text: "CSV or Excel", default: "CSV", options: ["CSV", "Excel"], about: "r1/s2", kind: "question" }]);
   assert.equal(s.tasks[0]!.note, "0:42 · 4 steps · 1 question");
   assert.equal(s.goal, "export the inventory");
-  assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
-    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [], unbegun: [] });
+  assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "", unasked: "" }, stopAfterPlan: true,
+    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [], unbegun: [], beside: "" });
   assert.equal(s.totals?.waiting, 0, "a drafted step waits for nothing: nothing has started");
   assert.equal(s.totals?.done, 1);
 });
@@ -128,6 +130,71 @@ test("a run in Home's one line", () => {
   assert.equal(runLine(going), "Run · 1 of 4 done");
 });
 
+test("a step's own check, run once its turn ended, is its chip's tick or cross when its session ran no test to say it", () => {
+  const ran = (checked: "passed" | "failed", state: "done" | "failed") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual([ran("passed", "done").checked.after, checkMark(ran("passed", "done")).box], ["passed", "passed"]);
+  assert.deepEqual([ran("failed", "failed").checked.after, checkMark(ran("failed", "failed")).box], ["failed", "failed"]);
+  assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
+});
+
+test("a step's chip once its own check ran: its suite and verdict in words as a receipt names the suite, else its command cut at whole words; its hover the whole command and its line", () => {
+  const s4 = (check: string, checked: "passed" | "failed" | "", checkLine = "") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: checked === "failed" ? "failed" : checked ? "done" : "working", session: "u4", check, checked, checkLine } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual(ownChip(s4("python3 -m unittest discover -s tests -v", "passed", "Ran 3 tests in 0.001s, OK"), 18),
+                   { words: "unittest passed", hover: "python3 -m unittest discover -s tests -v · Ran 3 tests in 0.001s, OK" });
+  assert.equal(ownChip(s4("uv run pytest -q tests/test_a.py", "failed", "1 failed in 0.20s"), 18)!.words, "pytest failed");
+  assert.equal(ownChip(s4("npm ci && npm test", "passed"), 18)!.words, "npm test passed");
+  assert.deepEqual(ownChip(s4("grep -q Usage README.md", "passed"), 18), { words: "grep -q Usage…", hover: "grep -q Usage README.md" }, "no suite: its command, whole words first");
+  assert.equal(ownChip(s4("test -f x", "failed"), 18)!.words, "test -f x");
+  assert.equal(ownChip(s4("python3 -m unittest", ""), 18), null, "not run yet: the chip it has now");
+});
+
+test("a step merged over its own check that failed wears its cross, never its session's pytest passed, and is not counted done", () => {
+  const ran = (checked: "passed" | "failed") => {
+    const s = runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", merged: checked === "failed", session: "u4", check: "pytest -q tests/test_s4.py", checked, checkLine: "1 failed" } : x)) }), new Map(), NOW);
+    const t = s.tasks.find((x) => x.id === "r1/s4")!;
+    t.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t.card>["receipt"]>; // its session saw pytest pass
+    return { s, t };
+  };
+  const { s, t } = ran("failed");
+  assert.equal(receiptSays(t), false, "the chip is the check Graphene ran, not the session's tests");
+  assert.equal(checkMark(t).box, "failed");
+  assert.equal(cornerMark(t), "", "no tick in its corner");
+  assert.equal(s.totals?.done, 1, "the plan card alone: the step merged anyway is not done well");
+  const good = ran("passed");
+  assert.deepEqual([checkMark(good.t).box, cornerMark(good.t), good.s.totals?.done], ["passed", "landed", 2]);
+  const t1 = runSnapshot(run({ stage: "run" }), new Map(), NOW).tasks.find((x) => x.id === "r1/s1")!;
+  t1.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t1.card>["receipt"]>;
+  assert.equal(receiptSays(t1), true, "a step whose own check has not run: its session's tests stand");
+});
+
+test("a step's own check says it ran where the step worked, never in a clean copy: launch.ts runs it in the worktree or the folder", () => {
+  const s4 = (checked: "passed" | "", state: "done" | "working") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.equal(checkMark(s4("passed", "done")).words, "passed after the work, where the step worked");
+  assert.equal(checkMark(s4("", "working")).words, "runs where the step worked when the agent says done");
+  assert.doesNotMatch(checkLines(s4("passed", "done")).map((x) => x.line).join(" · "), /clean copy/);
+});
+
+test("a step merged though its check failed keeps that cross on its chip and says so under it, though its session's tests passed", () => {
+  const s4 = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", session: "u4", check: "pytest", checked: "failed", checkLine: "1 failed", merged: true, why: MERGED_ANYWAY } : x)) }), new Map(), NOW)
+    .tasks.find((t) => t.id === "r1/s4")!;
+  s4.card!.receipt = { tests: "passed", checks: [] } as unknown as NonNullable<typeof s4.card>["receipt"]; // its session ran pytest tests/test_a.py, passed
+  assert.equal(receiptSays(s4), false, "the chip is the step's own check, not the session's tests");
+  assert.deepEqual([checkMark(s4).box, s4.note], ["failed", "merged though its check failed"], "its cross, and the line under its card");
+});
+
+test("a step merged though its check failed whose worktree stayed says both: the leftover line is not hidden by the why", () => {
+  const left = "its worktree stays at /tmp/w/s4 · git worktree remove /tmp/w/s4 once they can go";
+  const s4 = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", session: "u4", check: "pytest", checked: "failed", checkLine: "1 failed", merged: true, why: MERGED_ANYWAY, left } : x)) }), new Map(), NOW)
+    .tasks.find((t) => t.id === "r1/s4")!;
+  assert.equal(s4.why, `${MERGED_ANYWAY} · ${left}`);
+});
+
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {
   const m = await read("requests.jsonl");
   const s = runSnapshot(run({ planner: { session: m.id, started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" } }), new Map([[m.id, m]]), NOW);
@@ -152,7 +219,10 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.deepEqual([said({ checked: "passed", checkLine: "41 passed in 2.10s" }).note, said({ checked: "passed" }).state], ["41 passed in 2.10s", "done"]);
   assert.equal(said({ checked: "failed", checkLine: "1 failed" }).note, "1 failed", "its verdict is its card's own words, said once");
   assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
-  assert.equal(said({ check: null }).note, "the plan names no check");
+  assert.deepEqual([said({ checked: "passed", checkLine: "ℹ pass 12, ℹ fail 0" }).card!.sent?.returned, said({ checked: "running" }).card!.sent?.returned],
+                   ["ℹ pass 12, ℹ fail 0", ""], "Returned is the check's line once it ran, never a final message its file does not hold");
+  assert.equal(runSnapshot(run({ check: null }), new Map(), NOW).tasks.find((t) => t.id === "r1/check")!.note, "the plan names no check", "at Plan, where one can be added");
+  assert.equal(runSnapshot(run({ check: null, stage: "review" }), new Map(), NOW).tasks.find((t) => t.id === "r1/check"), undefined, "once it runs, no card waits for a check that never comes");
   const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);
   const s2 = merge.tasks.find((t) => t.id === "r1/s2")!;
   assert.deepEqual([s2.state, s2.why, s2.note], ["came back", "conflicts in app.py", ""], "a merge that did not go: not landed, its own line, the step's last words not replaced");
@@ -165,4 +235,36 @@ test("a step's Changed has the files its branch's diff has as well as its tool c
   const diff = { files: [{ path: "calc.py", status: "M" }, { path: "notes.md", status: "M" }, { path: "new/place.py", status: "R" }, { path: "gone.py", status: "D" }], stat: "" };
   assert.deepEqual(withDiff(tool, diff).map((c) => [c.file, c.how]), [["calc.py", "edited"], ["notes.md", "edited"], ["new/place.py", "created"], ["gone.py", "deleted"]]);
   assert.deepEqual(withDiff(tool, undefined), tool, "outside git: tool calls alone");
+});
+
+test("a run started where another is at work says so in one calm line, and with no git that both change the folder itself; nothing holds it", () => {
+  const going = run({ id: "r0", goal: "add a CSV export to the inventory report, with tests for every column", stage: "run",
+                      steps: run().steps.map((x) => (x.id === "s1" ? { ...x, state: "working", session: "u1" } : x)) });
+  const fresh = run({ id: "r2", goal: "rename the counter" });
+  assert.equal(besideLine(fresh, [going, fresh]), "another run is at work in this folder: add a CSV export to the inventory report, with…");
+  assert.equal(besideLine({ ...fresh, base: "" }, [{ ...going, base: "" }]), "another run is at work in this folder: add a CSV export to the inventory report, with…, and with no git here both change this folder itself");
+  assert.equal(besideLine(fresh, [{ ...going, folder: "/work/other" }]), "", "another folder's run is not this one's business");
+  assert.equal(besideLine(fresh, [{ ...going, stage: "review" }]), "", "a run that is over works no more");
+  assert.equal(besideLine(fresh, [run({ id: "r0" })]), "", "a run still at Plan changes nothing");
+  assert.equal(besideLine({ ...fresh, stage: "review" }, [going]), "", "a run that is over has nothing left to change");
+  const s = runSnapshot(fresh, new Map(), NOW, new Map(), besideLine(fresh, [going]));
+  assert.equal(headerFor(s).auto, besideLine(fresh, [going]), "said under the page's goal");
+  assert.equal(headerFor(runSnapshot(fresh, new Map(), NOW)).auto, "");
+  assert.equal(s.runInfo?.stage, "plan", "and nothing about the run changes: Run is still there to press");
+});
+
+test("a plan without the question its goal asked for says so under the Plan stage, with Plan again beside it, and Run still the header's act", () => {
+  const goal = "export the inventory; ask me whether it is CSV or Excel, CSV by default";
+  const bare = run({ goal, steps: run().steps.map((x) => ({ ...x, questions: [] })) });
+  const s = runSnapshot(bare, new Map(), NOW), r = s.runInfo!;
+  assert.equal(r.plan.unasked, "the goal asked for a question and the plan has none");
+  assert.equal(headerFor(s).stages[0]!.note, "the goal asked for a question and the plan has none");
+  assert.deepEqual([planAgain(r)?.act, planAgain(r)?.label], ["replan", "Plan again"]);
+  assert.deepEqual([runMain(r, s.tasks)?.act, runMain(r, s.tasks)?.main], ["run", true], "nothing holds the plan: it runs as drafted if the person likes");
+  const asked = runSnapshot(run({ goal }), new Map(), NOW).runInfo!;
+  assert.deepEqual([asked.plan.unasked, planAgain(asked)], ["", null], "it carries the question");
+  assert.equal(runSnapshot({ ...bare, stage: "run" }, new Map(), NOW).runInfo!.plan.unasked, "", "once it runs, the plan is as it was sent");
+  assert.equal(runSnapshot({ ...bare, planner: { ...bare.planner, ended: "" } }, new Map(), NOW).runInfo!.plan.unasked, "", "while it plans, nothing to say yet");
+  const failed = runSnapshot({ ...bare, steps: [], planner: { ...bare.planner, error: "the planner did not answer in JSON" } }, new Map(), NOW).runInfo!;
+  assert.deepEqual([failed.plan.unasked, planAgain(failed)], ["", null], "no plan came: its error says so, and the one Plan again is the header's");
 });

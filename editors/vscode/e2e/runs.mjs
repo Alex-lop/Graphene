@@ -4,14 +4,14 @@
 // edited and run; each step is a real Claude Code session in one of the editor's terminals, on haiku, in the default
 // permission mode, so every write asks and the walk answers in the step's terminal as a person would. It runs on the
 // subscription of whoever runs it.
-//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--keep]
+//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--video DIR] [--prefix /tmp/gr-] [--keep]
 //   node runs.mjs --short --app cursor --width 1360 --height 860     steps 1 to 4, and the keyboard kept by a file
 //   node runs.mjs --beside --app cursor --width 1360 --height 860    all eight steps, the page beside that file
 // It fails when a step does not show what it should, and keeps a picture of each step under --out
 // (dev/process/runs/walk by default): <app>-01-plan.png and so on. The folders are scratch ones of its own
 // (/tmp/gr-walk-<n>): for Cursor, close() deletes the folder's entry under ~/.cursor/projects.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as L from "./lib.mjs";
 
@@ -34,6 +34,7 @@ const t0 = Date.now(), say = (l) => console.log(`${((Date.now() - t0) / 1000).to
 // at the window's own size (CSS pixels, not the display's two to one): a picture of the pull request stays under 400 KB;
 // --scale device keeps the display's pixels, for a README's picture cropped from one
 const scale = arg("--scale", "css");
+const video = arg("--video", null) ? path.resolve(arg("--video")) : undefined; // the window recorded (a .webm in that folder, finished when the editor closes): dev/launch/runs-clip.md cuts it
 const shot = async (page, name) => { mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `${appName}-${name}.png`), scale }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tending = null; // what is done between looks while the walk waits: answer what the steps ask
@@ -51,10 +52,13 @@ const app = await L.findApp(appName);
 if (!app) { console.error(`no ${appName} here`); process.exit(1); }
 const claude = execFileSync("/bin/sh", ["-c", "command -v claude"], { encoding: "utf8" }).trim(); // found before the PATH loses graphene's directory
 
-// the folders: /tmp/gr-walk-<n>, its origin beside it, the profile in /tmp/gr-wp-<n> (a socket path must be short)
+// the folders: /tmp/gr-walk-<n>, its origin beside it, the profile in /tmp/gr-wp-<n> (a socket path must be short);
+// --prefix /tmp/gr-x- names them /tmp/gr-x-walk-<n> and so on
+const prefix = arg("--prefix", "/tmp/gr-");
+if (!/^\/tmp\/gr-[\w-]*$/.test(prefix)) throw new Error(`--prefix must be a scratch name under /tmp/gr-: ${prefix}`);
 let n = 1;
-while (existsSync(`/tmp/gr-walk-${n}`) || existsSync(`/tmp/gr-wp-${n}`)) n++;
-const dir = `/tmp/gr-walk-${n}`, origin = `/tmp/gr-walk-${n}-origin.git`, base = `/tmp/gr-wp-${n}`;
+while (existsSync(`${prefix}walk-${n}`) || existsSync(`${prefix}wp-${n}`)) n++;
+const dir = `${prefix}walk-${n}`, origin = `${prefix}walk-${n}-origin.git`, base = `${prefix}wp-${n}`;
 mkdirSync(path.join(base, "bin"), { recursive: true });
 symlinkSync(claude, path.join(base, "bin", "claude"));
 process.env.PATH = `${path.join(base, "bin")}${path.delimiter}${L.noGraphene(process.env.PATH)}`;
@@ -94,7 +98,8 @@ async function runFrame(page) {
   return null;
 }
 /** The run's page as a person reads it: the stage it is at, the totals, the header's act, its cards (each its title,
- *  its state as its mark and class say it, and its line as its label reads), the question badges, the regions. */
+ *  its state as its mark and class say it, its verdict, and its line as its label reads; a lane row in a narrow tab says
+ *  the same as its card), the question badges, the regions. */
 const read = (f) => f.evaluate(() => {
   const lanes = document.querySelector("#lanes:not([hidden])");
   const card = (g) => ({ id: g.dataset.id ?? "", label: g.getAttribute("aria-label") ?? "", mark: g.dataset.mark ?? "", cls: g.getAttribute("class") ?? "", tests: g.dataset.tests ?? "" });
@@ -103,7 +108,7 @@ const read = (f) => f.evaluate(() => {
     totals: document.querySelector("#totals")?.textContent.trim().replace(/\s+/g, " ") ?? "",
     main: document.querySelector("#b-run:not([hidden])")?.textContent.trim() ?? "",
     view: lanes ? "lanes" : "graph",
-    cards: lanes ? [...lanes.querySelectorAll(".lane[data-id]")].map((r) => ({ id: r.dataset.id, label: r.getAttribute("aria-label") || r.textContent.trim(), mark: r.dataset.mark ?? "", cls: r.getAttribute("class") ?? "" }))
+    cards: lanes ? [...lanes.querySelectorAll(".lane[data-id]")].map((r) => ({ id: r.dataset.id, label: r.getAttribute("aria-label") || r.textContent.trim(), mark: r.dataset.mark ?? "", cls: r.getAttribute("class") ?? "", tests: r.dataset.tests ?? "" }))
       : [...document.querySelectorAll("#view g.task")].map(card),
     badges: [...document.querySelectorAll(".q-badge > text")].map((b) => b.textContent.trim()),
     regions: [...document.querySelectorAll(".region-label")].map((r) => r.textContent.trim()),
@@ -203,7 +208,7 @@ let session = null, failed = "";
 try {
   repository();
   if (refs()) throw new Error("the bare repository has refs before anything ran");
-  session = await L.launch(app, profile, dir, { width, height, args: beside ? [path.join(dir, "notes.md")] : [] });
+  session = await L.launch(app, profile, dir, { width, height, video, args: beside ? [path.join(dir, "notes.md")] : [] });
   const page = session.page;
   say(`launched ${appName} ${session.size.width}x${session.size.height} on ${dir}, origin ${origin}`);
 
@@ -328,27 +333,41 @@ try {
   const sent = await until("its Prompt tab", () => f.evaluate(() => document.querySelector("#details pre.pr-text")?.textContent ?? ""), 10000);
   say(`its Prompt tab: ${sent.length} characters, beginning ${JSON.stringify(sent.slice(0, 80))}`);
   await shot(page, "04-agent-prompt");
+  // its own transcript, as its Prompt tab names it (none yet: it is looked for again below)
+  const transcript = () => f.evaluate(() => {
+    for (const r of document.querySelectorAll("#details .pr-kv > *")) { const [k, ...v] = r.innerText.split("\n").map((x) => x.trim()); if (k === "Transcript") return v.join(" "); }
+    return "";
+  }).catch(() => "");
+  const bytes = (file) => { try { return file ? statSync(file).size : 0; } catch { return 0; } };
+  let file4 = await transcript();
   await paneButton(f, "Open in terminal").click();
-  const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length > 2 ? t : null; }, 20000);
+  // its terminal may open before its transcript is written (the agent's first write waits on a prompt in its step's
+  // terminal): it says so, and the loop below answers that prompt and looks again until the agent's own lines move it
+  const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length ? t : null; }, 20000);
   // the agent likely waits on a permission prompt in its step's terminal: that is answered there, and its own
   // terminal looked at again until it has moved on
+  // moved: its text is not what it was, and the agent's own transcript grew since the first look that named it (a
+  // redraw alone, 12 rows read as 9, moves nothing; nor does a transcript named only later, counted from nothing)
   const seen4 = view.rows.join("\n");
+  let size4 = bytes(file4);
+  const moved = (t) => t.name.startsWith("◆") && t.rows.join("\n") !== seen4 && !!file4 && bytes(file4) > size4;
   let later = view;
-  for (const end = Date.now() + 90000; later.rows.join("\n") === seen4 && Date.now() < end;) {
+  for (const end = Date.now() + 90000; !moved(later) && Date.now() < end;) {
     await sleep(2000);
     later = await terminal(page);
-    if (later.name.startsWith("◆") && later.rows.join("\n") !== seen4) break;
+    if (moved(later)) break;
     await tend(page);
     await clickCard(f, agent.id);
+    if (!file4 && (file4 = await transcript())) size4 = bytes(file4);
     await paneButton(f, "Open in terminal").click();
     await sleep(1500);
     later = await terminal(page);
     if (!later.name.startsWith("◆")) later = view;
   }
-  if (later.rows.join("\n") === seen4) throw new Error("the agent's terminal never moved");
-  say(`Open in terminal: ${JSON.stringify(view.name)}, ${view.rows.length} rows, then ${later.rows.length}; the last ${JSON.stringify(later.rows.at(-1)?.slice(0, 80))}`);
+  if (!moved(later)) throw new Error(`the agent's terminal never moved: its transcript ${file4 ? `${size4} → ${bytes(file4)} bytes` : "not named"}`);
+  say(`Open in terminal: ${JSON.stringify(view.name)}, ${view.rows.length} rows, then ${later.rows.length}, its transcript ${size4} → ${bytes(file4)} bytes; the last ${JSON.stringify(later.rows.at(-1)?.slice(0, 80))}`);
   await shot(page, "04b-agent-terminal");
-  result[4] = `agent "${titleOf(agent)}" (${agent.mark}) under its step, ${sent.length}-character prompt, terminal ${view.name} ${view.rows.length}→${later.rows.length} rows`;
+  result[4] = `agent "${titleOf(agent)}" (${agent.mark}) under its step, ${sent.length}-character prompt, terminal ${view.name} ${view.rows.length}→${later.rows.length} rows, its transcript ${size4}→${bytes(file4)} bytes`;
   tending = () => tend(page);
   if (!short) {
     // 5. a permission prompt: its card says needs you within seconds; answered in its terminal, it works again
@@ -388,7 +407,10 @@ try {
     const before = await read(f);
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
-    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
+    // Cursor brings the window back at its own 1000x800 a moment after it reloads, not the size the walk set: the page
+    // would be 500 px wide and drawn as the list. A person's window keeps its size across a reload, so the walk's is set
+    // again once Cursor has moved it
+    if (app.name === "cursor") { await L.cursorClassic(page, profile); await sleep(1500); await L.setSize(session.electronApp, page, width, height); } // its wall and its agent layout are back with the window
     tending = null;
     const f7 = await until("the run's page back after a reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(before).length ? x : null; }, 60000);
     const after = await read(f7);
@@ -451,7 +473,10 @@ try {
     tending = null;
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
-    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
+    // Cursor brings the window back at its own 1000x800 a moment after it reloads, not the size the walk set: the page
+    // would be 500 px wide and drawn as the list. A person's window keeps its size across a reload, so the walk's is set
+    // again once Cursor has moved it
+    if (app.name === "cursor") { await L.cursorClassic(page, profile); await sleep(1500); await L.setSize(session.electronApp, page, width, height); } // its wall and its agent layout are back with the window
     const f7b = await until("the run's page back after the second reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(g8b).length ? x : null; }, 60000);
     const end = await read(f7b);
     say(`reloaded after: ${brief(end)}; stages ${JSON.stringify(end.stages)}; totals ${JSON.stringify(end.totals)}`);

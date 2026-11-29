@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { encoded } from "../sessions/find.ts";
 import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./hooks.ts";
-import { diffOf, mergeBranch, runCheck, type StepDiff } from "./merge.ts";
+import { diffOf, mergeBranch, runCheck, withMissing, type StepDiff } from "./merge.ts";
 import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
 import type { Run, Step, Store } from "./types.ts";
 import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
@@ -33,9 +33,13 @@ export interface Host {
 
 /** The command a step's terminal is sent. The prompt is read from its file, so no prompt is ever cut or mangled
  *  by the shell's quoting, and comes after `--`, so one that starts with "-" is not taken for an option (2.1.332
- *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. */
-export function startLine(o: { session: string; title: string; settings: string; promptFile: string; claude?: string }): string {
-  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"`;
+ *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. Once it
+ *  exits, however it exits, the same line notes it in the run's `events` file, so its end is known in any editor
+ *  and only once it has run (no `$?`, which fish will not parse). */
+export function startLine(o: { session: string; title: string; settings: string; promptFile: string; events: string; claude?: string }): string {
+  const exited = quote(`{"at":"%s","g":{"kind":"exited","session":"${o.session}"}}\\n`);
+  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"` +
+    `; printf ${exited} "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> ${quote(o.events)}`;
 }
 
 /** The command that takes a step's session up again in a terminal, with the same hooks. */
@@ -129,7 +133,7 @@ export class Launcher {
     await mkdir(this.dir, { recursive: true });
     const base = await baseOf(run.folder);
     const untrusted = !(await trusted(run.folder, this.home));
-    const note = [base ? await uncommitted(run.folder) : "", untrusted ? UNTRUSTED : ""].filter(Boolean).join("; ");
+    const note = [base ? await uncommitted(run.folder, run.steps) : "", untrusted ? UNTRUSTED : ""].filter(Boolean).join("; ");
     await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}), ...(untrusted ? { untrusted } : {}) });
     return this.restore(run.id);
   }
@@ -159,7 +163,7 @@ export class Launcher {
       if (this.checking.has(s.session)) continue;
       this.checking.add(s.session);
       void runCheck(s.check!, s.worktree || run.folder)
-        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: r.line }))
+        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: s.worktree ? withMissing(r) : r.line })) // in place, the folder is the person's own: no copy to guess at
         .finally(() => { this.checking.delete(s.session); void this.tick(id); });
     }
     for (const s of next(run)) {
@@ -178,7 +182,7 @@ export class Launcher {
   }
 
   /** A step's session: its worktree (in a repository), its prompt written down, its start noted, its terminal. */
-  private async launch(run: Run, step: Step, words = ""): Promise<void> {
+  private async launch(run: Run, step: Step, words = "", cut = ""): Promise<void> {
     const events = this.files(run).events;
     let cwd = run.folder, worktree = "", branch = "", from = "";
     if (run.base) {
@@ -192,12 +196,12 @@ export class Launcher {
     }
     const session = randomUUID();
     const promptFile = join(this.dir, `${session}.prompt.md`);
-    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words }));
+    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words, cut }));
     this.sessions.set(session, run.id);
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
-    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
-    // where no shell integration sees it end: a session with no line and no file a while after its start says so
+    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, events, claude: this.claude }));
+    // a session with no line and no file a while after its start says so (its line notes its exit itself)
     setTimeout(() => void (async () => {
       if ((await this.events(run)).some((e) => e.hook !== undefined && e.session === session)) return;
       if (existsSync(await sessionFile(cwd, session, this.home))) return;
@@ -229,14 +233,20 @@ export class Launcher {
     return this.tick(run.id);
   }
 
-  /** A new session for a step that failed or stopped, the old one's last words in its prompt. Its old terminal
-   *  closes. Any other step: nothing happens. */
+  /** A new session for a step that failed or stopped, the old one's last words in its prompt, and its check's line
+   *  when that is what failed it (its last words say it was done, as a rule). Its old terminal closes. Any other
+   *  step: nothing happens. */
   async retry(run: Run, stepId: string): Promise<Run> {
     const { run: now, step } = await this.find(run, stepId);
     if (step.state !== "failed" && step.state !== "stopped") return now;
-    const words = (step.session && lastWords(await this.events(run), step.session)) || step.checkLine || step.why;
+    const said = step.session ? lastWords(await this.events(run), step.session) : "";
+    const check = step.checked === "failed" ? `Then its check, ${step.check}, failed: ${step.checkLine || "it exited non-zero"}` : "";
+    // with no words of its own, its why is the page's line, never something it said: it is told it was cut off, and
+    // a session that never began, nothing
+    const words = [said, check].filter(Boolean).join("\n\n");
+    const cut = words || step.began === false ? "" : step.why || "stopped";
     if (step.session) terminalOf(this.host, step)?.dispose();
-    await this.launch(now, step, words);
+    await this.launch(now, step, words, cut);
     return this.tick(run.id);
   }
 
