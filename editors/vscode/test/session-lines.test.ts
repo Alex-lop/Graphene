@@ -105,3 +105,12 @@ test("Claude Code: an agent's prompt and what it hands back are kept whole, as w
     { type: "tool_use", id: "s", name: "StructuredOutput", input: { content } }] } }));
   assert.deepEqual(back.map((e) => e.k === "tool" && [e.name, String(e.input.message ?? e.input.content).length]), [["SubagentHandback", 5000], ["StructuredOutput", 5000]]); // never slimmed
 });
+
+test("Codex: a model call's tokens, its cached input apart, counted once by the running total", () => {
+  const line = (total: number) => JSON.stringify({ type: "event_msg", timestamp: "2026-11-24T10:00:00.000Z", payload: { type: "token_count", info: {
+    total_token_usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 90, total_tokens: total },
+    last_token_usage: { input_tokens: 300, cached_input_tokens: 200, output_tokens: 30, reasoning_output_tokens: 10, total_tokens: 330 } } } });
+  const evs = [line(990), line(990)].flatMap(codexLine);
+  assert.deepEqual(evs.map((e) => e.k === "use" && [e.msg, e.usage]), [["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }], ["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }]]); // the same total twice: one call, counted once
+  assert.deepEqual(codexLine(JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: null } })), []); // its first, before any call
+});
