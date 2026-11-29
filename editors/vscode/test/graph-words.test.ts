@@ -258,6 +258,7 @@ test("a card's tile says who does the step: you, the executor by its letter, or 
   assert.equal(who(greet, "nemotron").mark, "N");
   assert.deepEqual(who({ ...greet, card: { ...task("greet").card!, kind: "request" } as never, agent: "Cursor" }, "claude"), { kind: "agent", mark: "Cu", label: "Cursor" }, "a session of Cursor's agent");
   assert.deepEqual(["claude", "codex", "cursor"].map(agentName), ["Claude Code", "Codex", "Cursor"]);
+  assert.deepEqual(["claude", "codex", "cursor", undefined].map(talks), [true, false, false, true], "Talk to this agent: Claude Code's agents only (a run's step is one)");
   assert.deepEqual(who(greet, "stand-in"), { kind: "agent", mark: "S", label: "Stand-in" }, "the demo's scripted stand-in");
   assert.equal(who(greet, "nemotron").label, "Nemotron", "a name as a person writes it, not the setting's word");
   assert.deepEqual(who(greet, "claude:opus"), { kind: "claude", mark: "C", label: "Claude Code" }, "the setting names the model too: the family is who");
@@ -723,7 +724,7 @@ test("a card's badge says its flag most worth a look and how many of its kind, t
   assert.equal(flagsWords(r(guess("push"), f("push"))), "pushed ×2", "one push that surely ran says it pushed");
 });
 
-import { agentName, modelName, sessionLine, wordCut } from "../src/graph/words.ts";
+import { agentName, talks, modelName, sessionLine, wordCut } from "../src/graph/words.ts";
 test("a model's chip reads short and whole, and a session card's line ends on a word with no backticks", () => {
   assert.deepEqual(["claude-opus-4-5-20251101", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5[1m]", "claude-3-5-haiku-20241022", "claude-sonnet-4-6", "gpt-5-codex", ""].map(modelName),
     ["opus-4.5", "opus-5.5", "fable-5.2", "haiku-5.5", "haiku-3.5", "sonnet-4.6", "gpt-5-codex", ""]);
