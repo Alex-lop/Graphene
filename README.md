@@ -34,7 +34,8 @@ Every mark on the page answers one of four questions:
 - **What is it doing?** A card for each step, each request you made, each task on the agent's own list and each
   agent launched; `/clear`, `/model` and the like are not cards. The one at work says so, with its last move, and
   each card and page counts its tokens.
-- **Does it need me?** A card says **needs you** when the session is waiting for your answer.
+- **Does it need me?** A run's step says **needs you** when it waits for your answer; a session of your own, when
+  its file shows it.
 - **What did it change?** The files each card wrote. Click one for its diff.
 - **Did it work?** The tests it ran and what they said: passed, failed, or ran, result not seen. A tick only for a
   pass that was seen, and at most three things worth a second look (a write outside the folder, a force flag, a
@@ -96,15 +97,17 @@ key, nothing written to your project. The [extension guide](https://github.com/A
 
 Graphene is early, and nobody outside has used it yet.
 
-- **What ran on real sessions.** Claude Code 2.1.332 on macOS, on scratch repositories: runs (the plan, steps in
-  terminals and worktrees, needs you, Retry, Review and its merges), agents' prompts, terminals and Talk to this
-  agent, and sessions started in a terminal (`claude` and `claude -p`), in VS Code and in Cursor. **What did
-  not:** a run starts only Claude Code; Codex sessions draw from their files and were not walked in an editor;
-  Cursor's own agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+- **What ran on real sessions.** Claude Code 2.1.332 on macOS, on scratch repositories: a run's plan, drawn in
+  VS Code; its steps at once in worktrees, with needs you, their checks, their merges and the goal's check, driven
+  outside the editor; agents' prompts, terminals and Talk to this agent; and sessions started in a terminal
+  (`claude` and `claude -p`), in VS Code and in Cursor. **What did not:** steps in the editor's own terminals and
+  Review on the page were not walked yet; Retry ran only in unit tests; a run starts only Claude Code; Codex
+  sessions draw from their files and were not walked in an editor; Cursor's own agent is not read; nothing ran on
+  Windows or Linux, and a run's hooks need a POSIX shell.
 - **What a run cannot see.** A step is over at its turn's end, so a background agent of its may still be at work.
-  Its worktree starts from the last commit: changes you have not committed are not in it (the run says so). A
-  folder that is not a git repository runs its steps one at a time. A dollar figure is an estimate, what the
-  tokens would cost at API prices; on a subscription you pay none of it per token.
+  Its worktree starts from the last commit: changes you have not committed are not in it. A folder that is not a
+  git repository runs its steps one at a time. A dollar figure is an estimate, what the tokens would cost at API
+  prices; on a subscription you pay none of it per token.
 - **What a receipt cannot see.** It reads the session's file and git, nothing else. A file a shell command changed
   is listed only as changed with no tool call, and only for a session Graphene saw begin; git does not say who
   changed it. It knows the common test runners (pytest, unittest, Jest, Vitest, `node --test`, npm, pnpm, yarn
@@ -116,9 +119,11 @@ Graphene is early, and nobody outside has used it yet.
 - **Private by construction.** The extension reads the session files Claude Code and Codex write on your machine
   (`~/.claude/projects`, `~/.codex/sessions`) and Claude Code's records of its running processes, lists running
   processes to find a session's terminal, and runs `git` for the folder: read-only for a session, taking no lock;
-  for a run, its worktrees and the merges you click. It runs no `graphene` command and sends nothing anywhere: no
-  request, no telemetry. A run's plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code
-  always does. The hooks a step gets go to that session alone (`--settings`): nothing of your settings changes.
+  for a run, its worktrees and the merges you click. For a run it also runs, as you, the checks in its plan: each
+  step's in its worktree when the step ends, and the goal's in your folder after the merges, with no permission
+  prompt of Claude Code's. It runs no `graphene` command and sends nothing anywhere: no request, no telemetry. A
+  run's plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code always does. The hooks a
+  step gets go to that session alone (`--settings`): nothing of your settings changes.
 - **Strict mode** is file coordination, not a security sandbox. Its live auto mode is not yet validated, and its
   graph and workflows were checked against a scripted stand-in, not a real run.
   [Enforcement limits](https://github.com/Alex-lop/Graphene/blob/main/docs/HOW_IT_WORKS.md#where-each-mechanism-ends)

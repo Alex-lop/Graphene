@@ -57,8 +57,9 @@ else to install.
    again; **Home**, in the side bar, lists them all, live ones first.
 5. **Read the cards.** One for each request you made; under a request, the tasks on the agent's own list or the
    agents it launched (a workflow's fan out from its card). `/clear`, `/model` and other housekeeping commands are
-   not cards. A card at work says **working** and its last move; **needs you** when it waits for your answer;
-   otherwise **idle**, **done**, **interrupted** or **failed**. Its foot line: files · time · cost.
+   not cards. A card at work says **working** and its last move; **needs you** when it waits for your answer (a
+   run's step through its hooks, a session of your own when its file shows it); otherwise **idle**, **done**,
+   **interrupted** or **failed**. Its foot line: files · time · cost.
 6. **Click a card.** The terminal it runs in comes forward; a session running outside the editor opens as a view of
    what it writes. **Resume in terminal** picks up one that is idle or finished, with the agent's own command
    (`claude --resume`, `codex resume`), and never one that is still writing.
@@ -68,11 +69,11 @@ else to install.
    Agent…** in the palette) copies its conversation into a new session, never over a file, and runs `claude
    --resume` on it in a terminal.
 8. **Read the receipt.** At a card's foot, the tests it ran: **passed** (ticked, only for a pass that was seen),
-   **failed**, **ran no tests**, or **ran, result not seen**; a card that changed no code says nothing of tests. A
-   suite is matched by what it runs, however it is spelled. In its pane: each file it changed, opening its diff;
-   each test and check with what decided it; and what is worth a second look (a write outside the folder, a forced
-   git command, a hard reset, a test edited after it failed, a delete, a push), the first three shown and the rest
-   behind a count, each with the line that shows it.
+   **failed**, **ran no tests**, or **ran, result not seen**; a card that changed no code and ran no tests says
+   nothing of tests. A suite is matched by what it runs, however it is spelled. In its pane: each file it changed,
+   opening its diff; each test and check with what decided it; and what is worth a second look (a write outside the
+   folder, a forced git command, a hard reset, a test edited after it failed, a delete, a push), the first three
+   shown and the rest behind a count, each with the line that shows it.
 9. **Tokens.** Each card and page counts its tokens, and a cost marked ≈, an estimate at API prices: on a
    subscription you pay none of it per token.
 10. **Put sessions together.** **Add to page…** puts another session on this page as a band; the × on a band takes
@@ -141,10 +142,10 @@ or opens a pull request (`git push`, `gh pr`) waits past the **leaves your machi
 
 ## Commands and settings
 
-Four commands in the palette, under `Graphene:`: **Home**, **Open the Graph**, **New Run…** and **Set Up This
-Folder** (the way into strict mode). On a session's page, **Talk to an Agent…**. In strict mode four more: **Watch the Demo**, **Stop All Agents**, **Install Graphene…** and
-**Set API Key…**. Everything else is a button on Home, on the
-graph, or in a diff's title (**Keep This Attempt**, **Approve**).
+Five commands in the palette, under `Graphene:`: **Home**, **Open the Graph**, **New Run…**, **Talk to an Agent…**
+and **Set Up This Folder** (the way into strict mode). In strict mode **Talk to an Agent…** goes and four more come:
+**Watch the Demo**, **Stop All Agents**, **Install Graphene…** and **Set API Key…**. Everything else is a button on
+Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -164,8 +165,10 @@ graph, or in a diff's title (**Keep This Attempt**, **Approve**).
   `uv`, and for a session you started yourself it writes nothing into your folder.
 - **A run is yours to start.** Its plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code
   always does; the extension itself sends nothing. A run is kept in the extension's own storage. Its steps'
-  worktrees live under the repository's git directory, and a step lands in your branch only when you click
-  **Merge**. Each step gets its hooks with `--settings`, for that session alone.
+  worktrees live in the folder under `.graphene/steps/`, which ignores itself so `git status` stays empty, and a
+  step lands in your branch only when you click **Merge**. Each step gets its hooks with `--settings`, for that session alone. The extension itself runs the
+  checks in the plan, as you, with no permission prompt of Claude Code's: each step's in its worktree when the
+  step ends, and the goal's in your folder after the merges.
 - **A thin client in strict mode.** Everything it shows there is `graphene state --json`, streamed with `--watch`, and everything it
   changes is one `graphene` command, run as you in the folder: the same ones the terminal cockpit runs.
 - **Off in Restricted Mode.** In a folder you have not trusted it does nothing: it would run commands there.
@@ -181,14 +184,15 @@ graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 
 - VS Code 1.95 or later, or Cursor 3.25.6 or later (its agent layout hides the side bar: Home needs the classic
   layout).
-- Runs, agents and sessions were walked on Claude Code 2.1.332, on macOS, on scratch repositories; sessions
-  started in a terminal in VS Code and in Cursor. A run starts only Claude Code. Codex sessions draw from their
-  files and were not walked in an editor; Cursor's own agent is not read; nothing ran on Windows or Linux, and a
-  run's hooks need a POSIX shell.
+- On Claude Code 2.1.332, on macOS, on scratch repositories: sessions started in a terminal were walked in VS Code
+  and in Cursor; a run's plan drew in VS Code; its steps ran at once in worktrees, with needs you, their checks and
+  their merges, driven outside the editor; an agent's terminal and Talk to this agent ran on real agents. Steps in
+  the editor's own terminals and Review on the page were not walked yet, and Retry ran only in unit tests. A run
+  starts only Claude Code. Codex sessions draw from their files and were not walked in an editor; Cursor's own
+  agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end, so a background agent of its may still be at work. A step's worktree starts
-  from the last commit: changes you have not committed are not in it, and the run says so. A folder that is not a
-  git repository runs its steps one at a time. A cost is an estimate at API prices, not what a subscription
-  charges.
+  from the last commit: changes you have not committed are not in it. A folder that is not a git repository runs
+  its steps one at a time. A cost is an estimate at API prices, not what a subscription charges.
 - Only the first workspace folder's sessions are drawn. A Codex command that runs for more than two minutes reads
   as idle until it writes again (Codex keeps no record of its process to ask); a Claude Code session whose process
   is killed reads as idle once that is seen.

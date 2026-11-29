@@ -234,12 +234,14 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     four = ("**What is it doing?**", "**Does it need me?**", "**What did it change?**", "**Did it work?**")
     for asked in four:
         assert asked in first, asked
+    assert "a session of your own, when its file shows it" in first  # hooks say needs you for a run's step
     assert "Nothing to set up" in first and "uv tool install" not in readme.split("## Strict mode")[0]
     leads = ("**New run.**", "**Any session you start yourself.**", "**Into every agent.**")
     assert [first.index(lead) for lead in leads] == sorted(first.index(lead) for lead in leads)
     limits = readme.split("## Know the limits")[1]
     told = ("**What ran on real sessions.**", "**What did not:**", "**What a run cannot see.**",
             "**What a receipt cannot see.**", "an estimate", "need a POSIX shell",
+            "Retry ran only in unit tests", "the checks in its plan",
             "runs no `graphene` command and sends nothing anywhere")  # fmt: skip
     for said in told:
         assert said in limits, said

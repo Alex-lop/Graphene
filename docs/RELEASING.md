@@ -83,11 +83,11 @@ The CLI does not move. In order, one line each:
 
 ### Every release
 
-1. Bump it with the CLI, in `editors/vscode/package.json` and its lock file in one go (the `package` script
-   names its `.vsix` after that version):
+1. Bump it on its own, to the version you release, in `editors/vscode/package.json` and its lock file in one go
+   (the `package` script names its `.vsix` after that version). 0.12.0 is there already: start at step 2.
 
    ```sh
-   (cd editors/vscode && npm version 0.12.0 --no-git-tag-version)
+   (cd editors/vscode && npm version <version> --no-git-tag-version)
    ```
 
 2. Write its entry in `editors/vscode/CHANGELOG.md`, two lines at most a line.

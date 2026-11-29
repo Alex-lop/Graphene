@@ -71,6 +71,9 @@ def test_the_palette_lists_four_commands_in_any_folder_and_eight_in_strict_mode(
     assert set(when.values()) == {STRICT, ADVANCED, SESSIONS}
     assert every - set(when) == ANYWHERE
     assert {c for c in every if when.get(c) != ADVANCED} == PALETTE
+    # out of strict mode the palette has five, as the README says
+    assert when["graphene.talkToAgent"] == SESSIONS
+    assert "Five commands in the palette" in (EXT / "README.md").read_text()
     # the key those rules read
     assert 'setContext", "graphene.mode"' in (EXT / "src/extension.ts").read_text()
     assert MANIFEST["contributes"]["configuration"]["properties"]["graphene.advanced"]["default"] is False

@@ -1,7 +1,7 @@
 {
   "name": "graphene-vscode",
   "displayName": "Graphene",
-  "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Nothing to set up.",
+  "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Or type a goal: New run… has Claude Code plan it, draws the plan and runs each step as a session. Nothing to set up.",
   "version": "0.12.0",
   "publisher": "alex-lop",
   "license": "Apache-2.0",
@@ -622,12 +622,12 @@
       {
         "id": "start",
         "title": "Get started with Graphene",
-        "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed.",
+        "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Or type a goal: New run… has Claude Code plan it, draws the plan and runs each step as a session.",
         "steps": [
           {
             "id": "session",
             "title": "Start your agent",
-            "description": "Start Claude Code or Codex in this folder, the way you always do. A page opens beside your file and draws the session: a card for each request, task and subagent, its terminal on a click, and a receipt when it finishes. Nothing to install or set up; with no session yet, the page replays a recorded one.\n[Open the Graph](command:graphene.showGraph)",
+            "description": "Start Claude Code or Codex in this folder, the way you always do. A page opens beside your file and draws the session: a card for each request, task and subagent, its terminal on a click, and a receipt when it finishes. Nothing to install or set up; with no session yet, the page replays a recorded one. Or choose New run… on Home and type a goal: Claude Code plans it, the page draws the plan, and Run starts its steps.\n[Open the Graph](command:graphene.showGraph)",
             "media": {
               "image": "media/session.png",
               "altText": "Home listing the folder's session, and the session's page: four cards joined by curved lines, the request with its files and a ticked test at its foot, the two subagents it started, and a follow-up"

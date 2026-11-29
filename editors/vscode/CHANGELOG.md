@@ -3,8 +3,9 @@
 ## 0.12.0 (not released yet)
 
 Runs, and agents you can see into (28 and 29 November 2026). Type a goal and the page draws its plan as a graph,
-runs each step as a Claude Code session and shows each agent's prompt and receipt. Walked on Claude Code 2.1.332 on
-macOS, on scratch repositories. It includes 0.11.0, which was never released.
+runs each step as a Claude Code session and shows each agent's prompt and receipt. On Claude Code 2.1.332 on macOS,
+on scratch repositories, a run's steps ran outside the editor and its plan drew in VS Code; steps in the editor's
+own terminals are not walked yet, and Retry ran only in unit tests. It includes 0.11.0, which was never released.
 
 - **New run…** on Home, on the empty page and in the palette (**Graphene: New Run…**): one box for the goal. Claude
   Code plans it in the open folder in about half a minute, and the plan draws drafted, kept in the extension's own
@@ -24,9 +25,9 @@ macOS, on scratch repositories. It includes 0.11.0, which was never released.
 - **Tokens and cost.** Per card and per page, from each reply's usage; the cost is marked ≈, an estimate at API
   prices from one dated table. The header has the run's stages and totals, a card's foot files · time · cost, its
   pane the tabs Prompt, Changed, Checks, Activity and Cost.
-- **Receipts that say less and more.** A card that changed no code says nothing of tests. A suite is matched by
-  what it runs, however it is spelled. Flags are ranked, three shown and the rest behind a count. `/clear`,
-  `/model` and other housekeeping commands are not cards.
+- **Receipts that say less and more.** A card that changed no code and ran no tests says nothing of tests. A suite
+  is matched by what it runs, however it is spelled. Flags are ranked, three shown and the rest behind a count.
+  `/clear`, `/model` and other housekeeping commands are not cards.
 - **`graphene.runs.claude`**: the command a run starts Claude Code with.
 
 ## 0.11.0 (never released: it ships inside 0.12.0)

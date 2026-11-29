@@ -217,6 +217,8 @@ test("the palette shows four commands in any folder and eight in strict mode; th
   // the Extensions view and the walkthrough lead with what needs no setup; strict mode's sentence is Set Up's, and its steps come after
   assert.match(pkg.description, /^Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: .* Nothing to set up\.$/);
   assert.equal(`${c.walkthroughs[0].description} Nothing to set up.`, pkg.description, "the walkthrough's header is the same sentence");
+  assert.match(pkg.description, / New run… has Claude Code plan it/, "the listing names New run, as the READMEs lead with it");
+  assert.match(c.walkthroughs[0].steps[0].description, / Or choose New run… on Home/);
   const steps: { id: string; title: string }[] = c.walkthroughs[0].steps;
   assert.equal(steps[0]!.id, "session", "the first step needs nothing installed");
   for (const s of steps.slice(1)) assert.match(s.title, /^Strict mode: /, s.id);
