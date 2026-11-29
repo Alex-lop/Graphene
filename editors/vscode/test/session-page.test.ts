@@ -10,7 +10,7 @@ const fixture = (name: string) => parseState(readFileSync(new URL(`./fixtures/${
 
 test("a page of one session: its title, who and what it is doing, and no stages to be at", () => {
   const s = fixture("session"), h = headerFor(s);
-  assert.equal(h.goal, "Review the parser and the printer, each on its own, then run the…");
+  assert.equal(h.goal, "Review the parser and the printer, each on its own, then run the release workflow.", "its title whole: the header's width cuts it");
   assert.equal(h.auto, "Claude Code · working · main · 1 file changed · ran no tests"); // and its receipt as a whole
   assert.deepEqual(h.stages, []); // a session is not a plan to start
 });

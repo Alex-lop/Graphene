@@ -525,7 +525,9 @@ export function headerFor(s: StateX): { goal: string; auto: string; stages: Stag
   // a run: its goal and its own stepper, whatever its steps' sessions are doing (their totals are the header's right side)
   if (s.runInfo) return { goal: s.goal || "your run", auto: "", stages: runStages(s.runInfo, s.tasks) };
   // a page of sessions: its session's title, or how many it draws; no stages, a session is not a plan to start
-  if (s.sessions) return { goal: s.sessions.length === 1 ? s.sessions[0]!.title : s.sessions.length ? `${s.sessions.length} sessions` : "Graphene", auto: sessionsLine(s.sessions), stages: [] };
+  // one session: its title whole, from its card (a session's title is cut for a list), and cut by the header's own width
+  const whole = (title: string) => s.tasks.find((t) => t.title === title && t.full.startsWith(title.replace(/…$/, "")))?.full.split("\n")[0] || title;
+  if (s.sessions) return { goal: s.sessions.length === 1 ? whole(s.sessions[0]!.title) : s.sessions.length ? `${s.sessions.length} sessions` : "Graphene", auto: sessionsLine(s.sessions), stages: [] };
   const drawing = s.drafting?.steps.find((d) => !d.leaf && !d.parent)?.title;
   const goal = headline(s) || drawing || (s.tasks.length ? "your plan" : "Graphene"); // an ask sets no goal: what was asked
   const auto = s.auto?.stage === "done" ? "" : autoLine(s);

@@ -37,6 +37,7 @@ test("the header says each number once: the stages, the cost in Run's note unles
   assert.equal(run(fx("proposals")), "", "nothing has run: no cost under Run");
   assert.equal(headerFor(fx("drafting")).goal, "CSV export of the visible rows", "a planner drawing: what it draws");
   assert.equal(headerFor(fx("empty")).goal, "Graphene", "no plan: no placeholder for a goal");
+  assert.doesNotMatch(headerFor(fx("agents")).goal, /…$/, "one session: its title whole, the header's width cuts it"); // look round 1, finding 10
   assert.match(ASK_AGENT, /Claude Code or Codex/, "the agents Graphene's hooks reach, by name");
   assert.equal(CURSOR_AGENT, "Cursor's own Agent does not plan with Graphene yet.");
   assert.deepEqual(headerFor(state).stages.map((x) => x.label), pipeline(state).map((x) => x.label));
