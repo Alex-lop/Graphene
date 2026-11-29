@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Ev, Own } from "../src/runs/hooks.ts";
-import { fold, lastWords, next, promptOf, toCheck } from "../src/runs/schedule.ts";
+import { fold, lastWords, next, promptOf, toCheck, workingSteps } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const plan = (id: string, waits_for: string[] = [], more: Partial<PlanStep> = {}): PlanStep =>
@@ -134,4 +134,10 @@ test("a run with a step stopped or failed stays at Run, never Review, until each
   assert.deepEqual([states(r), r.stage, r.ended], [{ s1: "done", s2: "stopped" }, "run", ""]);
   const again = fold({ ...run(), steps: [plan("s1"), plan("s2")].map(drafted), stage: "run" }, [...evs, start("s2", "c"), hook("Stop", "c")]);
   assert.equal(again.stage, "review");
+});
+
+test("the status bar counts a run's steps at work, never its planner or a step whose turn ended", () => {
+  const r = fold({ ...run(), steps: [plan("s1"), plan("s2"), plan("s3")].map(drafted), stage: "run" }, [start("s1", "a"), start("s2", "b"), start("s3", "c"), hook("Stop", "a"), hook("PermissionRequest", "b")]);
+  assert.deepEqual([states(r), workingSteps(r)], [{ s1: "done", s2: "needs you", s3: "working" }, 2]);
+  assert.equal(workingSteps({ ...r, stage: "review" }), 0);
 });

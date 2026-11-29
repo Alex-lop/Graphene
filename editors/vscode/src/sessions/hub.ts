@@ -224,7 +224,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const now = Date.now(), shown = this.pages.filter((p) => p.panel.visible).flatMap((p) => p.follows);
     let n = 0;
     for (const f of this.found.slice(0, LISTED)) {
-      if (!this.live.has(f.id) && now - f.mtime > QUIET) continue;
+      if (this.theirs.has(f.id) || (!this.live.has(f.id) && now - f.mtime > QUIET)) continue; // a run's: counted by its steps (runs/host.ts working)
       const drawn = shown.find((x) => x.found.file === f.file)?.model; // a page that has just opened has read nothing yet
       const m = drawn?.last ? drawn : await this.glance(f);
       if (status(m, now, this.lives.get(m.id)) === "working") n++;

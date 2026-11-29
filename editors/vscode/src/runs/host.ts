@@ -17,6 +17,7 @@ import { checkRun, goalOnItsOwn, launchAct, runOfPage, type FromRunPage, pageEdi
 import { terminalOf, type Host, type Launcher } from "./launch.ts";
 import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
+import { workingSteps } from "./schedule.ts";
 import { FileStore } from "./store.ts";
 import { drafted, type Run } from "./types.ts";
 
@@ -25,6 +26,7 @@ export const RUN_PAGE = "graphene.runPage";
 const PAGED = "graphene.runs.paged"; // the runs whose page is open, for a reload to bring back
 const READ_MS = 1000;
 const WENT = "the window closed while it planned";
+
 /** The acts of the drawing that change a drafted plan. */
 const EDITS = ["link", "unlink", "drop", "add-after", "answer", "set"];
 
@@ -70,6 +72,12 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   }
 
   get folder(): string | undefined { return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath; }
+
+  /** How many of the folder's runs' steps are at work (working, or needs you), as each run was last folded: a run's
+   *  own sessions are counted by its steps, never by how long since their files moved. */
+  working(): number {
+    return [...this.runs.values()].filter((r) => !this.folder || r.folder === this.folder).reduce((n, r) => n + workingSteps(r), 0);
+  }
 
   /** The folder's runs, newest first. */
   async list(): Promise<Run[]> { return (await this.store.list()).filter((r) => !this.folder || r.folder === this.folder); }

@@ -103,6 +103,11 @@ export function fold(run: Run, events: Ev[]): Run {
   return out;
 }
 
+/** A run's steps at work, for the status bar: working or needing you, at Run. Its planner and a step whose turn
+ *  ended are not at work, however recently their files moved. */
+export const workingSteps = (r: Pick<Run, "steps" | "stage">): number =>
+  r.stage === "run" ? r.steps.filter((s) => s.state === "working" || s.state === "needs you").length : 0;
+
 /** The steps to start now. In a folder that is not a git repository (no base) steps share the folder, so one at a
  *  time; in a repository, every ready step, each in its own worktree. */
 export function next(run: Run): Step[] {
