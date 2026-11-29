@@ -1252,7 +1252,8 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // A drafted one too: the plan says what waits for what. The whole goal's: when it runs; once it ran, what it said is in
   // its foot, and its line has nothing to add
   const waits = goal ? (ran ? "" : t.note) : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : "";
-  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal ? "" : cardLine(t, n, asked));
+  const planCard = t.card?.kind === "plan" && Boolean(t.note); // the plan's count is its chip, not a line under it
+  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal || planCard ? "" : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
   const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
@@ -1296,6 +1297,11 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     chipX += Number(grp.lastElementChild!.querySelector("rect")!.getAttribute("width")) + 6;
   }
   if (files.text) pill(grp, `files ${files.tone}`, files.mark, files.text, chipX, 48, BOX_W - PAD - chipX, files.refused && ` · ${files.refused}`);
+  // no hollow middle on a run's page: the plan's card says its count as a chip, a step that leaves what it was asked
+  if (planCard) pill(grp, "plan", "", t.note!, PAD, 48, BOX_W - 2 * PAD);
+  else if (t.card && t.leaves && !files.text && !t.command && t.full) {
+    fitText(grp.appendChild(el("text", { class: "covers", x: PAD, y: 61 }, t.full.split("\n")[0]!)), BOX_W - 2 * PAD);
+  }
   // the status; at its end the card's act, else its model while one agent runs it (attempts each name theirs), or
   // the agents it is set to, whose hover says what that costs. Chosen, it has none: its pane holds that act, once
   const chosen = t.id === selected;

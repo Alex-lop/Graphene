@@ -490,6 +490,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* a session's or a run's page, as the canvas: paths, commands and models in the editor's mono face; a card barely
    lifted, a hairline and no shadow, its foot no lighter than its body */
 :is(body[data-source="sessions"], body[data-run]) .pill-text { font-family: var(--mono); font-size: 11px; }
+:is(body[data-source="sessions"], body[data-run]) .pill.plan .pill-text { font-family: var(--font); font-size: 12px; } /* a count is words */
 :is(body[data-source="sessions"], body[data-run]) :is(.task > .box) { filter: none; }
 .goal .mk.passed { --c: var(--done); } /* the box on the goal's own check: ticked once the goal is done, dotted until then */
 .goal .mk.unrun { --c: var(--waiting); }
