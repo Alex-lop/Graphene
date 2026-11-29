@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
 import { FAN, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { cursorLine } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
 test("Claude Code: the snapshot is a card a request, in order, with what each wrote and what the last is doing", async () => {
@@ -374,4 +375,13 @@ test("Cursor: a card a request, its files from the calls' inputs, its commands r
   assert.equal(snapshot([m], now).sessions![0]!.status, "working");
   m.touched = now - QUIET - 60_000;
   assert.equal(snapshot([m], now).sessions![0]!.status, "idle");
+});
+
+test("Cursor: a turn that ended in an error (an abort, the provider's, the connection's) says interrupted, not done", () => {
+  const m = empty("cursor", "x");
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"path":"/work/app/count.py"}}]}}',
+   '{"type":"turn_ended","status":"error","error":"made-up words"}'].flatMap(cursorLine).forEach((e) => fold(m, e));
+  assert.equal(m.turns[0]!.stopped, true);
+  assert.equal(snapshot([m], 0).tasks[0]!.card!.says, "interrupted");
 });

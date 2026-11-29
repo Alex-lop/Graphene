@@ -63,7 +63,8 @@ let calls = 0;
 export function cursorLine(line: string): Ev[] {
   const o = json(line);
   if (!o) return [];
-  if (o.type === "turn_ended") return [{ k: "end", at: "", side: "" }];
+  // an "error" end is an abort, a provider's or the connection's: the turn did not finish by itself
+  if (o.type === "turn_ended") return [{ k: o.status === "error" ? "stop" : "end", at: "", side: "" }];
   const blocks = list(obj(o.message).content).map(obj);
   if (o.role === "user") {
     const text = blocks.filter((b) => b.type === "text").map((b) => str(b.text)).join("\n");
