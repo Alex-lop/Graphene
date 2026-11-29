@@ -241,7 +241,7 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     limits = readme.split("## Know the limits")[1]
     told = ("**What ran on real sessions.**", "**What did not:**", "**What a run cannot see.**",
             "**What a receipt cannot see.**", "an estimate", "need a POSIX shell",
-            "Retry ran only in unit tests", "the checks in its plan",
+            "Retry after a failed check and Resume ran only", "the checks in its plan",
             "runs no `graphene` command and sends nothing anywhere")  # fmt: skip
     for said in told:
         assert said in limits, said
