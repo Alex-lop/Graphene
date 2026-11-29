@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
 import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
-         ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
+         READ_MIN, ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
   assert.equal(zoomK(0.05), 0.2);
@@ -12,6 +12,12 @@ test("the zoom goes out to a fifth and in to three times; what is not a number i
   assert.equal(zoomK(5), 3);
   assert.equal(zoomK(Number.NaN), 1);
   assert.deepEqual([ZOOM_MIN, ZOOM_MAX], [0.2, 3]);
+});
+
+test("a page never fits itself so small that a compact card's title is under 9 px; the person's own zoom goes further", () => {
+  assert.equal(READ_MIN * ROW_TEXT, 9);
+  assert.ok(READ_MIN > ZOOM_MIN && READ_MIN < 1);
+  for (const floor of [DOWN_FIT, ROWS_FROM, PANE_FIT, FULL_FROM, FULL_KEEP]) assert.ok(floor >= READ_MIN, `${floor}: a fit's own floor reads`);
 });
 
 test("one move of the wheel is a quarter at most, a mouse's notch as a pinch's nudge, and stops at the bounds", () => {

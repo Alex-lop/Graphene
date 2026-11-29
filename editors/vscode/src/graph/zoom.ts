@@ -8,6 +8,10 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 /** The zoom's bounds: out to a fifth, where a plan of hundreds is still a shape, in to three times. */
 export const ZOOM_MIN = 0.2, ZOOM_MAX = 3;
+/** The least a page fits its drawing to by itself (on open, a reload, a pane opening or shutting, the tab's size
+ *  changing): a compact card's title (`ROW_TEXT`, 14 px) still 9 px tall on screen. The person's own zoom (the
+ *  buttons, a pinch, "fit all") goes on to `ZOOM_MIN`. */
+export const READ_MIN = 9 / 14;
 export const zoomK = (k: number) => (Number.isFinite(k) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k)) : 1);
 
 /** One move of the wheel (with ⌘ or Ctrl) or of a pinch: a quarter in or out at most, as a button's step is,
