@@ -64,6 +64,9 @@ let saved: unknown = params.get("view") ? { view: params.get("view") } : undefin
     if (m.type === "ready") {
       window.postMessage({ type: "state", state }, "*");
       if (select) window.postMessage({ type: "select", id: select }, "*");
+      // `&tab=cost`: that tab of its pane, as a click would (a picture of each)
+      const tab = params.get("tab");
+      if (select && tab) setTimeout(() => document.querySelector<HTMLElement>(`#details button.tab[data-tab="${CSS.escape(tab)}"]`)?.click(), 300);
       return;
     }
     // the form and a drawn task, answered as graphene would in the plain case, so the page can be tried here
