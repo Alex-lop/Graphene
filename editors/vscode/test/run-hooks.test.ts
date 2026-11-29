@@ -59,3 +59,13 @@ test("Graphene's own lines read back; a line cut short is passed over", async ()
   assert.deepEqual(evs.map((e: any) => e.kind ?? e.hook), ["start", "check"]);
   assert.equal(quote("it's"), `'it'\\''s'`);
 });
+
+test("a Stop with an agent still at work in the background says so, even when its last words are cut", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gr-hooks-"));
+  const file = join(dir, "events.jsonl");
+  const stop = (tasks: object[], words = "Waiting for the agent.") => execFileSync("sh", ["-c", hookOf(file)], { input: JSON.stringify({ session_id: "s-4", hook_event_name: "Stop", last_assistant_message: words, background_tasks: tasks }) });
+  stop([{ id: "a1", type: "subagent", status: "running" }], `"status":"running" ${"x".repeat(6000)}`);
+  stop([{ id: "a1", type: "subagent", status: "completed" }]);
+  stop([], 'It said "status":"running" once.');
+  assert.deepEqual(parseEvents(readFileSync(file, "utf8")).map((e: any) => e.busy === true), [true, false, false]);
+});

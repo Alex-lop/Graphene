@@ -116,3 +116,14 @@ test("a step is sent its prompt, its answers (the default unless chosen), a retr
   assert.equal(promptOf(s, { git: false, lastWords: "2 tests fail." }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nAn earlier try at this step ended with these words:\n2 tests fail.");
   assert.equal(lastWords([hook("Stop", "a", "", "first"), hook("Stop", "b", "", "other"), hook("Stop", "a", "", "second")], "a"), "second");
 });
+
+test("a turn that ends with an agent still at work in the background is not the step's end, and its check waits for the next", () => {
+  const evs = [start("s2", "b"), { ...hook("Stop", "b", "", "The subagent is writing the tests."), busy: true }];
+  let r = fold(run(), evs);
+  assert.deepEqual([r.steps[1]!.state, r.steps[1]!.checked, toCheck(r)], ["working", "", []]);
+  evs.push(hook("PermissionRequest", "b")); // the agent's own prompt comes on its session
+  assert.equal(fold(run(), evs).steps[1]!.state, "needs you");
+  evs.push(hook("PostToolUse", "b"), hook("Stop", "b"));
+  r = fold(run(), evs);
+  assert.deepEqual([r.steps[1]!.checked, toCheck(r).map((s) => s.id)], ["running", ["s2"]]);
+});

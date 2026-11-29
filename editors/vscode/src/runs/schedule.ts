@@ -32,6 +32,9 @@ export function fold(run: Run, events: Ev[]): Run {
       if (OVER.has(s.state)) continue;
       if (asks(e)) s.state = "needs you";
       else if (ANSWERED.has(e.hook)) s.state = "working";
+      // a turn that ends with an agent still at work in the background is not the step's end: the session takes the
+      // agent's report up when it comes (2.1.332), and stops again then
+      else if (e.hook === "Stop" && e.busy) s.state = "working";
       else if (e.hook === "Stop") {
         turnEnded.add(s.session);
         if (s.check) { s.state = "working"; s.checked = "running"; } else end(s, "done", e.at);

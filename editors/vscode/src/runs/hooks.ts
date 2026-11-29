@@ -19,9 +19,12 @@ export const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
  *  needs comes before it, and a line cut short is read by its fields (`parseEvents`). */
 export const KEPT_BYTES = 4000;
 
-/** The settings a session Graphene starts is given: one hook an event, each appending a line to `file`. */
+/** The settings a session Graphene starts is given: one hook an event, each appending a line to `file`. `busy` before
+ *  the cut: whether an agent is still at work in the background (a Stop's `background_tasks` comes after its last
+ *  words, which a cut can take; a quote inside a JSON string is escaped, so the pattern is only ever a field). */
 export function hookSettings(file: string): { hooks: Record<string, unknown> } {
-  const command = `{ printf '{"at":"%s","e":%.${KEPT_BYTES}s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat)"; } 2>/dev/null >> ${quote(file)}; exit 0`;
+  const command = `in=$(cat); case "$in" in *'"status":"running"'*) b=true;; *) b=false;; esac; ` +
+    `{ printf '{"at":"%s","busy":%s,"e":%.${KEPT_BYTES}s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$b" "$in"; } 2>/dev/null >> ${quote(file)}; exit 0`;
   return { hooks: Object.fromEntries(EVENTS.map((e) => [e, [{ matcher: "", hooks: [{ type: "command", command, timeout: 5 }] }]])) };
 }
 
@@ -39,16 +42,16 @@ export type Own =
 
 /** One line of the file: what a session said through a hook, or what Graphene noted. */
 export type Ev =
-  | { at: string; hook: string; session: string; type: string; last: string }
+  | { at: string; hook: string; session: string; type: string; last: string; busy?: boolean } // busy: a Stop with an agent still at work in the background
   | ({ at: string; hook?: undefined } & Own);
 
 /** A hook's line cut at KEPT_BYTES, read by its fields: Claude Code writes them before the tool's output. */
 function cut(line: string): any {
-  const at = /^\{"at":"([^"]*)","e":/.exec(line)?.[1];
+  const head = /^\{"at":"([^"]*)",(?:"busy":(true|false),)?"e":/.exec(line), at = head?.[1];
   const field = (k: string) => new RegExp(`"${k}":"([^"\\\\]*)"`).exec(line)?.[1];
   const hook_event_name = field("hook_event_name");
   if (at === undefined || !hook_event_name) return null;
-  return { at, e: { hook_event_name, session_id: field("session_id"), notification_type: field("notification_type"), reason: field("reason"), last_assistant_message: lastOf(line) } };
+  return { at, e: { hook_event_name, session_id: field("session_id"), notification_type: field("notification_type"), reason: field("reason"), last_assistant_message: lastOf(line) }, busy: head?.[2] === "true" };
 }
 
 /** A Stop line's last words, as far as the cut kept them: from the field's opening quote to its closing one or to
@@ -72,7 +75,8 @@ export function parseEvents(text: string): Ev[] {
     const at = typeof j.at === "string" ? j.at : "";
     if (j.e && typeof j.e === "object" && typeof j.e.hook_event_name === "string") {
       const e = j.e;
-      out.push({ at, hook: e.hook_event_name, session: String(e.session_id ?? ""), type: String(e.notification_type ?? e.reason ?? ""), last: typeof e.last_assistant_message === "string" ? e.last_assistant_message : "" });
+      const busy = j.busy === true || (Array.isArray(e.background_tasks) && e.background_tasks.some((t: { status?: unknown } | null) => t?.status === "running"));
+      out.push({ at, hook: e.hook_event_name, session: String(e.session_id ?? ""), type: String(e.notification_type ?? e.reason ?? ""), last: typeof e.last_assistant_message === "string" ? e.last_assistant_message : "", ...(busy ? { busy } : {}) });
     } else if (j.g && typeof j.g === "object" && typeof j.g.kind === "string") out.push({ at, ...j.g });
   }
   return out;
