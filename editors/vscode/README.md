@@ -205,8 +205,10 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 - On Claude Code 2.1.332, on macOS, on scratch repositories: sessions started in a terminal were walked in VS Code
   and in Cursor; runs were walked whole in VS Code, from the plan through steps at once in the editor's own
   terminals and worktrees, needs you, their checks, Retry and Merge anyway, Review, the merges and the goal's check,
-  and their first four steps in Cursor; an agent's terminal and Talk to this agent ran on real agents. A run
-  starts only Claude Code. Codex sessions and sessions of Cursor's own agent draw from their files and were not walked in an editor; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+  and whole in Cursor too, its page 680 px beside a file; an agent's terminal and Talk to this agent ran on real
+  agents. A run starts only Claude Code. Codex sessions draw from their files and were not walked in an editor; a
+  session of Cursor's own agent was drawn in a real Cursor window only from a hand-made file in the shape Cursor
+  writes, never from one its agent wrote; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end; one whose background agent is still at work stays working until the turn
   that takes that agent's report. A step's worktree starts
   from the last commit: changes you have not committed are not in it. Nor is anything git ignores, no

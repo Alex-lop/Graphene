@@ -251,6 +251,10 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     assert "**What a Cursor session's page cannot say.**" in limits and "`~/.cursor/projects`" in limits
     cursor = ("no time but the minute a request was typed", "never a tick", "no **Talk to this agent**",
               "tied to the call that launched it by the prompt it was sent")  # fmt: skip
+    # a whole run was walked in Cursor too (e2e/runs.mjs --beside --app cursor), and Cursor's own agent only
+    # from a hand-made file (e2e/cursor.mjs): both READMEs say so
+    cursor += ("only from a hand-made file in the shape Cursor", "never from one its agent wrote")
+    assert "walked whole in VS Code and in Cursor" in limits and "and whole in Cursor too" in guide
     for page in (limits, guide.split("## Limits")[1]):
         for said in cursor:
             assert said in page, said
