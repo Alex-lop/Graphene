@@ -346,6 +346,19 @@ test("No to the trust question: the step is stopped, its line says where it exit
   assert.doesNotMatch(prompt, /earlier try|trust/);
 });
 
+test("where no shell integration sees it end, No to the trust question is seen by its shell having nothing running: stopped, with its line", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")], []);
+  l.lookMs = 10;
+  const quit = new Set<string>(); // the terminals whose Claude Code has gone
+  const made = host.terminal.bind(host);
+  host.terminal = (o) => Object.assign(made(o), { running: async () => !quit.has(o.session) });
+  let r = await l.start(run);
+  quit.add(r.steps[0]!.session);
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "stopped", s2: "needs you" }, EXITED_AT_TRUST]);
+});
+
 test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {
   const folder = repo();
   const { l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);

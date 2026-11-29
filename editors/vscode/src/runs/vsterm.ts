@@ -1,6 +1,7 @@
 // The launcher's Host in the editor: its own terminals in the panel, and the run's events file watched. A terminal
 // Graphene starts carries its session's id in its environment (GRAPHENE_SESSION), which its creation options keep
 // until the window reloads; then it comes back with its name and its process, so it is found by its name.
+import { execFile } from "node:child_process";
 import { unwatchFile, watchFile } from "node:fs";
 import * as vscode from "vscode";
 import type { Host, Terminal } from "./launch.ts";
@@ -14,6 +15,11 @@ const wrap = (t: vscode.Terminal): Terminal => ({
   send: (text) => t.sendText(text, true),
   show: () => t.show(false),
   dispose: () => t.dispose(),
+  // its shell's children (pgrep -P, read only): none once Claude Code has exited and the shell waits at its prompt
+  running: async () => {
+    const pid = await t.processId;
+    return !pid || new Promise<boolean>((done) => execFile("pgrep", ["-P", String(pid)], { timeout: 3000 }, (err) => done(!err || (err as { code?: unknown }).code !== 1)));
+  },
   // The first Ctrl-C interrupts Claude Code's turn and the tool it runs; the terminal closing is what ends Claude Code
   // (a second Ctrl-C 300 ms on did not, in 0.9 s, on 2.1.332).
   // ponytail: fixed gaps, as a person's keys would be; a shell integration end-of-command would say when it left.
