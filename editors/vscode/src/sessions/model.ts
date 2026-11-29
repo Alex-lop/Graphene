@@ -233,8 +233,11 @@ export function sidesOf(m: Model, s: Sub): Side[] {
 
 /** Whether a launched subagent or workflow is over: its call answered and not left running behind the request,
  *  or its own thread at its end. A workflow launched in the background says its end nowhere in the session's
- *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. */
-export function subOver(m: Model, s: Sub): boolean {
+ *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. A Cursor
+ *  subagent's call is answered as it is made (no result is written): it is over at its own file's turn's end, or,
+ *  launched in the foreground, with its request (`over`); with no file of its own, with its request. */
+export function subOver(m: Model, s: Sub, over = true): boolean {
+  if (m.agent === "cursor") { const x = sidesOf(m, s)[0]; return x ? x.ended || (over && s.call.more.isAsync !== true) : over; }
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;
   if (RUN_OVER.includes(s.status)) return true; // an agent cut off in it never ends: the run's record says it is over

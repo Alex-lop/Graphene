@@ -111,7 +111,7 @@ export function status(m: Model, now: number, live?: Live | null): Status {
   if (!t) return "idle";
   const quiet = now - Math.max(ms(m.last), m.touched); // its last line read, or its file's last write of any line
   // a subagent or a workflow the request left running behind it: the request is over, the work is not
-  const behind = m.agent === "claude" && m.subs.some((s) => s.turn === t.n && !subOver(m, s));
+  const behind = m.agent !== "codex" && m.subs.some((s) => s.turn === t.n && !subOver(m, s));
   if (t.ended) return behind && quiet < OUT ? "working" : "idle";
   // its process was seen running and is gone (killed, its terminal closed): whatever it left open, nobody is there
   if (live?.status === "gone") return "idle";
@@ -262,7 +262,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     const t = did(base(k, titleOf(title) || "subagent", sent.prompt || title, "subagent", x?.id ?? ""), calls);
     Object.assign(t, { agent: type || "subagent", model: sent.model, tail: tailOf(calls, m.cwd), note: (over && titleOf(returned, 160)) || line(calls, x?.said ?? [], over, m.cwd) });
     (t.card as Card).sent = sent;
-    spend(t, x?.spend ?? spent(), sent.at, over ? x?.last || call?.endAt || "" : "");
+    spend(t, x?.spend ?? spent(), sent.at, over && m.agent !== "cursor" ? x?.last || call?.endAt || "" : ""); // Cursor says no agent's end
     say(t, agentSays(x ? [x] : [], over, failed));
     const kids = (x && nested.get(x.id)) ?? [];
     return { task: t, over, kids: kids.map((y, i) => loner(`${k}a${i + 1}`, y, t.id as string)) };
@@ -276,7 +276,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     m.subs.filter((s) => s.turn === t.n).forEach((s, i) => {
       const by = (s.todo && todos.get(s.todo)) || card, k = `r${t.n}s${i + 1}`, sides = sidesOf(m, s);
       // a workflow's run that was killed or failed says so, and so does each of its agents it cut off
-      const done = m.agent !== "claude" ? over : subOver(m, s), failed = (s.call.done && s.call.error) || s.status === "failed" ? "failed" : s.status === "killed" ? "stopped" : "";
+      const done = m.agent === "codex" ? over : subOver(m, s, over), failed = (s.call.done && s.call.error) || s.status === "failed" ? "failed" : s.status === "killed" ? "stopped" : "";
       if (s.kind === "subagent") {
         const x = sides[0];
         return void out.push([by, agent(k, s.title || x?.meta?.description || "", x, s.call, by, done, failed, s.type || x?.meta?.type || "")]);

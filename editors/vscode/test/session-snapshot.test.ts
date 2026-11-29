@@ -417,3 +417,31 @@ test("Cursor: a session is last heard of at its file's last write, a request wit
   m.touched = written;
   assert.equal(info(m, "idle").last, "2026-11-24T18:00:00.000Z");
 });
+
+test("Cursor: a subagent's card is its own file's: its prompt, its calls, its files, working while it writes and done at its turn's end", () => {
+  const now = at("2026-11-24T18:00:00.000Z"), m = empty("cursor", "x");
+  const user = (text: string) => `{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Tuesday, Nov 24, 2026, 12:50 PM (UTC-5)</timestamp>\\n<user_query>\\n${text}\\n</user_query>"}]}}`;
+  const sub = (name: string, input: object) => `{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Subagent","input":${JSON.stringify({ ...input, description: name, subagent_type: "generalPurpose" })}}]}}`;
+  const main = cursorReader(), side = cursorReader(), take = (line: string, as = "") => (as ? side : main)(line).forEach((e) => { if (as && e.k !== "meta" && e.k !== "result") e.side = as; fold(m, e); });
+  m.cwd = "/work/app";
+  take(user("Tidy the counter."));
+  take(sub("Rename the counter", { prompt: "Rename count to tally.", run_in_background: true }));
+  take(sub("Look for callers", { prompt: "Find who calls count.", run_in_background: false })); // no file of its own: over with its request
+  take('{"type":"turn_ended","status":"success"}');
+  take(user("Rename count to tally."), "aa11");
+  take('{"role":"assistant","message":{"content":[{"type":"tool_use","name":"StrReplace","input":{"path":"/work/app/count.py","old_string":"count","new_string":"tally"}}]}}', "aa11");
+  m.touched = now - QUIET - 60_000;
+  m.sides.get("aa11")!.touched = now - 1000;
+  const card = (s: ReturnType<typeof snapshot>, title: string) => s.tasks.find((t) => t.title === title)!;
+  let s = snapshot([m], now), rename = card(s, "Rename the counter");
+  assert.deepEqual([rename.card!.side, rename.card!.sent!.prompt, rename.changed, rename.state, rename.card!.says], ["aa11", "Rename count to tally.", ["count.py"], "running", "working"]);
+  assert.equal(card(s, "Look for callers").state, "done");
+  assert.equal(status(m, now), "working"); // the request is over, the agent it left running is not
+  m.sides.get("aa11")!.touched = now - QUIET - 60_000;
+  assert.equal(card(snapshot([m], now), "Rename the counter").card!.says, "not finished, quiet");
+  take('{"role":"assistant","message":{"content":[{"type":"text","text":"Renamed it to tally."}]}}', "aa11");
+  take('{"type":"turn_ended","status":"success"}', "aa11");
+  s = snapshot([m], now); rename = card(s, "Rename the counter");
+  assert.deepEqual([rename.state, rename.note, rename.card!.sent!.returned, rename.card!.ended], ["done", "Renamed it to tally.", "Renamed it to tally.", ""]); // its end is not said
+  assert.equal(status(m, now), "idle");
+});
