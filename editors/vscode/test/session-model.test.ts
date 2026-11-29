@@ -318,3 +318,12 @@ test("Cursor: a subagent's own file beside the session is its thread, tied to th
   assert.deepEqual([side.calls.map((c) => c.name), side.said, side.ended], [["Read", "Bash"], ["Two spaces count as a word."], true]);
   rmSync(dir, { recursive: true });
 });
+
+test("two subagents sent the same words each have a thread of their own, by the order they began", () => {
+  const m = empty("cursor", "x");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "check both", side: "" });
+  for (const id of ["c1", "c2"]) fold(m, { k: "tool", at: "", id, name: "Agent", input: { description: "Check", prompt: "Check the tests." }, side: "" });
+  fold(m, { k: "ask", at: "2026-11-24T10:01:00.000Z", text: "Check the tests.", side: "late" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Check the tests.", side: "early" });
+  assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["early"], ["late"]]);
+});

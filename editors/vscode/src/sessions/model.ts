@@ -227,7 +227,11 @@ export function sidesOf(m: Model, s: Sub): Side[] {
     return run ? all.filter((x) => x.run === run) : [];
   }
   const id = str(s.call.more.agentId), prompt = str(s.call.input.prompt);
-  const one = (id && m.sides.get(id)) || all.find((x) => x.call === s.id) || (prompt ? all.find((x) => !x.run && !x.call && x.prompt === prompt) : undefined);
+  // by its prompt: two calls of the same words each take a file of their own, the calls' order matched to the files'
+  // ponytail: two files that began in the same minute on the same words are told apart by the order they were read
+  const same = () => m.subs.filter((x) => x.kind === "subagent" && str(x.call.input.prompt) === prompt).indexOf(s);
+  const byPrompt = () => all.filter((x) => !x.run && !x.call && x.prompt === prompt).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))[same()];
+  const one = (id && m.sides.get(id)) || all.find((x) => x.call === s.id) || (prompt ? byPrompt() : undefined);
   return one ? [one] : [];
 }
 
