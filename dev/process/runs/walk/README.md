@@ -66,6 +66,7 @@ A whole run at 1360 px with the side bar open (`node runs.mjs --app cursor --wid
 ## Not walked
 
 - runs.mjs clicks none of Retry, Resume, Merge anyway, Stop, Edit as text, Add step and Talk to this agent. The whole goal's check ran by itself.
+- A session Codex itself wrote. A Codex session was drawn in a real VS Code and a real Cursor window only from a hand-made file in the shape Codex writes, under a scratch `CODEX_HOME` (`e2e/codex.mjs`, [../codex/](../codex/)); Resume typed `codex resume <id>` into a stand-in, and Codex was not run.
 
 ## Walked by hand
 
