@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
+import { checkLines, checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -154,6 +154,15 @@ test("a step merged over its own check that failed wears its cross, never its se
   const t1 = runSnapshot(run({ stage: "run" }), new Map(), NOW).tasks.find((x) => x.id === "r1/s1")!;
   t1.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t1.card>["receipt"]>;
   assert.equal(receiptSays(t1), true, "a step whose own check has not run: its session's tests stand");
+});
+
+test("a step's own check says it ran where the step worked, never in a clean copy: launch.ts runs it in the worktree or the folder", () => {
+  const s4 = (checked: "passed" | "", state: "done" | "working") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.equal(checkMark(s4("passed", "done")).words, "passed after the work, where the step worked");
+  assert.equal(checkMark(s4("", "working")).words, "runs where the step worked when the agent says done");
+  assert.doesNotMatch(checkLines(s4("passed", "done")).map((x) => x.line).join(" · "), /clean copy/);
 });
 
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {

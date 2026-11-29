@@ -153,7 +153,7 @@ export type Box = "approval" | "passed" | "failed" | "hollow" | "tells" | "unrun
  *  red) and the hover's words: the pane's own Done when lines for the same fields, or none. */
 export interface CheckMark { box: Box; tone: "you" | "ok" | "warn" | "red" | "plain" | "dim"; words: string }
 
-type Checked = Pick<TaskX, "check" | "checked" | "state" | "hollow"> & { command?: string | null; leaves?: boolean };
+type Checked = Pick<TaskX, "check" | "checked" | "state" | "hollow"> & { command?: string | null; leaves?: boolean; card?: TaskX["card"] };
 /** Its work is not finished: words.ts's one rule for it. */
 const unfinished = (t: Pick<TaskX, "state">) => provesNothing({ hollow: true, state: t.state });
 
@@ -172,7 +172,7 @@ function standing(t: Checked): "passed" | "failed" | null {
 
 /** The pane's Done when lines for a step's check: its own table (`checkWords`), read with the verdict after
  *  the work only where it stands, as the box below reads it. */
-export const checkLines = (t: Checked) => checkWords({ check: t.check, state: t.state, checked: { before: t.checked.before, after: standing(t) } });
+export const checkLines = (t: Checked) => checkWords({ check: t.check, state: t.state, card: t.card, checked: { before: t.checked.before, after: standing(t) } });
 
 /** What the check's box says, by the snapshot's `checked` and nothing else: a tick or a cross only for a
  *  verdict after the work that still stands (`standing`); else by the verdict before it, hollow, telling or
@@ -191,9 +191,9 @@ export function checkMark(t: Checked): CheckMark {
     return { box: "unrun", tone: "dim", words: !open ? "" : t.leaves ? "it runs when you approve it" : "it runs once what it waits on has landed" };
   }
   const before = t.checked.before ?? (t.hollow ? "passes" : null);
-  const [b, a] = checkWords({ check: t.check, state: t.state, checked: { before, after } });
+  const [b, a] = checkWords({ check: t.check, state: t.state, card: t.card, checked: { before, after } });
   if (!a) return { box: "approval", tone: "you", words: b!.line }; // no check: the pane's one line
-  const unsaid = checkWords({ check: t.check, state: t.state, checked: { before: null, after: null } })[0]!.line;
+  const unsaid = checkWords({ check: t.check, state: t.state, card: t.card, checked: { before: null, after: null } })[0]!.line;
   const said = b!.line === unsaid ? "" : b!.line; // what the snapshot said of the code as it was, if anything
   const both = [said, a.line].filter(Boolean).join(" · ");
   if (a.tone === "ok") return { box: "passed", tone: t.hollow || before === "passes" ? "warn" : "ok", words: both };
