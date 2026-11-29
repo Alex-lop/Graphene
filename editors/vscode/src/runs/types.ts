@@ -75,6 +75,7 @@ export const PLANNER = [
   "Give a step a check command where one exists (the test that covers it), run from the folder's root with no absolute path. Give the plan the one command that checks the whole goal: it runs in the folder once every step's work is merged and before any step that leaves, so it checks the work, never a push or a remote.",
   "A step sees only the folder's last commit and the work of the steps it waits for, never that of a step running beside it: so its check must pass on that alone (its own test file, not a whole suite another step makes pass), and the whole suite is the plan's check. Changes in the folder that are not committed are not in its copy either: write no prompt that counts on them.",
   "Ask a question only where the folder cannot answer and the choice changes the work, with two or more options and the default you will go by. Most plans have none or one.",
+  "When the goal asks you to ask the person something, that is a question of the plan, on the step it changes, with the default the goal names: never settle it in the step's prompt, which is sent the answer.",
   "Never plan a push or a pull request unless the goal asks for one; if it does, make it its own last step and mark it leaves.",
   "Answer with the plan only.",
 ].join("\n");
