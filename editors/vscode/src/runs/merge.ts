@@ -71,13 +71,13 @@ function overwritten(said: string): string {
 /** A check that installs what it needs itself: what it then cannot find was never declared, not left out of a copy. */
 const INSTALLS = /\b(?:npm (?:ci|install|i)|pnpm (?:install|i)|yarn install|bun install|uv (?:run|sync)|pip3? install|poetry (?:install|run))\b/;
 
-/** Whether a check's output reads like what it runs is not installed: a shell's `command not found`, node's `Cannot find
+/** Whether a check's output reads like what it runs is not installed: a shell's `command not found` (dash, Linux's sh, says `sh: 1: tool: not found`), node's `Cannot find
  *  module` or `package` (an ES module's), Python's `No module named`. Not a module of the folder's own, which the step
  *  forgot to write: a path (`./src/parser.js`, or the absolute one an ES module names), or a Python package whose top
  *  is in the folder or its src/. Not after the check installed its dependencies. */
 function missingDeps(command: string, out: string, cwd: string): boolean {
   if (INSTALLS.test(command)) return false;
-  if (/command not found/.test(out)) return true;
+  if (/command not found|^(?:\S*\/)?(?:sh|dash): \d+: .+: not found$/m.test(out)) return true;
   const node = [...out.matchAll(/Cannot find (?:module|package) '([^']+)'/g)].filter((m) => !/^(?:[./]|file:|[A-Za-z]:)/.test(m[1]!));
   const py = [...out.matchAll(/No module named '([^'.]+)/g)].filter((m) => ![cwd, join(cwd, "src")].some((d) => existsSync(join(d, m[1]!)) || existsSync(join(d, `${m[1]}.py`))));
   return node.length + py.length > 0;
