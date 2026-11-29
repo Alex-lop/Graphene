@@ -138,7 +138,12 @@
      ],
      "tests": "passed",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -198,7 +203,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -258,7 +268,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -333,7 +348,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -402,7 +422,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -462,7 +487,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -515,7 +545,12 @@
     "kind": "task",
     "says": "not started",
     "side": "",
-    "receipt": null
+    "receipt": null,
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   }
  ],
