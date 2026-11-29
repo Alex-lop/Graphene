@@ -13,8 +13,12 @@ export const titled = (t: string): string => t.trim().split(/\s+/).slice(0, TITL
 /** Whether a step's own words say it leaves the machine: its prompt or its check pushes, opens a pull request or
  *  publishes. A guess from words, so a step the planner did not mark still waits for its click; an agent that
  *  decides by itself to push is not stopped (nothing here holds an agent), and its receipt flags it. */
-export const leavesByWords = (...words: (string | null | undefined)[]): boolean =>
-  /\bgit\s+push\b|\bgh\s+(?:pr\s+create|release)\b|\bopen\s+a\s+pull\s+request\b|\bpush\s+the\s+branch\b|\bnpm\s+publish\b|\btwine\s+upload\b/i.test(words.filter(Boolean).join("\n"));
+export function leavesByWords(...words: (string | null | undefined)[]): boolean {
+  const text = words.filter(Boolean).join("\n");
+  const said = /\bgit\s+push\b|\bgh\s+(?:pr\s+create|release)\b|\bopen\s+a\s+pull\s+request\b|\bpush\s+the\s+branch\b|\bnpm\s+publish\b|\btwine\s+upload\b/gi;
+  // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause
+  return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
+}
 
 /** Steps that wait in a ring, as `a → b → a`; "" when nothing does. */
 export function ring(steps: readonly Pick<PlanStep, "id" | "waits_for">[]): string {
