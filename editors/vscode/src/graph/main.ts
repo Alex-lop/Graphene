@@ -410,7 +410,7 @@ function chips(s: StateX) {
     b.children[1]!.textContent = n;
     b.children[2]!.textContent = at < 0 ? "" : line.slice(at);
   };
-  half($("b-next"), wantingLine(wantYou().length));
+  half($("b-next"), wantingLine(wantYou().length, s.runInfo ? "step" : "task"));
   // Start and Run take the defaults of what is asked: the chip says which, so a click on either is no answer unseen
   const act = mainAct(s, exact), picks = act && (act.act === "start" || act.act === "run") && !act.off ? act.label : "";
   const open = s.questions.filter((x) => x.answer === undefined), asks = replaying() ? [] : open; // a run's answered question is its badge's and its pane's
@@ -890,7 +890,8 @@ function regions(s: StateX, here: number, awayW: number) {
   if (s.runInfo && lay && !lay.down) runRegion(root, s, here || lay.width);
   if (!r || !out) return;
   root.appendChild(el("rect", { class: "region away", x: r.x, y: r.y, width: r.w, height: r.h, rx: 14 }));
-  const label = root.appendChild(el("text", { class: "region-label away", x: r.x + 16, y: r.y + 21 }, `Leaves your machine · ${asks ? "asks you first" : `${out} task${out > 1 ? "s" : ""}`}`));
+  const label = root.appendChild(el("text", { class: `region-label away${s.runInfo ? " run" : ""}`, x: r.x + 16, y: r.y + 21 },
+    s.runInfo ? "Leaves your machine" : `Leaves your machine · ${asks ? "asks you first" : `${out} task${out > 1 ? "s" : ""}`}`)); // a run's: where it goes only once the page knows it, and its ask is on its card
   if (lay!.down) fitText(label, lay!.width / 2 - 42 - r.x - 16); // left of the line down into it, and of the gate on that line
 }
 
@@ -1602,14 +1603,18 @@ function minimap(s: StateX, spans: ReadonlyMap<string, { x0: number; x1: number 
   map.replaceChildren(...kids);
 }
 
+const DOTS: [Mark, string, number][] = [["working", "working", 0], ["over", "done", 0], ["you", "needs you", 0], ["suggested", "drafted", 0]];
 /** The legend at the canvas's foot: the marks the plan has, each with its word and how many wear it, the
  *  loudest first (marks.ts `legend`). With no room beside the zoom's buttons it gives way: each card says its state. */
 function legendRow(s: StateX) {
-  const root = $("legend"), rows = legend(s.tasks, drawn().length + draftedSteps(s).length), key = JSON.stringify(rows);
+  const dots = Boolean(s.sessions || s.runInfo); // a session's or a run's page: the canvas's four dots and words, no counts (the header has them)
+  const rows = dots ? DOTS : legend(s.tasks, drawn().length + draftedSteps(s).length), root = $("legend"), key = JSON.stringify(rows);
+  root.classList.toggle("dots", dots);
   if (root.dataset.key !== key) {
     root.dataset.key = key;
     root.replaceChildren(...rows.map(([kind, word, n]) => {
       const row = div("", word);
+      if (dots) { row.insertBefore(document.createElement("i"), row.firstChild).className = `dot ${kind}`; return row; }
       mark(row.insertBefore(el("svg", { width: 14, height: 14, viewBox: "-7 -7 14 14" }), row.firstChild), kind, 0, 0, 6);
       row.appendChild(document.createElement("b")).textContent = String(n);
       return row;

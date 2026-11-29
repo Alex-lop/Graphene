@@ -392,7 +392,7 @@ export function sub(t: TaskX, max = 25): string {
 
 /** The words a session's or a step's card says that its border and its corner already say: under the card they
  *  are left out, and a card with nothing else to say has no line at all. */
-const STATE_WORDS = new Set(["done", "working", "needs you", "drafted", "planned", "waiting", "asks", "passed"]);
+const STATE_WORDS = new Set(["done", "working", "needs you", "drafted", "planned", "waiting", "asks", "asks you", "passed"]);
 
 /** A session card's status line: what its state does not say already (`idle`, `interrupted`, why it failed), how
  *  long a working one has been quiet, then what it is doing now, or said last. */
@@ -582,7 +582,7 @@ const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
  *  is not a git repository runs its steps one at a time. */
 export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): string {
   if (!r.base) return "This machine · one step at a time, in the folder";
-  if (r.stage === "plan" || !r.worktrees) return "This machine · a worktree per step, one per agent";
+  if (r.stage === "plan" || !r.worktrees) return "This machine · a worktree for each step";
   return `This machine · ${r.worktrees} worktree${r.worktrees === 1 ? "" : "s"}, one per agent`;
 }
 
@@ -787,13 +787,12 @@ export const estimate = (n: number | null | undefined): string => (usd(n) ? `≈
 export const ESTIMATE = "an estimate: what these tokens would cost at API prices. On a subscription you pay none of it per token";
 
 /** The header's right side, as the canvas has it: `1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61`, each
- *  number its own part (drawn bold). A count of none is left out; so is the cost on a page that spends nothing. */
+ *  number its own part (drawn bold). What needs you is the pill's to say, not these; a count of none is left out; so is the cost on a page that spends nothing. */
 export function totalsParts(t: Totals, priced = true): { n: string; words: string; hover?: string }[] {
   const parts: { n: string; words: string; hover?: string }[] = [];
   if (t.done) parts.push({ n: String(t.done), words: "done" });
   if (t.working) parts.push({ n: String(t.working), words: "working" });
   if (t.waiting) parts.push({ n: String(t.waiting), words: "waiting" });
-  if (t.needsYou) parts.push({ n: String(t.needsYou), words: t.needsYou === 1 ? "needs you" : "need you" });
   if (t.tokens) parts.push({ n: kilo(t.tokens), words: "tokens" });
   if (priced && estimate(t.usd)) parts.push({ n: estimate(t.usd), words: "", hover: ESTIMATE });
   return parts;

@@ -124,6 +124,12 @@ main { flex: 1; display: flex; min-height: 0; }
 #legend { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; height: 32px; box-sizing: border-box;
           padding: 0 12px; font-size: 12px; color: var(--dim); pointer-events: none; white-space: nowrap; }
 #legend[hidden] { display: none; }
+/* a session's or a run's page: the canvas's legend, four dots and their words, no box and no counts */
+#legend.dots { background: none; box-shadow: none; gap: 12px; }
+#legend .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
+#legend .dot.working { background: var(--running); }
+#legend .dot.you { background: var(--review); }
+#legend .dot.suggested { background: var(--proposed); }
 #legend div { display: flex; align-items: center; gap: 5px; }
 #legend b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 #legend svg, #need svg { flex: none; overflow: visible; }
@@ -779,7 +785,8 @@ textarea.pr-edit:focus { outline: 1px solid var(--focus); outline-offset: -1px; 
 .pr-why { flex-basis: 100%; margin-bottom: 6px; color: var(--came-back); font-size: 12px; }
 /* a run's plan in "this machine", and a question's badge over its step, as the canvas has them */
 .region.here { fill: none; stroke: var(--line-2); }
-.region-label.here { fill: var(--dim); font-size: 11px; letter-spacing: 0.04em; font-family: var(--font); }
+.region-label.here, .region-label.away.run { fill: var(--dim); font-size: 10.5px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; font-family: var(--font); }
+.region-label.away.run { fill: var(--review); }
 .q-badge { cursor: pointer; }
 .q-badge rect { fill: color-mix(in srgb, var(--review) 12%, var(--bg)); stroke: color-mix(in srgb, var(--review) 55%, transparent); }
 .q-badge text { fill: var(--fg); font-size: 12px; font-family: var(--font); }

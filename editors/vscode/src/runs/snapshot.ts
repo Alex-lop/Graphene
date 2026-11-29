@@ -20,7 +20,7 @@ const WORD: Record<StepState, { state: Word; needs_you?: boolean }> = {
 export const GOAL_CARD = "The whole goal";
 export const goalNote = (run: Pick<Run, "check" | "checked" | "checkLine">): string =>
   !run.check ? "the plan names no check" : run.checked === "running" ? "checking the whole goal…"
-    : run.checked ? `${run.checked}${run.checkLine ? ` · ${run.checkLine}` : ""}` : "runs once every step has landed";
+    : run.checked ? run.checkLine || run.checked : "runs once every step has landed"; // its line alone: its border and its foot say the verdict
 
 export const taskId = (run: Pick<Run, "id">, step: string): string => `${run.id}/${step}`;
 

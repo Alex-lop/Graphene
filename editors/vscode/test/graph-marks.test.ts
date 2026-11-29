@@ -84,6 +84,7 @@ test("the steps that want the person, in plan order, and the next one round agai
   assert.deepEqual([wanting([]), nextWanting([], null), nextWanting([], "cache")], [[], null, null]);
   assert.deepEqual(wanting(calm), []);
   assert.deepEqual([wantingLine(3), wantingLine(1), wantingLine(0)], ["3 tasks need you · show the next", "1 task needs you · show it", ""]);
+  assert.equal(wantingLine(1, "step"), "1 step needs you · show it", "a run's page says step");
   assert.equal(wantingLine(wanting(plan).length), "4 tasks need you · show the next");
   // the header's own words (`counts`: `4 need you`) are the engine's sum, suggested steps and questions in it: never those words for this count
   for (let n = 0; n < 30; n++) assert.doesNotMatch(wantingLine(n), /^\d+ needs? you/, `${n}`);

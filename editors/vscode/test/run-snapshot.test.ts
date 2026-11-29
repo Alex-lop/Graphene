@@ -134,8 +134,8 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.equal(goal.check, "python -m pytest -q");
   assert.equal(goal.note, "runs once every step has landed");
   const said = (o: Partial<Run>) => runSnapshot(run({ stage: "review", ...o }), new Map(), NOW).tasks.find((t) => t.id === "r1/check")!;
-  assert.deepEqual([said({ checked: "passed", checkLine: "41 passed in 2.10s" }).note, said({ checked: "passed" }).state], ["passed · 41 passed in 2.10s", "done"]);
-  assert.equal(said({ checked: "failed", checkLine: "1 failed" }).note, "failed · 1 failed");
+  assert.deepEqual([said({ checked: "passed", checkLine: "41 passed in 2.10s" }).note, said({ checked: "passed" }).state], ["41 passed in 2.10s", "done"]);
+  assert.equal(said({ checked: "failed", checkLine: "1 failed" }).note, "1 failed", "its verdict is its card's own words, said once");
   assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
   assert.equal(said({ check: null }).note, "the plan names no check");
   const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);

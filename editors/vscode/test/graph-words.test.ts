@@ -531,7 +531,7 @@ test("tokens read short: 940, 118k, 2.4M; a cost is an estimate and says so", ()
 test("the header's totals, as the canvas has them; nothing for a count of none, no cost on a page that spends nothing", () => {
   const t = { done: 1, working: 2, waiting: 2, needsYou: 0, tokens: 118_000, usd: 0.61 };
   assert.equal(totalsLine(t), "1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61");
-  assert.equal(totalsLine({ ...t, needsYou: 2 }, false), "1 done · 2 working · 2 waiting · 2 need you · 118k tokens");
+  assert.equal(totalsLine({ ...t, needsYou: 2 }, false), "1 done · 2 working · 2 waiting · 118k tokens", "what needs you is the pill's");
   assert.match(totalsParts(t).at(-1)!.hover!, /estimate.*API prices/);
 });
 
@@ -583,7 +583,7 @@ test("a run's header: its goal and its own stepper, never a session's line", () 
   assert.equal(h.goal, "Add CSV export of the visible rows");
   assert.equal(h.auto, "");
   assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working · 1 needs you", "Review"]);
-  assert.equal(totalsLine(run.totals!), "2 done · 1 working · 3 waiting · 1 needs you · 109k tokens · ≈$0.54");
+  assert.equal(totalsLine(run.totals!), "2 done · 1 working · 3 waiting · 109k tokens · ≈$0.54");
 });
 
 test("the Stop after the plan switch is set by the host's state, never by its own click", () => {
@@ -663,6 +663,6 @@ test("the region round a run's plan says where its agents work: a worktree each,
   const { machineWords } = await import("../src/graph/words.ts");
   assert.equal(machineWords({ base: "main", worktrees: 3, stage: "run" }), "This machine · 3 worktrees, one per agent");
   assert.equal(machineWords({ base: "main", worktrees: 1, stage: "review" }), "This machine · 1 worktree, one per agent");
-  assert.equal(machineWords({ base: "main", worktrees: 0, stage: "plan" }), "This machine · a worktree per step, one per agent");
+  assert.equal(machineWords({ base: "main", worktrees: 0, stage: "plan" }), "This machine · a worktree for each step");
   assert.equal(machineWords({ base: "", worktrees: 0, stage: "run" }), "This machine · one step at a time, in the folder");
 });

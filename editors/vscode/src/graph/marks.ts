@@ -81,7 +81,7 @@ export const nextWanting = (ids: readonly string[], selected: string | null): st
 /** The chip's words: `3 tasks need you · show the next`, `1 task needs you · show it`; nothing for none. It
  *  names what it counts, the tasks to act on, not the engine's `need_you` sum, which has every suggested task and
  *  every open question in it (the question has a chip of its own). */
-export const wantingLine = (n: number): string => (n > 1 ? `${n} tasks need you · show the next` : n === 1 ? "1 task needs you · show it" : "");
+export const wantingLine = (n: number, word = "task"): string => (n > 1 ? `${n} ${word}s need you · show the next` : n === 1 ? `1 ${word} needs you · show it` : "");
 
 /** The legend's rows, loudest first, only the marks the plan has: the mark, its word, how many. Two words
  *  where its steps say two (`to review / asks you`). ``drafts``: the hand-drawn drafts and the planner's
