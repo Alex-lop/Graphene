@@ -32,8 +32,10 @@ Nothing refuses, delays or holds your agent.
 Every mark on the page answers one of four questions:
 
 - **What is it doing?** A card for each step, each request you made, each task on the agent's own list and each
-  agent launched; `/clear`, `/model` and the like are not cards. The one at work says so, with its last move, and
-  each card and page counts its tokens.
+  agent launched; `/clear`, `/model` and the like are not cards. In a session of your own, its commits are cards
+  too: a group of commits a card, a push closing a group, a request's older groups folded into one. A commit's card
+  says pushed or committed and how many commits, and its pane's Activity lists them. The one at work says so, with
+  its last move, and each card and page counts its tokens.
 - **Does it need me?** A run's step says **needs you** when it waits for your answer; a session of your own, when
   its file shows it.
 - **What did it change?** The files each card wrote. Click one for its diff.
@@ -134,7 +136,9 @@ Graphene is early, and nobody outside has used it yet.
   runs, however it is spelled. A test whose result never reached the session (sent to a file, run in the
   background) is **ran, result not seen**. A flag says what was run (`git push`), not what it did. A session you
   started yourself that waits on a permission prompt does not say **needs you**: the prompt is not in its file.
-  A check is only as strong as your tests.
+  A commit's card lists the files the session wrote since the group before it, so commits of work written
+  elsewhere show few files; a reset shows only through git's log; and the commits of requests folded into
+  **earlier** are not drawn. A check is only as strong as your tests.
 - **Private by construction.** The extension reads the session files Claude Code and Codex write on your machine
   (`~/.claude/projects`, `~/.codex/sessions`) and Claude Code's records of its running processes, lists running
   processes to find a session's terminal, and runs `git` for the folder: read-only for a session, taking no lock;

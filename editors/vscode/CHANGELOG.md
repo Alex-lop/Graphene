@@ -19,6 +19,9 @@ own terminals are not walked yet, and Retry ran only in unit tests. It includes 
   merges.
 - **Every agent a card**, under the card that launched it, a workflow's fanning out from its card: its type, its
   model, working or done from its own file. Finished agents no longer say waiting.
+- **A session's commits are cards**: a group of commits a card, a push closing a group, a request's older groups
+  folded into one, each saying pushed or committed and how many, its pane's Activity listing them. On a run's page a step's
+  commits stay in its Changed tab and its diff.
 - **The Prompt tab.** An agent's pane opens on the exact text it was sent, with Copy, its type, model and effort,
   and what it returned. **Open in terminal** shows its session as Claude Code's screen would, following it live.
   **Talk to this agent** copies its conversation into a new session, never over a file, and runs `claude --resume`.

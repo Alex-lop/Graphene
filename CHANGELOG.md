@@ -6,7 +6,8 @@ Runs, and agents you can see into (28 and 29 November 2026). **New run…** take
 open folder, and the page draws the plan as a graph to edit; **Run** starts each step as a Claude Code session in
 the editor's terminal (in its own git worktree when steps run at once), and **Review** shows each step's diff and
 receipt, merges it on a click and runs the goal's check. Every agent a session or step launched is a card that opens
-on the exact prompt it was sent, with its terminal and **Talk to this agent**. Cards and pages count tokens, with a
+on the exact prompt it was sent, with its terminal and **Talk to this agent**. A session's commits are cards too, a group a card, closed by a
+push. Cards and pages count tokens, with a
 cost marked as an estimate at API prices. Nothing refuses, delays or holds an agent, and the extension sends nothing
 anywhere. The CLI is unchanged at 0.10.0; the engine under `src/` and its tests were not touched. 0.11.0 was never
 released and ships inside 0.12.0. [The extension's changelog](editors/vscode/CHANGELOG.md) has each change.

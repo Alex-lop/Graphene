@@ -59,8 +59,10 @@ else to install.
    says how many sessions it sees. A session that was there before the window opened gets no page until it writes
    again; **Home**, in the side bar, lists them all, live ones first.
 5. **Read the cards.** One for each request you made; under a request, the tasks on the agent's own list or the
-   agents it launched (a workflow's fan out from its card). `/clear`, `/model` and other housekeeping commands are
-   not cards. A card at work says **working** and its last move; **needs you** when it waits for your answer (a
+   agents it launched (a workflow's fan out from its card). A session's commits are cards too: a group of commits
+   a card, a push closing a group, a request's older groups folded into one; a commit's card says pushed or
+   committed and how many commits, and its pane's Activity lists them. On a run's page a step's commits are not
+   cards: they are in its Changed tab and its diff. `/clear`, `/model` and other housekeeping commands are not cards. A card at work says **working** and its last move; **needs you** when it waits for your answer (a
    run's step through its hooks, a session of your own when its file shows it); otherwise **idle**, **done**,
    **interrupted** or **failed**. Its foot line: files · time · cost.
 6. **Click a card.** The terminal it runs in comes forward; a session running outside the editor opens as a view of
@@ -219,6 +221,9 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
   with no tool call, a test whose result never reached the session (sent to a file, run in the background) is
   **ran, result not seen**, and a session you started yourself that waits on a permission prompt does not say
   **needs you** (the prompt is not in its file; a run's steps say it through their hooks).
+- A commit's card lists the files the session wrote since the group before it, so commits of work written
+  elsewhere show few files. A reset shows only through git's log, and the commits of requests folded into
+  **earlier** are not drawn.
 - Strict mode needs Graphene 0.10.0's CLI (with 0.9.0's every task's pane says **Not held** and no check's box is
   ticked), and shows one plan per window: the first workspace folder with a store. Nobody has used it on a real
   run yet: it was checked against a fixture and a scripted stand-in.
