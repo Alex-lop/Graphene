@@ -9,7 +9,7 @@ import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
-         type CheckMark, type Mark } from "./marks.ts";
+         type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
@@ -941,7 +941,8 @@ function regions(s: StateX, here: number, awayW: number) {
 function runRegion(root: SVGGElement, s: StateX, here: number) {
   const r = s.runInfo!;
   root.appendChild(el("rect", { class: "region here", x: 8, y: 8, width: here - 16, height: lay!.height - 16, rx: 14 }));
-  root.appendChild(el("text", { class: "region-label here", x: 24, y: 29 }, machineWords(r)));
+  const [name, ...detail] = machineWords(r).split(" · "), label = root.appendChild(el("text", { class: "region-label here", x: 24, y: 29 }, name));
+  if (detail.length) label.appendChild(el("tspan", { class: "detail" }, ` · ${detail.join(" · ")}`)); // its name in small capitals, its detail in sentence case
   if (r.stage !== "plan") return; // once Run is pressed the answers were sent: the pane says them
   for (const q of s.questions) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
@@ -1714,19 +1715,18 @@ function minimap(s: StateX, spans: ReadonlyMap<string, { x0: number; x1: number 
   map.replaceChildren(...kids);
 }
 
-const DOTS: [Mark, string, number][] = [["working", "working", 0], ["over", "done", 0], ["you", "needs you", 0], ["suggested", "drafted", 0]];
 /** The legend at the canvas's foot: the marks the plan has, each with its word and how many wear it, the
  *  loudest first (marks.ts `legend`). With no room beside the zoom's buttons it gives way: each card says its state. */
 function legendRow(s: StateX) {
-  const dots = Boolean(s.sessions || s.runInfo); // a session's or a run's page: the canvas's four dots and words, no counts (the header has them)
-  const rows = dots ? DOTS : legend(s.tasks, drawn().length + draftedSteps(s).length), root = $("legend"), key = JSON.stringify(rows);
+  const dots = Boolean(s.sessions || s.runInfo); // a session's or a run's page: dots and words for what its cards have, no counts (the header has them)
+  const rows: [string, string, number][] = dots ? pageDots(s.tasks, draftedSteps(s).length) : legend(s.tasks, drawn().length + draftedSteps(s).length), root = $("legend"), key = JSON.stringify(rows);
   root.classList.toggle("dots", dots);
   if (root.dataset.key !== key) {
     root.dataset.key = key;
     root.replaceChildren(...rows.map(([kind, word, n]) => {
       const row = div("", word);
       if (dots) { row.insertBefore(document.createElement("i"), row.firstChild).className = `dot ${kind}`; return row; }
-      mark(row.insertBefore(el("svg", { width: 14, height: 14, viewBox: "-7 -7 14 14" }), row.firstChild), kind, 0, 0, 6);
+      mark(row.insertBefore(el("svg", { width: 14, height: 14, viewBox: "-7 -7 14 14" }), row.firstChild), kind as Mark, 0, 0, 6);
       row.appendChild(document.createElement("b")).textContent = String(n);
       return row;
     }));

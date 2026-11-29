@@ -527,3 +527,13 @@ test("the frame's hand-written fixtures: the header's totals count the cards eac
                      [n("over"), n("working"), n("waiting", "ready"), n("you", "yours", "back")], name);
   }
 });
+
+import { pageDots } from "../src/graph/marks.ts";
+test("a session's or a run's legend lists what its cards have, each only when one has it", () => {
+  const card = (state: string, tests = "", extra = {}) => ({ state, needs_you: false, leaves: false, card: { kind: "step", receipt: tests ? { tests } : null }, ...extra }) as never;
+  const words = (ts: never[], drafts = 0) => pageDots(ts, drafts).map(([k, w]) => `${k}:${w}`);
+  assert.deepEqual(words([card("done", "passed"), card("done"), card("running", "", { needs_you: true })]), ["landed:passed", "over:done", "you:needs you"]);
+  assert.deepEqual(words([card("running"), card("came back", "failed"), card("done", "unseen")]), ["over:done", "working:working", "back:failed", "unseen:result not seen"]);
+  assert.deepEqual(words([], 3), ["suggested:drafted"]);
+  assert.deepEqual(words([]), []);
+});
