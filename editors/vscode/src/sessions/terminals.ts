@@ -145,6 +145,13 @@ export class Terminals {
     return term;
   }
 
+  /** A session's own terminal, where Graphene started it there (a run's step): what its card opens. */
+  private readonly steps = new Map<string, vscode.Terminal>(); // a session's id -> its terminal
+  step(session: string, term: vscode.Terminal) { this.steps.set(session, term); }
+  stepOf(session: string): vscode.Terminal | undefined {
+    const t = this.steps.get(session);
+    return t && t.exitStatus === undefined && vscode.window.terminals.includes(t) ? t : undefined;
+  }
 
   /** A new terminal in the session's folder that takes it up again: `claude --resume <id>`, `codex resume <id>`.
    *  The caller has made sure nothing has the session open. */

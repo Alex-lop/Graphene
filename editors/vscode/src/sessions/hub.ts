@@ -375,7 +375,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     } catch { return ""; }
   }
 
-  private readonly terminals = new Terminals();
+  readonly terminals = new Terminals(); // a run's step registers its own terminal here (terminals.step)
 
   /** A card's terminal: the editor's own terminal its session runs in, where it runs in one; else its transcript's
    *  tail as a terminal would have shown it; a subagent's card, the subagent's own transcript. The keyboard stays
@@ -388,7 +388,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const agent = follow.found.agent === "claude" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too
     const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
-    const own = agent ? undefined : (pid ? await terminalOf(pid) : undefined);
+    const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
     if (own) return own.show(true);
     const who = follow.found.agent === "codex" ? "Codex" : "Claude Code", title = page.drawn?.tasks.find((t) => t.id === id)?.title ?? "";
     const view = agent
