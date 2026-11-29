@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { claudeLine } from "../src/sessions/claude.ts";
+import { cursorReader } from "../src/sessions/cursor.ts";
 import { at, read } from "./sessions.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { Tail } from "../src/sessions/tail.ts";
@@ -153,4 +154,12 @@ test("an agent's card names its own transcript, with or without the note Claude 
   const fileOf = (title: string) => { const c = s.tasks.find((t) => t.title === title)!.card!; return (c.side && m.sides.get(c.side)?.file) || ""; }; // as hub.ts asks it
   assert.match(fileOf("Review the parser"), /subagents\/agent-aaa111\.jsonl$/); // its .meta.json names the call that launched it
   assert.match(fileOf("Review the printer"), /subagents\/agent-bbb222\.jsonl$/); // none: found by its first line, the call's prompt
+});
+
+test("a Cursor subagent's own file reads as its terminal: its prompt whole on top, each command, its words, its end", () => {
+  const read = cursorReader(), t = new Term("/work/app", null, true);
+  const out = plain(['{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Tuesday, Nov 24, 2026, 12:50 PM (UTC-5)</timestamp>\\n<user_query>\\nRename count to tally.\\nThen run the tests.\\n</user_query>"}]}}',
+    '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"python -m pytest -q"}}]}}',
+    '{"role":"assistant","message":{"content":[{"type":"text","text":"Renamed."}]}}', '{"type":"turn_ended","status":"success"}'].flatMap(read).flatMap((ev) => t.feed(ev)));
+  assert.deepEqual(out, ["", "❯ Rename count to tally.", "  Then run the tests.", "", "$ python -m pytest -q", "", "Renamed.", "", "— its turn ended —", ""]);
 });

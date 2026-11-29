@@ -387,7 +387,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     // an agent's card, its own transcript: one not written yet is waited for, as the page names it once it is
-    const agent = follow.found.agent === "claude" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too
+    const agent = follow.found.agent !== "codex" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too; Codex writes none a file
     const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
     const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
