@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { clock, runSnapshot } from "../src/runs/snapshot.ts";
+import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
+import { stateMark } from "../src/graph/marks.ts";
+import { read } from "./sessions.ts";
+
+const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
+  ({ id, title: `step ${id}`, prompt: `do ${id}, whole`, files: [`${id}.py`], waits_for: waits, check: null, questions: [], leaves: false, ...over });
+// a fan-out from s1 to s2 and s3, and a join of both in s4, with a question on s2
+const run = (over: Partial<Run> = {}): Run => ({
+  schema: 1, id: "r1", goal: "export the inventory", folder: "/work/app", created: "2026-11-28T23:00:00.000Z", stage: "plan",
+  planner: { session: "p-1", started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" }, stopAfterPlan: true,
+  steps: [step("s1", []), step("s2", ["s1"], { questions: [{ text: "CSV or Excel", options: ["CSV", "Excel"], default: "CSV", answer: null }] }), step("s3", ["s1"]), step("s4", ["s2", "s3"], { check: "pytest -q" })].map(drafted),
+  check: "python -m pytest -q", checked: "", checkLine: "", base: "main", started: "", ended: "", ...over,
+});
+const NOW = Date.parse("2026-11-28T23:01:00.000Z");
+
+test("a drafted plan: the planning card, a drafted card a step, the fan-out and the join, and the goal's check last", () => {
+  const s = runSnapshot(run(), new Map(), NOW);
+  assert.deepEqual(s.tasks.map((t) => [t.id, t.card?.kind, t.state]), [
+    ["r1/plan", "plan", "done"], ["r1/s1", "step", "proposed"], ["r1/s2", "step", "proposed"], ["r1/s3", "step", "proposed"], ["r1/s4", "step", "proposed"], ["r1/check", "check", "proposed"],
+  ]);
+  assert.deepEqual(s.edges.map(([a, b]) => `${a}>${b}`).sort(), ["r1/plan>r1/s1", "r1/s1>r1/s2", "r1/s1>r1/s3", "r1/s2>r1/s4", "r1/s3>r1/s4", "r1/s4>r1/check"].sort());
+  const s4 = s.tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual(s4.needs, ["r1/s2", "r1/s3"]);
+  assert.equal(s4.full, "do s4, whole");
+  assert.equal(s4.card?.sent?.prompt, "do s4, whole");
+  assert.deepEqual(s4.scope, ["s4.py"]);
+  assert.equal(s4.check, "pytest -q");
+  assert.equal(s4.card?.says, "drafted");
+  assert.equal(stateMark(s4), "suggested", "the canvas's dashed ring");
+  const check = s.tasks.at(-1)!;
+  assert.equal(check.command, "python -m pytest -q");
+  assert.deepEqual(check.needs, ["r1/s4"], "it waits for every step nothing else waits for");
+  assert.deepEqual(s.questions, [{ id: "r1/s2/q1", text: "CSV or Excel", default: "CSV", options: ["CSV", "Excel"], about: "r1/s2", kind: "question" }]);
+  assert.equal(s.tasks[0]!.note, "0:42 · 4 steps · 1 question");
+  assert.equal(s.goal, "export the inventory");
+  assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
+    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "" });
+  assert.equal(s.totals?.waiting, 5);
+  assert.equal(s.totals?.done, 1);
+});
+
+test("while it plans: one card that says so; a plan that did not come says why in one line", () => {
+  const planning = runSnapshot(run({ steps: [], planner: { session: "p-1", started: "2026-11-28T23:00:00.000Z", ended: "", error: "" } }), new Map(), NOW);
+  assert.deepEqual(planning.tasks.map((t) => [t.id, t.state, t.card?.says, t.note]), [["r1/plan", "running", "planning", "planning…"]]);
+  assert.equal(planning.runInfo?.planning, true);
+  assert.equal(planning.runInfo?.plan.seconds, null);
+  const failed = runSnapshot(run({ steps: [], planner: { session: "p-1", started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:09.000Z", error: "step s2 has no prompt" } }), new Map(), NOW);
+  assert.equal(failed.tasks[0]!.note, "step s2 has no prompt");
+  assert.equal(stateMark(failed.tasks[0]!), "back");
+  assert.equal(failed.runInfo?.plan.error, "step s2 has no prompt");
+});
+
+test("an answered question is no longer asked; a step's states in the drawing's words", () => {
+  const r = run({ stage: "run" });
+  r.steps[1]!.questions[0]!.answer = "Excel";
+  Object.assign(r.steps[0]!, { state: "done" });
+  Object.assign(r.steps[1]!, { state: "needs you" });
+  Object.assign(r.steps[2]!, { state: "failed", why: "its check failed" });
+  Object.assign(r.steps[3]!, { state: "waiting" });
+  const s = runSnapshot(r, new Map(), NOW);
+  assert.deepEqual(s.questions, []);
+  const by = (id: string) => s.tasks.find((t) => t.id === `r1/${id}`)!;
+  assert.deepEqual(["s1", "s2", "s3", "s4"].map((id) => stateMark(by(id))), ["over", "you", "back", "waiting"]);
+  assert.equal(by("s4").note, "waits for step s2 and step s3");
+  assert.equal(by("s3").note, "its check failed");
+  assert.equal(by("check").state, "waiting");
+});
+
+test("a step's session folds in: its receipt on the step's card, its agents as cards under it", async () => {
+  const m = await read("subagents.jsonl");
+  const r = run({ stage: "run" });
+  Object.assign(r.steps[0]!, { state: "working", session: m.id });
+  const s = runSnapshot(r, new Map([[m.id, m]]), NOW);
+  const s1 = s.tasks.find((t) => t.id === "r1/s1")!;
+  assert.equal(s1.card?.session, m.id);
+  assert.ok(s1.card?.receipt, "the step's card has its session's receipt");
+  assert.equal(s1.card?.sent?.prompt, "do s1, whole", "and still says what the step was sent");
+  const agents = s.tasks.filter((t) => t.card?.kind === "subagent" || t.card?.kind === "workflow");
+  assert.ok(agents.length > 0);
+  for (const a of agents) assert.ok(s.edges.some(([x, y]) => x === "r1/s1" && y === a.id), `${a.id} hangs under the step`);
+  assert.ok(!s.tasks.some((t) => t.id === `${m.id.slice(-12)}/r1`), "its first request card is the step's own");
+  assert.ok(s.edges.every(([x, y]) => s.tasks.some((t) => t.id === x) && s.tasks.some((t) => t.id === y)), "no line to a card that is not drawn");
+});
+
+test("clock", () => {
+  assert.equal(clock(42), "0:42");
+  assert.equal(clock(727), "12:07");
+});

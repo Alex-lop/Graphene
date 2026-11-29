@@ -1,0 +1,117 @@
+// A run as the State the page draws (state.ts), the same page a session has: a card for the planning session, a
+// card a step (drafted until Run, its session folded in once it has one), and a last card for the whole goal's
+// check, which waits for every step nothing else waits for. Pure: a run and the sessions it started in, a State out.
+import { parseState, tokensOf, type Card, type Sent, type State, type Usage, type Word } from "../state.ts";
+import type { Model } from "../sessions/model.ts";
+import { cards, status } from "../sessions/snapshot.ts";
+import type { Run, Step, StepState } from "./types.ts";
+
+type Raw = Record<string, unknown>;
+
+/** A step's state in the drawing's words: a drafted step wears the canvas's dashed ring (`proposed`, said
+ *  "drafted"); one that asks or needs you, the diamond; one that failed or was stopped, the triangle. */
+const WORD: Record<StepState, { state: Word; needs_you?: boolean }> = {
+  drafted: { state: "proposed" }, waiting: { state: "waiting" }, asks: { state: "ready", needs_you: true },
+  working: { state: "running" }, "needs you": { state: "running", needs_you: true }, done: { state: "done" },
+  failed: { state: "came back" }, stopped: { state: "came back" },
+};
+
+export const taskId = (run: Pick<Run, "id">, step: string): string => `${run.id}/${step}`;
+
+/** `0:42`, `12:07`. */
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}`;
+const ms = (iso: string): number => { const t = Date.parse(iso); return Number.isFinite(t) ? t : NaN; };
+
+const sent = (prompt: string, type: string, at: string): Sent => ({ prompt, type, model: "", effort: "", background: false, by: "", at, returned: "", file: "" });
+
+/** The facts of a session's first request card, moved onto the card that stands for the whole session (the
+ *  planner's, a step's), and the rest of its cards (its agents) hung under it. */
+function fold(card: Raw, m: Model, now: number): Raw[] {
+  const d = cards(m, status(m, now), now, null), first = d.tasks.find((t) => (t.card as Card | undefined)?.kind === "request");
+  if (!first) return [];
+  const own = card.card as Raw, theirs = first.card as Raw;
+  for (const k of ["receipt", "usage", "usd", "began", "ended"]) if (theirs[k] !== undefined) own[k] = theirs[k];
+  if (own.sent && theirs.sent && typeof theirs.sent === "object") own.sent = { ...(theirs.sent as Raw), prompt: (own.sent as Sent).prompt, type: (own.sent as Sent).type };
+  for (const k of ["changed", "tail", "model", "idle"]) if (first[k] !== undefined) card[k] = first[k];
+  if (first.note) card.note = first.note;
+  const rest = d.tasks.filter((t) => t !== first);
+  card.edges = d.edges.map(([a, b, k]) => [a === first.id ? card.id : a, b === first.id ? card.id : b, k]).filter(([a, b]) => a !== b);
+  return rest;
+}
+
+/** The run as the page's State. `models`: the sessions it started (the planner's, each step's), by session id, as
+ *  sessions/model.ts reads them; a session with no model yet is drawn from the run alone. */
+export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number): State {
+  const tasks: Raw[] = [], edges: [string, string, string][] = [];
+  const add = (t: Raw) => { tasks.push(t); for (const e of (t.edges as typeof edges | undefined) ?? []) edges.push(e); delete t.edges; };
+  const base = (id: string, title: string, full: string, kind: Card["kind"], session: string, w: { state: Word; needs_you?: boolean }, says: string, prompt: string, type: string): Raw => ({
+    id, title, full, parent: null, agent: "Claude Code", model: "", scope: [], needs: [], check: null, state: w.state, needs_you: w.needs_you === true,
+    card: { session, kind, says, side: "", receipt: null, sent: prompt ? sent(prompt, type, "") : null, usage: null, usd: null, began: "", ended: "" },
+  });
+
+  // the planning session: planning, its plan's count and time, or why there is none
+  const p = run.planner, planId = taskId(run, "plan"), questions = run.steps.flatMap((s) => s.questions);
+  const seconds = p.ended && p.started ? Math.max(0, (ms(p.ended) - ms(p.started)) / 1000) : null;
+  const planning = !p.ended && !p.error;
+  const planNote = p.error ? p.error : planning ? "planning…"
+    : [seconds !== null && Number.isFinite(seconds) ? clock(seconds) : "", plural(run.steps.length, "step"), questions.length ? plural(questions.length, "question") : ""].filter(Boolean).join(" · ");
+  const plan = base(planId, "Plan", run.goal, "plan", p.session, p.error ? { state: "came back" } : planning ? { state: "running" } : { state: "done" },
+                    p.error ? "no plan" : planning ? "planning" : "planned", run.goal, "planner");
+  plan.note = planNote;
+  Object.assign(plan.card as Raw, { began: p.started, ended: p.ended });
+  const pm = p.session ? models.get(p.session) : undefined;
+  const planRest = pm ? fold(plan, pm, now) : [];
+  add(plan);
+  planRest.forEach(add);
+
+  const waitedFor = new Set(run.steps.flatMap((s) => s.waits_for));
+  for (const s of run.steps) {
+    const id = taskId(run, s.id), w = WORD[s.state];
+    const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
+    Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why,
+                       note: s.why || (s.state === "waiting" ? `waits for ${titles(run, s.waits_for)}` : "") });
+    Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
+    const m = s.session ? models.get(s.session) : undefined;
+    const rest = m ? fold(t, m, now) : [];
+    add(t);
+    for (const x of s.waits_for.length ? s.waits_for.map((x) => taskId(run, x)) : [planId]) edges.push([x, id, "needs"]);
+    rest.forEach(add);
+  }
+
+  // the whole goal's check: after every step nothing else waits for
+  const leaves = run.steps.filter((s) => !waitedFor.has(s.id)).map((s) => taskId(run, s.id));
+  if (run.steps.length) {
+    const verdict = run.checked;
+    const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
+      : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };
+    const c = base(taskId(run, "check"), "Check the goal", run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), "", "");
+    Object.assign(c, { command: run.check, check: run.check, needs: leaves, note: run.checkLine || (run.check ? "" : "the plan names no check") });
+    add(c);
+    for (const l of leaves) edges.push([l, c.id as string, "needs"]);
+  }
+
+  const qs = run.steps.flatMap((s) => s.questions.map((q, i) => ({ q, i, s }))).filter(({ q }) => q.answer === undefined || q.answer === null)
+    .map(({ q, i, s }) => ({ id: `${taskId(run, s.id)}/q${i + 1}`, text: q.text, default: q.default, options: q.options, about: taskId(run, s.id), kind: "question" }));
+
+  const said = (t: Raw) => ({ state: t.state as Word, needs_you: t.needs_you === true });
+  const usage = tasks.map((t) => (t.card as Raw).usage as Usage | null), usds = tasks.map((t) => (t.card as Raw).usd).filter((u): u is number => typeof u === "number");
+  const totals = {
+    done: tasks.filter((t) => said(t).state === "done").length, working: tasks.filter((t) => said(t).state === "running" && !said(t).needs_you).length,
+    waiting: tasks.filter((t) => ["waiting", "proposed", "ready"].includes(said(t).state) && !said(t).needs_you).length, needsYou: tasks.filter((t) => said(t).needs_you).length,
+    tokens: usage.reduce((n, u) => n + tokensOf(u), 0), usd: usds.length ? usds.reduce((a, b) => a + b, 0) : null,
+  };
+  const steps = run.steps;
+  const runInfo = {
+    id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
+    started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
+    check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
+  };
+  return parseState(JSON.stringify({
+    schema: 1, graphene: "", repo: run.folder, goal: run.goal, asked: run.goal, tasks, edges, questions: qs, goals: [], news: [],
+    run: { going: run.stage === "run", pid: null },
+    scoreboard: { need_you: totals.needsYou, running: totals.working, proven: totals.done, total: tasks.length }, totals, runInfo,
+  }));
+}
+
+const titles = (run: Run, ids: readonly string[]): string => ids.map((id) => run.steps.find((s: Step) => s.id === id)?.title ?? id).join(" and ");
