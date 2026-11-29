@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, DOWN_FIT, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -35,13 +35,14 @@ const PLAN = " p"; // before a step the planner is writing: a space first, so it
 // A card (dev/ui/canvas.html): in its frame a tile for who is on it, its title on up to two lines, a chip for its
 // files, its attempts (a chip each, which make it taller) and at its foot its check; under the frame, in the same
 // cell, its one line of status with its one act at the right.
-const BOX_W = CARD.full.w, BOX_H = CARD.full.h, PAD = 12, FORK_H = 22, FOOT_H = 22;
+let BOX_W = CARD.full.w, BOX_H = CARD.full.h; // by the page (`useCard`): strict mode's, or the canvas's on a session's or a run's
+const PAD = 12, FORK_H = 22, FOOT_H = 22;
 // A card's cell is as zoom.ts measures it (CARD.full); in it the card's own frame, and under the frame one line of
 // status. So the plan fits and zooms as it did, and the card says what it is doing outside its border.
-const SUB_H = 22, FRAME_H = BOX_H - SUB_H;
-const STATUS_Y = BOX_H - 7; // that line's baseline, under a card with no attempts: its act stands at its right end
+let SUB_H = 22, FRAME_H = BOX_H - SUB_H;
+let STATUS_Y = BOX_H - 7; // that line's baseline, under a card with no attempts: its act stands at its right end
 // The tile at a card's top left, for who is working on it; its title starts beside it
-const TILE = 22, TEXT_X = PAD + TILE + 7;
+let TILE = 22, TEXT_X = PAD + TILE + 7;
 // A row, the card at the compact level (zoom.ts): its state's mark, its title on up to two lines, and what is news.
 const ROW_W = CARD.compact.w, ROW_H = CARD.compact.h, ROW_X = 36;
 // The goal, alone in the last column, a little wider than a card: its title on up to three lines, a cell a task
@@ -62,6 +63,15 @@ const DIMS: Record<Level, Dims> = {
   full: { w: BOX_W, h: BOX_H, gapX: 34, gapY: 16, padX: 24, padY: 16, bandGap: 24, label: 28, inset: 7 },
   compact: { w: ROW_W, h: ROW_H, gapX: 36, gapY: 8, padX: 24, padY: 24, bandGap: 16, label: 30, inset: 6 },
 };
+/** The canvas's card (zoom.ts `cardDims`) on a session's or a run's page, strict mode's elsewhere: every measure
+ *  above that a card is drawn, laid out and fitted by, set before a page is placed. */
+let canvasCard = false;
+function useCard(on: boolean) {
+  const c = cardDims(on);
+  canvasCard = on;
+  BOX_W = c.w; BOX_H = c.h; SUB_H = c.sub; FRAME_H = c.frame; STATUS_Y = c.h - 7; TILE = c.tile; TEXT_X = c.textX;
+  DIMS.full = { ...DIMS.full, w: c.w, h: c.h };
+}
 /** A sub-goal's loose tasks (no line in or out but to the goal) stand at most this many high, then side by side. */
 const STACK = 3;
 const FOOT = 46; // the canvas's foot, where the zoom's buttons and the legend sit: the plan can always be clear of it
@@ -361,6 +371,7 @@ let chosen: { id: string; focus: boolean } | null = null; // chosen from outside
 function render() {
   if (!state || !shown) return;
   const s = state;
+  useCard(Boolean(s.sessions || s.runInfo));
   if (drawing && drawing !== selected) { drawing = null; fitRoom = ""; } // the drawn task was left (closed, discarded, or taken into the plan): the plan is fitted again
   // the pane first: it opens or closes beside the canvas, which is as wide as a plan fitted now is fitted to
   const shut = $("details").hidden, was = paneOf;

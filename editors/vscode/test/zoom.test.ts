@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, DOWN_FIT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -252,4 +252,16 @@ test("a session's or a run's page laid downward opens fitted to its height at 80
   assert.equal(fitView(canvas, { w: 600, h: 900 }, 46, 1, DOWN_FIT).whole, true); // 800 / 900 = 0.89
   assert.equal(fitView(canvas, { w: 600, h: 1100 }, 46, 1, DOWN_FIT).whole, false); // 0.73: a scroll from the top
   assert.ok(DOWN_FIT < FULL_FROM);
+});
+
+test("a card's measures by its page: strict mode keeps today's, a session's or a run's page draws the canvas's card", () => {
+  assert.deepEqual(cardDims(false), { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 41 });
+  assert.deepEqual(CARD.full, { w: 200, h: 116 });
+  const c = cardDims(true);
+  assert.equal(c.w, 216);
+  assert.equal(c.tile, 32);
+  assert.equal(c.frame, 64, "a one-line title and one row of chips");
+  assert.equal(c.h, c.frame + c.sub);
+  assert.ok(c.sub >= 6 + 2 * 14, "room for the line under it on two lines");
+  assert.ok(c.textX >= 10 + c.tile + 10, "the chips and the title indented past the tile");
 });
