@@ -7,10 +7,10 @@ import { test } from "node:test";
 import { cursorNames, findAll, findCursor, readerOf, Scan } from "../src/sessions/find.ts";
 import { FIX, read, scratch } from "./sessions.ts";
 
-test("Cursor names a folder's directory by its path, every character no letter or digit a dash, no dash first", () => {
+test("Cursor names a folder's directory by its path, each run of characters no letter or digit one dash, none first", () => {
   assert.deepEqual(cursorNames("/Users/me/work/app"), ["Users-me-work-app"]);
   assert.deepEqual(cursorNames("/Users/me/my_app.v2"), ["Users-me-my-app-v2"]);
-  assert.deepEqual(cursorNames("/Users/me/a - b"), ["Users-me-a---b", "Users-me-a-b"]); // folded or not: no folder on this Mac said which
+  assert.deepEqual(cursorNames("/Users/me/a - b"), ["Users-me-a-b"]); // folded, as the one folder on this Mac whose spellings differ is
   assert.equal(readerOf("cursor").name, "Cursor");
 });
 

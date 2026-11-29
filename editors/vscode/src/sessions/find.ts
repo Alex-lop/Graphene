@@ -113,10 +113,10 @@ export async function findCodex(folder: string, home = codexHome(), days = 30, n
   return out.filter((f): f is Found => f !== null);
 }
 
-/** Cursor's names for a folder's directory under ~/.cursor/projects: its path with every character that is no letter
- *  or digit a dash, and no dash first (/Users/a/my app -> Users-a-my-app); the second with a run of them one dash,
- *  in case Cursor folds them (no folder on this Mac told the two apart). */
-export const cursorNames = (folder: string): string[] => [...new Set([folder.replace(/[^A-Za-z0-9]/g, "-").replace(/^-+/, ""), folder.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")])];
+/** Cursor's name for a folder's directory under ~/.cursor/projects: its path with each run of characters that are no
+ *  letter or digit one dash, and no dash first or last (/Users/a/my - app -> Users-a-my-app). Cursor folds runs: on
+ *  this Mac a folder whose two spellings differ is there only folded. */
+export const cursorNames = (folder: string): string[] => [folder.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")];
 
 /** Cursor's own agent's sessions of the folder: <home>/projects/<the folder's name>/agent-transcripts/<id>/<id>.jsonl.
  *  Its lines say no folder, so the directory's name is all there is: the folder opened, not one inside it (a
