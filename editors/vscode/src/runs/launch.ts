@@ -26,6 +26,8 @@ export interface Host {
   terminal(opts: { name: string; cwd: string; session: string }): Terminal;
   terminals(): readonly Terminal[];
   onClose(cb: (t: Terminal) => void): { dispose(): void };
+  /** A command ended in one of its terminals, where the editor's shell integration is there to see it. */
+  onExit?(cb: (t: Terminal, command: string) => void): { dispose(): void };
   watch(file: string, cb: () => void): { dispose(): void };
 }
 
@@ -86,6 +88,7 @@ export class Launcher {
   private checking = new Set<string>();
   private queue = new Map<string, Promise<unknown>>();
   private closing: { dispose(): void };
+  private exiting: { dispose(): void } | undefined;
 
   private host: Host;
   private store: Store;
@@ -93,6 +96,8 @@ export class Launcher {
   private onChange: (run: Run) => void;
   private claude: string;
   private home: string;
+  /** How long a started session may say nothing before its step says so. */
+  silentMs = 30_000;
 
   constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude", home = homedir()) {
     this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude; this.home = home;
@@ -100,6 +105,13 @@ export class Launcher {
       const session = t.session || this.titles.get(t.name) || "";
       const run = this.sessions.get(session);
       if (run) void this.add(run, { kind: "closed", session });
+    });
+    // Claude Code ending in its terminal is its session's end, though no hook said so (it never started its hooks
+    // when the folder's trust was answered No); its id on the command line says it was the step's own command
+    this.exiting = host.onExit?.((t, command) => {
+      const session = t.session || this.titles.get(t.name) || "";
+      const run = this.sessions.get(session);
+      if (run && command.includes(session)) void this.add(run, { kind: "exited", session });
     });
   }
 
@@ -185,6 +197,12 @@ export class Launcher {
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
     t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
+    // where no shell integration sees it end: a session with no line and no file a while after its start says so
+    setTimeout(() => void (async () => {
+      if ((await this.events(run)).some((e) => e.hook !== undefined && e.session === session)) return;
+      if (existsSync(await sessionFile(cwd, session, this.home))) return;
+      await this.add(run.id, { kind: "silent", session });
+    })().catch(() => undefined), this.silentMs).unref();
   }
 
   /** The run as it is now: as stored (the caller's copy may be older), folded with its events. */
@@ -289,6 +307,7 @@ export class Launcher {
 
   dispose(): void {
     this.closing.dispose();
+    this.exiting?.dispose();
     for (const w of this.watching.values()) w.dispose();
     this.watching.clear();
   }

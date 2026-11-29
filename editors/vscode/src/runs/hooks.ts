@@ -38,7 +38,9 @@ export type Own =
   | { kind: "check"; session: string; ok: boolean; line: string }
   | { kind: "approve"; step: string }
   | { kind: "merged"; step: string; ok: boolean; line: string; tip?: string }
-  | { kind: "goal"; ok: boolean | null; line: string };
+  | { kind: "goal"; ok: boolean | null; line: string }
+  | { kind: "exited"; session: string } // its command ended in its terminal (the editor's shell integration saw it)
+  | { kind: "silent"; session: string }; // a while after its start, no line from it and no file of it
 
 /** One line of the file: what a session said through a hook, or what Graphene noted. */
 export type Ev =

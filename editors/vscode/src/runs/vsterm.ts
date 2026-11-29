@@ -32,6 +32,7 @@ export const editorHost: Host = {
   },
   terminals: () => vscode.window.terminals.map(wrap),
   onClose: (cb) => vscode.window.onDidCloseTerminal((t) => cb(wrap(t))),
+  onExit: (cb) => vscode.window.onDidEndTerminalShellExecution((e) => cb(wrap(e.terminal), e.execution.commandLine.value)),
   watch(file, cb) {
     // ponytail: polling once a second is "within a few seconds"; fs.watch on macOS misses appends to a file made later.
     const listener = () => cb();

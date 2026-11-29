@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TRUST_ASK } from "../src/runs/schedule.ts";
+import { EXITED, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
@@ -35,6 +35,9 @@ class Stand implements Host {
   }
   terminals() { return this.made; }
   onClose(cb: (t: Terminal) => void) { this.closers.push(cb); return { dispose() {} }; }
+  exits: ((t: Terminal, command: string) => void)[] = [];
+  onExit(cb: (t: Terminal, command: string) => void) { this.exits.push(cb); return { dispose() {} }; }
+  exit(t: Fake) { for (const c of this.exits) c(t, t.sent.at(-1) ?? ""); }
   watch() { return { dispose() {} }; }
 }
 class Memory implements Store {
@@ -264,4 +267,32 @@ test("Stop ends each working step's Claude Code before its terminal closes, and 
   const sessions = r.steps.map((s) => s.session);
   r = await l.stop(r);
   assert.deepEqual([stopped, states(r), host.made.length], [sessions, { s1: "stopped", s2: "stopped" }, 0]);
+});
+
+test("a step whose Claude Code exited before its turn ended is stopped with Retry, said in one line; another command ending in its terminal is not its end", async () => {
+  const folder = repo();
+  const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  const [t1, t2] = host.made as Fake[];
+  for (const c of host.exits) c(t2!, "ls -la"); // not its command
+  host.exit(t1!); // the trust question answered No: Claude Code exits, no hook ever ran
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "stopped", s2: "working" }, EXITED]);
+  hook(r.steps[1]!.session, "Stop");
+  host.exit(t2!); // its turn ended first: the person left it after, nothing changes
+  r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "done");
+  assert.equal(r.steps[1]!.state, "done");
+});
+
+test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {
+  const folder = repo();
+  const { l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);
+  l.silentMs = 20;
+  let r = await l.start(run);
+  hook(r.steps[1]!.session, "SessionStart");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "needs you");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "needs you", s2: "working" }, SILENT]);
+  hook(r.steps[0]!.session, "SessionStart");
+  r = await l.tick("r1");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working", s2: "working" }, ""]);
 });

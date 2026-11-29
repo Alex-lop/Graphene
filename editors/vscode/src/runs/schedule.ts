@@ -7,6 +7,10 @@ import { ready, type Run, type Step, type StepState } from "./types.ts";
 const OVER: ReadonlySet<StepState> = new Set(["done", "failed", "stopped"]);
 const ANSWERED = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 
+/** A step's one line when its Claude Code ended before its turn did, and when it has said nothing at all. */
+export const EXITED = "Claude Code exited before its turn ended";
+export const SILENT = "Claude Code has written nothing since it was started: look at its terminal";
+
 /** What a step whose session has said nothing yet waits on, in a folder Claude Code was not told to trust: its own
  *  question, whose highlighted answer is "No, exit" (2.1.332), asked before any hook runs. */
 export const TRUST_ASK = "Claude Code asks whether to trust this folder: in its terminal, arrow down to Yes, then Enter";
@@ -25,6 +29,7 @@ export function fold(run: Run, events: Ev[]): Run {
   const approved = new Set<string>();
   const turnEnded = new Set<string>();
   const said = new Set<string>(); // the sessions that have written a line: past the trust question, if it asked
+  const silent = new Set<string>();
   let checked: Run["checked"] = "", checkLine = "", last = "";
   const end = (s: Step, state: StepState, at: string, why = "") => { s.state = state; s.ended = at; s.why = why; };
   for (const e of events) {
@@ -61,6 +66,10 @@ export function fold(run: Run, events: Ev[]): Run {
       case "closed":
         if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, "its terminal closed before its turn ended");
         break;
+      case "exited":
+        if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, EXITED);
+        break;
+      case "silent": if (s && s.session === e.session) silent.add(e.session); break;
       case "check":
         if (s && s.session === e.session && !OVER.has(s.state)) {
           s.checked = e.ok ? "passed" : "failed"; s.checkLine = e.line;
@@ -74,7 +83,11 @@ export function fold(run: Run, events: Ev[]): Run {
   }
   const out: Run = { ...run, stage: run.stage === "plan" ? "plan" : "run", steps: run.steps.map((p) => steps.get(p.id)!), checked, checkLine };
   if (run.stage === "plan") return out;
-  for (const s of out.steps) if (run.untrusted && s.state === "working" && !said.has(s.session)) Object.assign(s, { state: "needs you", why: TRUST_ASK });
+  for (const s of out.steps) {
+    if (s.state !== "working" || said.has(s.session)) continue;
+    if (run.untrusted) Object.assign(s, { state: "needs you", why: TRUST_ASK });
+    else if (silent.has(s.session)) Object.assign(s, { state: "needs you", why: SILENT });
+  }
   const done = new Set(out.steps.filter((s) => s.state === "done").map((s) => s.id));
   for (const s of out.steps) {
     if (s.session || OVER.has(s.state)) continue;
