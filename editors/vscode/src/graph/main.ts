@@ -3,7 +3,7 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, LEVEL, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
@@ -1003,16 +1003,19 @@ const portY = () => (level === "compact" ? ROW_H : FRAME_H) / 2;
  *  its foot and into the next one's top. One curve (layout.ts `curve`), its path. Where the curve would pass behind
  *  another card, the corners of its way round instead (and laid downward, the port it sets out from, over its
  *  status line), for `graph` to set apart from the other lines' and round. The goal's ports are at its own middle. */
+/** How far an edge runs level at its ports: a session's or a run's page as the canvas draws it; strict mode's pages
+ *  keep the curve alone, as they were. */
+const levelRun = () => (canvasCard ? LEVEL : 0);
 function edgeD(p: Spot, q: Spot, down: boolean, blocks: readonly Spot[] | readonly { x: number; y: number; w: number; h: number }[]): string | { pts: Point[]; from?: Point } {
   const w = (b: Spot) => b.w, mid = (b: Spot) => (b.id === GOAL ? b.h / 2 : portY());
   const others = blocks.filter((r) => r !== p && r !== q && "id" in r); // the cards between: a band's header is crossed, not hidden behind
   if (!down) {
     const x1 = p.x + w(p), y1 = p.y + mid(p), x2 = q.x, y2 = q.y + mid(q);
-    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2);
+    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2, false, levelRun());
   }
   const foot = (b: Spot) => (b.id === GOAL || level === "compact" ? b.h : b.h - SUB_H); // a card's frame ends over its status line
   const x1 = p.x + w(p) / 2, y1 = p.y + foot(p), x2 = q.x + w(q) / 2, y2 = q.y;
-  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true);
+  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true, levelRun());
   const pts = routeDown(lay!, p, x1, q, x2, blocks);
   return { pts, from: pts[0]![1] > y1 ? [x1, y1] : undefined };
 }

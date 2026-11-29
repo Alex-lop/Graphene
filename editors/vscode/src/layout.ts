@@ -344,9 +344,10 @@ export function route(x1: number, y1: number, x2: number, y2: number, gap: numbe
  *  foot and into the next one's top. A card behind its source (a line that goes back) gets the same curve, drawn
  *  wide enough to be seen to turn. Between two cards in different rows it runs level for `LEVEL` px out of its port
  *  and into the next (a third of the gap where that is less), as the canvas's lines do: in a gap narrow beside the
- *  rows' height the curve alone stood almost upright and met each port at a slant. */
-export function curve(x1: number, y1: number, x2: number, y2: number, down = false): string {
-  const s = Math.round(Math.min(LEVEL, Math.max(0, (down ? y2 - y1 : x2 - x1) / 3)));
+ *  rows' height the curve alone stood almost upright and met each port at a slant. `level` 0: the curve alone, as
+ *  strict mode's pages draw it and have since before the level runs. */
+export function curve(x1: number, y1: number, x2: number, y2: number, down = false, level = LEVEL): string {
+  const s = Math.round(Math.min(level, Math.max(0, (down ? y2 - y1 : x2 - x1) / 3)));
   if (s && (down ? x1 !== x2 : y1 !== y2)) {
     const [, a, b, c] = down ? handles(x1, y1 + s, x2, y2 - s, true) : handles(x1 + s, y1, x2 - s, y2, false);
     const [run, to] = down ? ["V", y2] : ["H", x2];
