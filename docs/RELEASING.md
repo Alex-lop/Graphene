@@ -1,8 +1,38 @@
 # Releasing
 
-Publishing is driven by a git tag: push the tag, GitHub Actions builds and publishes to PyPI.
+Two things are published from here, each with a version of its own: the CLI (`graphene-map` on PyPI), by a tag; and
+the VS Code extension (a `.vsix` on a GitHub release, then the Marketplace and Open VSX). They no longer move
+together: the CLI is at 0.10.0 and the extension at 0.12.0. Nothing in this repository tags or releases by itself;
+each step below is yours.
 
-## Every release
+## Next: the extension 0.12.0, alone
+
+The CLI does not move. In order, one line each:
+
+1. On the branch, before you merge: date the 0.12.0 headings in `CHANGELOG.md` and `editors/vscode/CHANGELOG.md`.
+2. Merge the pull request once its checks are green, then bring `main` home: `git switch main && git pull`.
+3. Check the secrets are there (`gh secret list` shows `VSCE_PAT` and `OVSX_PAT`); if not, do "First time only"
+   under the extension, below, first.
+4. Build the file the README downloads:
+
+   ```sh
+   (cd editors/vscode && npm ci && npm run package)
+   ```
+
+5. Make the release it lives on. Publishing it starts `publish-vscode.yml`, which checks the tag against
+   `package.json` and publishes to the Marketplace and Open VSX:
+
+   ```sh
+   gh release create v0.12.0 --target main --title "Graphene for VS Code 0.12.0" --notes "The extension's changelog: editors/vscode/CHANGELOG.md" editors/vscode/graphene-0.12.0.vsix
+   ```
+
+6. Watch it: `gh run watch`.
+7. The new tag can also start `release.yml`, the CLI's, which would build 0.10.0 again: cancel it before its
+   upload, `gh run list --workflow release.yml -L 1` then `gh run cancel <id>`. Left alone, PyPI refuses a version
+   it has and the run goes red; nothing changes there.
+8. Look at both pages once (below), and try the README's two install lines in a throwaway editor.
+
+## The CLI, every release
 
 1. Bump the version in three places, and keep them identical (then `uv lock`):
    - `version` in `pyproject.toml`
@@ -17,8 +47,8 @@ Publishing is driven by a git tag: push the tag, GitHub Actions builds and publi
 
    ```sh
    git push origin main
-   git tag v0.9.0
-   git push origin v0.9.0
+   git tag v<version>
+   git push origin v<version>
    ```
 
 4. Watch the run:
@@ -39,19 +69,15 @@ Publishing is driven by a git tag: push the tag, GitHub Actions builds and publi
    leave it where it is, fix main, bump to the next version and tag that. The changelog keeps the skipped version's
    heading and says it was never published.
 
-5. When the run is green, make the GitHub release for the tag, with the VS Code extension built from the same
-   commit attached (its version is in `editors/vscode/package.json`; the extension's README sends people here
-   for it):
+5. When the run is green, make the GitHub release for the tag:
 
    ```sh
-   (cd editors/vscode && npm ci && npm run package)
-   gh release create v0.9.0 --title "Graphene 0.9.0" --notes-file dev/launch/release-notes.md \
-     editors/vscode/graphene-0.9.0.vsix
+   gh release create v<version> --title "Graphene <version>" --notes-file dev/launch/release-notes.md
    ```
 
-   Publishing the release starts `publish-vscode.yml`: it builds the `.vsix` again from the tag and publishes
-   that one file to the Marketplace and to Open VSX. Watch it with `gh run watch`. It refuses a release whose tag
-   is not the extension's version, so bump the extension (below) before you tag.
+   Attach no `.vsix` to a CLI release while the two versions differ: publishing a release starts
+   `publish-vscode.yml`, which refuses a tag that is not the extension's version. The extension has its own
+   release (above).
 
 ## The VS Code extension
 
@@ -61,11 +87,11 @@ Publishing is driven by a git tag: push the tag, GitHub Actions builds and publi
    names its `.vsix` after that version):
 
    ```sh
-   (cd editors/vscode && npm version 0.9.0 --no-git-tag-version)
+   (cd editors/vscode && npm version 0.12.0 --no-git-tag-version)
    ```
 
 2. Write its entry in `editors/vscode/CHANGELOG.md`, two lines at most a line.
-3. Commit with the CLI's bump. The release publishes it (above). To publish without a release:
+3. Commit it. Its own release publishes it (above). To publish without a release:
 
    ```sh
    gh workflow run publish-vscode.yml --ref main
