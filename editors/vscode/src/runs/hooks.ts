@@ -1,0 +1,64 @@
+// What a session Graphene starts tells it, and what Graphene notes itself: one file of lines a run, read whole
+// from its start, so a run's state never depends on memory (schedule.ts folds it). The session's side is hooks
+// passed with `--settings <file>`, for that session alone: nothing in the person's own settings changes. Each hook
+// appends the JSON Claude Code gives it on stdin, with the time, and exits 0 whatever happens, so a hook that fails
+// never stops or slows the session (Claude Code 2.1.332, checked in a scratch repository on 28 November).
+// Pure but for the two writers at the end.
+import { appendFile, writeFile } from "node:fs/promises";
+
+/** The events that say what a session is doing. PermissionRequest comes the moment a prompt is on screen;
+ *  Notification (`permission_prompt`) some seconds later; a tool's Pre/Post or a new prompt says it was answered
+ *  and the work goes on; Stop ends its turn; SessionEnd ends the session. SubagentStop is left out: it comes for
+ *  Claude Code's own prompt suggestion too, and a step's agents are read from their transcripts. */
+export const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification", "Stop", "SessionEnd"] as const;
+
+/** A string as one word for a POSIX shell. */
+export const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** The settings a session Graphene starts is given: one hook an event, each appending a line to `file`. */
+export function hookSettings(file: string): { hooks: Record<string, unknown> } {
+  const command = `{ printf '{"at":"%s","e":%s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat)"; } 2>/dev/null >> ${quote(file)}; exit 0`;
+  return { hooks: Object.fromEntries(EVENTS.map((e) => [e, [{ matcher: "", hooks: [{ type: "command", command, timeout: 5 }] }]])) };
+}
+
+/** What Graphene notes itself: a step's session started (or was resumed) and where, a step that could not start,
+ *  its terminal closed, its check's result, a click on a step that leaves, a merge, the goal's check. */
+export type Own =
+  | { kind: "start"; step: string; session: string; worktree: string; branch: string; resume?: boolean }
+  | { kind: "failed"; step: string; line: string }
+  | { kind: "closed"; session: string }
+  | { kind: "stopped"; step: string }
+  | { kind: "check"; session: string; ok: boolean; line: string }
+  | { kind: "approve"; step: string }
+  | { kind: "merged"; step: string; ok: boolean; line: string }
+  | { kind: "goal"; ok: boolean | null; line: string };
+
+/** One line of the file: what a session said through a hook, or what Graphene noted. */
+export type Ev =
+  | { at: string; hook: string; session: string; type: string; last: string }
+  | ({ at: string; hook?: undefined } & Own);
+
+/** The file's lines, in order; a line cut short or not JSON is passed over. */
+export function parseEvents(text: string): Ev[] {
+  const out: Ev[] = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let j: any;
+    try { j = JSON.parse(line); } catch { continue; }
+    if (!j || typeof j !== "object") continue;
+    const at = typeof j.at === "string" ? j.at : "";
+    if (j.e && typeof j.e === "object" && typeof j.e.hook_event_name === "string") {
+      const e = j.e;
+      out.push({ at, hook: e.hook_event_name, session: String(e.session_id ?? ""), type: String(e.notification_type ?? e.reason ?? ""), last: typeof e.last_assistant_message === "string" ? e.last_assistant_message : "" });
+    } else if (j.g && typeof j.g === "object" && typeof j.g.kind === "string") out.push({ at, ...j.g });
+  }
+  return out;
+}
+
+/** Notes a thing Graphene did, as one line. */
+export const note = (file: string, own: Own, at = new Date().toISOString()): Promise<void> =>
+  appendFile(file, JSON.stringify({ at, g: own }) + "\n");
+
+/** Writes the settings file a run's sessions are given. */
+export const writeSettings = (settingsFile: string, eventsFile: string): Promise<void> =>
+  writeFile(settingsFile, JSON.stringify(hookSettings(eventsFile)));
