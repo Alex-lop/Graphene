@@ -219,12 +219,19 @@ function hugged(s: StateX, t: TaskX): number {
   return fh + SUB_H;
 }
 
+/** The room over a card for its badge, at the level asked for: none without one. */
+const aboveOf = (s: StateX, t: TaskX, lv: Level): number =>
+  lv === "full" ? (badgeOf(s, t) ? badgeRoom(badgeOf(s, t)!) : 0) : canvasCard && rowBadge(s, t) ? ROW_BADGE + 6 : 0;
+/** Laid downward, the room over the first step past the line for its badge: the gate's pill on the region's top
+ *  edge stands over that badge, never on it (`away`, `gates`). */
+const awayLift = (s: StateX, lv: Level): number => { const t = s.tasks.find((x) => x.leaves); return t ? aboveOf(s, t, lv) : 0; };
+
 function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; goal: string | null } {
   const w = DIMS[lv].w, h = DIMS[lv].h; // a card's own box, at the level asked for
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" ? (badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) : canvasCard && rowBadge(s, t) ? { above: ROW_BADGE + 6 } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(aboveOf(s, t, lv) ? { above: aboveOf(s, t, lv) } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -644,17 +651,17 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
-  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY;
+  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY, lift = here ? 0 : awayLift(s, lv);
   if (here) lay.height = Math.max(lay.height, tall + AWAY_TOP + 24);
   leaving.forEach((t, i) => {
     const x = here ? here + room.gate - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
     // centred, on the main row's axis, so the line into it is straight
     const mid = lay.axis !== undefined ? lay.axis - port - (tall - h) / 2 : (lay.height - tall) / 2;
-    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP) + i * (h + d.gapY);
+    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP + lift) + i * (h + d.gapY);
     lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h, rank: lay.ranks, band: "" };
   });
   if (leaving.length) lay.ranks += 1;
-  if (!here && leaving.length) lay.height += AWAY_TOP + tall + 24;
+  if (!here && leaving.length) lay.height += AWAY_TOP + lift + tall + 24;
   return { lay, g, here, awayW, gapX: d.gapX, gate: room.gate };
 }
 
@@ -1063,7 +1070,7 @@ function away(s: StateX, here: number, awayW: number): { x: number; y: number; w
   if (here) return { x: here + gate - 8, y: 8, w: awayW, h: lay.height - 16 };
   const ys = s.tasks.filter((t) => t.leaves && lay!.boxes[t.id]).map((t) => lay!.boxes[t.id]!.y);
   if (!ys.length) return null;
-  const y = Math.min(...ys) - AWAY_TOP + 8;
+  const y = Math.min(...ys) - awayLift(s, level) - AWAY_TOP + 8;
   const inset = canvasCard ? EDGE : 8; // a session's or a run's page: 24 px clear of the window, as its other frames
   return { x: inset, y, w: lay.width - 2 * inset, h: lay.height - 8 - y };
 }
