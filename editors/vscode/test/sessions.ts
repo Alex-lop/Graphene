@@ -16,6 +16,7 @@ export async function read(file: string, agent: Found["agent"] = "claude"): Prom
   const f = new Follow(found(file, agent));
   await f.read();
   f.model.touched = 0; // a fixture is not a file being written: when it was checked out says nothing of its session
+  for (const s of f.model.sides.values()) s.touched = 0; // nor of its agents
   return f.model;
 }
 export const scratch = () => mkdtempSync(path.join(os.tmpdir(), "graphene-sessions-"));

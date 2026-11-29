@@ -220,3 +220,25 @@ test("an agent its note says finished is over, though its last line says nothing
   m.sides.get("z")!.meta = { type: "general-purpose", description: "", model: "", effort: "", background: true, finished: true, parent: "", call: "a" };
   assert.equal(subOver(m, m.subs[0]!), true);
 });
+
+test("an agent's note is read until it says finished; with none, its transcript alone says what it did", async () => {
+  const dir = scratch(), file = path.join(dir, "s9.jsonl"), sub = path.join(dir, "s9", "subagents");
+  mkdirSync(sub, { recursive: true });
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s9", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } })
+    + line({ type: "assistant", message: { id: "m1", stop_reason: "tool_use", content: [{ type: "tool_use", id: "c1", name: "Agent", input: { description: "Look", prompt: "look around" } }] } })
+    + line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "launched" }] }, toolUseResult: { isAsync: true, status: "async_launched", agentId: "q1" } }));
+  writeFileSync(path.join(sub, "agent-q1.jsonl"), line({ type: "user", isSidechain: true, agentId: "q1", message: { role: "user", content: "look around" } })
+    + line({ type: "assistant", isSidechain: true, agentId: "q1", message: { id: "m2", stop_reason: "tool_use", content: [{ type: "tool_use", id: "b1", name: "Bash", input: { command: "ls" } }] } }));
+  const f = new Follow({ agent: "claude", file, id: "s9", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const side = f.model.sides.get("q1")!;
+  assert.deepEqual([side.meta, side.prompt, side.touched > 0, subOver(f.model, f.model.subs[0]!)], [null, "look around", true, false]); // a missing note: not finished, not lost
+  writeFileSync(path.join(sub, "agent-q1.meta.json"), JSON.stringify({ agentType: "Explore", description: "Look", toolUseId: "c1", requestShape: "background", model: "haiku", effort: "low", finished: false }));
+  assert.ok(await f.read());
+  assert.deepEqual([side.meta?.type, side.meta?.effort, side.meta?.background, side.call, subOver(f.model, f.model.subs[0]!)], ["Explore", "low", true, "c1", false]);
+  writeFileSync(path.join(sub, "agent-q1.meta.json"), JSON.stringify({ agentType: "Explore", toolUseId: "c1", finished: true }));
+  assert.ok(await f.read());
+  assert.equal(subOver(f.model, f.model.subs[0]!), true);
+  rmSync(dir, { recursive: true });
+});
