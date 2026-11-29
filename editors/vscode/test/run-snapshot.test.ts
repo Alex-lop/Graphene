@@ -80,7 +80,10 @@ test("a step's session folds in: its receipt on the step's card, its agents as c
   assert.equal(s1.card?.sent?.prompt, "do s1, whole", "and still says what the step was sent");
   const agents = s.tasks.filter((t) => t.card?.kind === "subagent" || t.card?.kind === "workflow");
   assert.ok(agents.length > 0);
-  for (const a of agents) assert.ok(s.edges.some(([x, y]) => x === "r1/s1" && y === a.id), `${a.id} hangs under the step`);
+  // under the step itself, or under the card that launched it: a workflow's agents fan out from the workflow's card
+  const under = (id: string, seen = new Set<string>()): boolean => s.edges.some(([x, y]) => y === id && !seen.has(x) && (x === "r1/s1" || under(x, seen.add(id))));
+  for (const a of agents) assert.ok(under(a.id), `${a.id} hangs under the step`);
+  assert.ok(agents.some((a) => s.edges.some(([x, y]) => x === "r1/s1" && y === a.id)), "the agents the step launched itself hang from it directly");
   assert.ok(!s.tasks.some((t) => t.id === `${m.id.slice(-12)}/r1`), "its first request card is the step's own");
   assert.ok(s.edges.every(([x, y]) => s.tasks.some((t) => t.id === x) && s.tasks.some((t) => t.id === y)), "no line to a card that is not drawn");
 });
