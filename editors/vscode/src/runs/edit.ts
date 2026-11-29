@@ -183,6 +183,11 @@ export const goalDue = (run: Run): boolean => {
   return Boolean(run.check) && !run.checked && here.length > 0 && here.every((s) => s.merged || (!run.base && s.state === "done"));
 };
 
+/** What a step that leaves says as it is let go before the whole goal's check has passed: one line, and it goes
+ *  all the same (nothing holds it); "" when the check passed, or the plan names none. */
+export const goesUnchecked = (run: Pick<Run, "check" | "checked">): string =>
+  !run.check || run.checked === "passed" ? "" : `it goes though the whole goal's check ${run.checked === "failed" ? "failed" : run.checked === "running" ? "is still running" : "has not run"}`;
+
 /** The whole goal's check on its own, as a run is folded again (after a merge, or a step done outside git): once a
  *  run, `asked` the runs it was asked of in this window, so two folds that come together do not run it twice. */
 export function goalOnItsOwn(l: Pick<Acts, "checkGoal">, run: Run, asked: Set<string>): Promise<Run> | null {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { add, answer, checkRun, drop, editPrompt, goalDue, goalOnItsOwn, launchAct, runOfPage, link, pageEdit, planFromText, planText, rename, runEdit, stepOf, unlink, withPlan, type Acts, type FromRunPage } from "../src/runs/edit.ts";
+import { add, answer, checkRun, drop, editPrompt, goalDue, goesUnchecked, goalOnItsOwn, launchAct, runOfPage, link, pageEdit, planFromText, planText, rename, runEdit, stepOf, unlink, withPlan, type Acts, type FromRunPage } from "../src/runs/edit.ts";
 import { drafted, type Plan, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
@@ -204,4 +204,11 @@ test("a step whose words push leaves: a prompt edited, a check set, a step added
   assert.match(planText(kept), /## s4 · step s4\n[^#]*leaves: no\n/); // the person's no is kept through Edit as text
   assert.equal((planFromText(planText(kept)) as Plan).steps[3]!.leaves, false);
   assert.equal(checkRun({ type: "run", act: "leaves", id: "r1/s4", value: "yes" }, r), null);
+});
+
+test("a step that leaves let go before the whole goal's check passed says so in one line, and goes", () => {
+  assert.equal(goesUnchecked({ check: "pytest -q", checked: "" }), "it goes though the whole goal's check has not run");
+  assert.equal(goesUnchecked({ check: "pytest -q", checked: "failed" }), "it goes though the whole goal's check failed");
+  assert.equal(goesUnchecked({ check: "pytest -q", checked: "passed" }), "");
+  assert.equal(goesUnchecked({ check: null, checked: "" }), "");
 });

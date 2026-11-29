@@ -13,7 +13,7 @@ import { checkPage } from "../sessions/acts.ts";
 import { Follow } from "../sessions/follow.ts";
 import { Page, type Hub } from "../sessions/hub.ts";
 import type { Model } from "../sessions/model.ts";
-import { checkRun, goalOnItsOwn, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
+import { checkRun, goalOnItsOwn, goesUnchecked, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
 import { terminalOf, type Host, type Launcher } from "./launch.ts";
 import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
@@ -270,6 +270,8 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
       for (const s of refused) void vscode.window.showWarningMessage(`Graphene: ${s.title}: ${s.conflict}.`);
       // what the steps will meet first (a folder Claude Code does not trust yet, changes not committed): said once, on Run
       if (m.act === "run" && next?.note) void vscode.window.showInformationMessage(`Graphene: ${next.note}.`);
+      const unchecked = m.act === "approve" ? goesUnchecked(run) : "";
+      if (unchecked) void vscode.window.showWarningMessage(`Graphene: ${run.steps.find((s) => s.id === stepOf(run, m.id))?.title ?? "the step"}: ${unchecked}.`);
     } catch (e) { void vscode.window.showErrorMessage(`Graphene: ${(e as Error).message}`); }
   }
 
