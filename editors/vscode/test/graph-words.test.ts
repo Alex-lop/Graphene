@@ -573,3 +573,12 @@ test("the Cost bar: reading, writing and what was written to the cache, in share
   assert.equal(costParts(null), null);
   assert.equal(costParts({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }), null);
 });
+
+test("a run's header: its goal and its own stepper, never a session's line", () => {
+  const run = parseState(readFileSync(new URL("./fixtures/run-working.json", import.meta.url), "utf8")) as StateX;
+  const h = headerFor(run);
+  assert.equal(h.goal, "Add CSV export of the visible rows");
+  assert.equal(h.auto, "");
+  assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working · 1 needs you", "Review"]);
+  assert.equal(totalsLine(run.totals!), "1 done · 1 working · 2 waiting · 1 needs you · 109k tokens · ≈$0.54");
+});

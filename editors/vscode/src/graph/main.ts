@@ -4,15 +4,15 @@
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
 import { curve, curveHits, DOWN, flip, layout, modeFor, rounded, route, routeDown, spread, step, type Box, type Edge, type Layout, type Point } from "../layout.ts";
-import { autoLine, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
+import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark } from "./marks.ts";
 import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
-         filesChip, forkActs, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
-         planningLine, PROVES_NOTHING, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
+         ESTIMATE, filesChip, forkActs, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
+         planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
@@ -467,7 +467,7 @@ function header(s: StateX, blank: boolean) {
   $("auto").dataset.status = !s.sessions ? "" : doing.includes("needs you") ? "needs you" : doing.includes("working") ? "working" : "idle";
   document.body.dataset.source = s.sessions ? "sessions" : "plan";
   // one pipeline, the plan first: Plan, Run, Review; none before there is a plan to be at a stage of
-  $("pipe").hidden = !s.tasks.length || !h.stages.length; // a page of sessions has no stages: nothing there is started
+  $("pipe").hidden = (!s.tasks.length && !s.runInfo) || !h.stages.length; // a page of sessions has no stages: nothing there is started
   $("stages").replaceChildren(...h.stages.map((st, i) => {
     const stage = div(`stage ${st.at}`);
     stage.setAttribute("role", "listitem");
@@ -479,6 +479,20 @@ function header(s: StateX, blank: boolean) {
   }));
   // a narrow tab cuts the stage's note to its room: a note cut (`6…`) says nothing, so it goes, and the names stay
   for (const note of Array.from($("stages").querySelectorAll("small"))) if (note.scrollWidth > note.clientWidth) note.hidden = true;
+  // a run's switch, as the canvas has it beside the stepper: until Run is pressed, and while it runs
+  const pause = $("b-pause"), r = s.runInfo;
+  pause.hidden = !r || r.stage === "review" || Boolean(s.replay);
+  pause.setAttribute("aria-checked", String(r?.stopAfterPlan ?? true));
+  // the page's totals, at the header's right: each number bold, the cost an estimate that says so (≈, its hover)
+  const totals = $("totals"), parts = s.totals ? totalsParts(s.totals, !free(s)) : [];
+  totals.hidden = !parts.length;
+  totals.replaceChildren(...parts.flatMap((p, i) => {
+    const b = document.createElement("b");
+    b.textContent = p.n;
+    if (p.hover) b.title = p.hover;
+    return [...(i ? [" · "] : []), b, ...(p.words ? [` ${p.words}`] : [])];
+  }));
+  totals.title = s.totals ? `${totalsLine(s.totals, !free(s))}${parts.some((p) => p.hover) ? ` (≈: ${ESTIMATE})` : ""}` : "";
   for (const [id] of HEADER_ACTS) $(id).hidden = replaying(); // a replay is watched: nothing acts on a plan, or outside it
   $("b-session").hidden = !s.sessions; // a page of sessions takes another, as a band of its own
   if (blank) $("b-add").hidden = true; // the notice's own Add task is the act then
@@ -2696,6 +2710,22 @@ function wire() {
   stages.id = "stages";
   stages.setAttribute("role", "list");
   stages.setAttribute("aria-label", "Plan, Run, Review");
+  // a run's Stop after the plan: on, the plan waits for Run (the host keeps it, runs/)
+  const pause = pipe.appendChild(document.createElement("button"));
+  pause.id = "b-pause";
+  pause.className = "quiet switch";
+  pause.setAttribute("role", "switch");
+  pause.hidden = true;
+  pause.title = "On: the plan is drawn and waits for Run. Off: it runs once it is drawn";
+  pause.append(document.createElement("i"), STOP_AFTER);
+  pause.addEventListener("click", () => {
+    const on = pause.getAttribute("aria-checked") !== "true";
+    pause.setAttribute("aria-checked", String(on));
+    api.postMessage({ type: "act", act: "stopAfterPlan", id: state?.runInfo?.id ?? "", value: on });
+  });
+  const totals = div("", undefined, document.querySelector("header")!); // the page's totals, at its right (`header`)
+  totals.id = "totals";
+  totals.hidden = true;
   $("hint").setAttribute("aria-live", "polite"); // the news is read out (`hint`): a hand-back, a task to review
   api.postMessage({ type: "ready" });
 }
