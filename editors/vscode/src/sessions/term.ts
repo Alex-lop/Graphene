@@ -124,8 +124,9 @@ export function ancestors(pid: number, table: ReadonlyMap<number, number>): numb
 }
 
 /** The command that takes a session up again in a terminal, or "" for an id that is not one: the id is a file's
- *  name, and only letters, digits and dashes go on a shell's line. */
-export function resumeLine(agent: "claude" | "codex", id: string): string {
+ *  name, and only letters, digits and dashes go on a shell's line. `claude`: how Claude Code is started, as a run
+ *  starts it (the setting's program, else `command claude`, which passes over a shell function of that name). */
+export function resumeLine(agent: "claude" | "codex", id: string, claude = "claude"): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{5,80}$/.test(id)) return "";
-  return agent === "codex" ? `codex resume ${id}` : `claude --resume ${id}`;
+  return agent === "codex" ? `codex resume ${id}` : `${claude} --resume ${id}`;
 }

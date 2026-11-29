@@ -15,6 +15,10 @@ import { forkLine } from "./fork.ts";
 import { readerOf, type Found } from "./find.ts";
 import { Tail } from "./tail.ts";
 import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term, trim } from "./term.ts";
+import { claudeSetting } from "../runs/planner.ts";
+
+/** Claude Code as a run starts it: `graphene.runs.claude`, else `command claude`. */
+const claudeLine = (): string => claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude")).line;
 
 /** Every process, its parent and its command line, as `ps` lists them; none where there is no `ps` (Windows), or
  *  it fails. */
@@ -164,9 +168,9 @@ export class Terminals {
     // resumed here already, and that terminal is still there: shown, never a second writer beside it
     const was = this.resumed.get(found.file);
     if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return was; }
-    const line = resumeLine(found.agent, found.id);
+    const line = resumeLine(found.agent, found.id, claudeLine());
     if (!line) return undefined;
-    const term = vscode.window.createTerminal({ name: line.split(" ").slice(0, 2).join(" "), cwd: found.cwd });
+    const term = vscode.window.createTerminal({ name: found.agent === "codex" ? "codex resume" : "claude --resume", cwd: found.cwd });
     this.resumed.set(found.file, term);
     term.show();
     term.sendText(line, true);
@@ -202,7 +206,7 @@ export class Terminals {
     const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
     this.talks.set(agent, term);
     term.show();
-    term.sendText(resumeLine("claude", id), true);
+    term.sendText(resumeLine("claude", id, claudeLine()), true);
     return { file, no: "" };
   }
   private readonly talks = new Map<string, vscode.Terminal>(); // an agent's transcript -> the terminal it is talked to in

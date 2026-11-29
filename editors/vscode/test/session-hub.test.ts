@@ -223,7 +223,7 @@ test("Talk to this agent opens its conversation in a terminal and no page for th
   assert.equal(readFileSync(path.join(dir, forks[0]!), "utf8"), `${forkLines(readFileSync(agentFile, "utf8").split("\n"), id).join("\n")}\n`, "read and written a line at a time, the same lines");
   assert.equal(statSync(path.join(dir, forks[0]!)).mode & 0o777, 0o600, "readable by its owner only, as Claude Code's own session files");
   const term = terminals.at(-1)!;
-  assert.deepEqual(term.typed, [`claude --resume ${id}`]);
+  assert.deepEqual(term.typed, [`command claude --resume ${id}`]); // as a run starts it: past a shell function called claude
   await h.scan(); await settle();
   assert.equal(vscode.panels.length, 1, "no page of its own for the copy: the person has it in the terminal");
   h.stop();
