@@ -248,11 +248,12 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
   return { verdict: "unseen", why: c.exit === null ? "its exit code was not recorded" : "its output has no summary, and the exit code is another command's" };
 }
 
-/** How a command's output sums up a test or check it ran, in that tool's own words (`ℹ pass 12, ℹ fail 0`, `Ran 3
- *  tests in 0.001s, OK`): a failure first; "" where it runs no tool known here, or its output sums nothing up. */
-export function summary(command: string, out: string): string {
+/** How a command's output sums up the tests or checks it ran, in each tool's own words (`ℹ pass 12, ℹ fail 0`, `Ran 3
+ *  tests in 0.001s, OK`): the first failure, else the last pass; "" for either where it runs no tool known here, or
+ *  its output sums nothing up. */
+export function summary(command: string, out: string): { failed: string; passed: string } {
   const said = commands(command).map((p) => TOOLS.find((t) => t.is.test(bare(p.text).text))?.says(out) ?? {});
-  return said.find((s) => s.failed)?.failed ?? said.find((s) => s.passed)?.passed ?? "";
+  return { failed: said.find((s) => s.failed)?.failed ?? "", passed: said.filter((s) => s.passed).at(-1)?.passed ?? "" };
 }
 
 /** A file that looks like a test's, by its name or its folder. */

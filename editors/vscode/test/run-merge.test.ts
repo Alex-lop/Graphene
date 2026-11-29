@@ -74,6 +74,8 @@ test("a check keeps its last line, says a failure, and is killed by its pid afte
   assert.equal(node.line, "ℹ pass 1, ℹ fail 0");
   assert.match(node.tail.at(-1)!, /duration_ms/);
   writeFileSync(join(dir, "b.test.mjs"), 'import { test } from "node:test";\ntest("two", () => { throw new Error("no"); });\n');
+  assert.equal((await runCheck("node --test a.test.mjs && test -f CHANGELOG.md", dir)).line, "it exited 1, though its tests say ℹ pass 1, ℹ fail 0",
+               "a check that failed after its tests passed never reads as a pass");
   assert.equal((await runCheck("node --test", dir)).line, "ℹ fail 1");
   if (ctx !== undefined) process.env.NODE_TEST_CONTEXT = ctx;
   const t0 = Date.now();
