@@ -6,8 +6,9 @@ import type { State } from "../state.ts";
 /** addSession: another of the folder's sessions onto this page (the host asks which). takeOff: a session off it.
  *  terminal: a card's terminal, or its transcript's tail. resume: a session, in a terminal of the editor's.
  *  openFile: a file a card changed, as its diff (`file` is one the card names). replay: the recorded session
- *  the extension carries, on an empty page. newRun: New run…, from an empty page. */
-export const PAGE_ACTS = ["addSession", "takeOff", "terminal", "resume", "openFile", "replay", "newRun"] as const;
+ *  the extension carries, on an empty page. newRun: New run…, from an empty page. talk: an agent's card, its
+ *  conversation copied into a session of its own and taken up in a terminal (fork.ts). */
+export const PAGE_ACTS = ["addSession", "takeOff", "terminal", "resume", "openFile", "replay", "newRun", "talk"] as const;
 export type PageAct = (typeof PAGE_ACTS)[number];
 export type FromPage = { type: "ready" } | { type: "act"; act: PageAct; id: string; file?: string };
 
@@ -26,5 +27,6 @@ export function checkPage(m: unknown, s: Drawn | null): FromPage | null {
   const card = s?.tasks.find((t) => t.id === id && t.card);
   if (!card) return null;
   if (act === "terminal") return { type: "act", act, id };
+  if (act === "talk") return card.card!.kind === "subagent" || card.card!.side ? { type: "act", act, id } : null;
   return typeof r.file === "string" && card.changed.includes(r.file) ? { type: "act", act, id, file: r.file } : null;
 }

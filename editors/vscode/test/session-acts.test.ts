@@ -25,6 +25,12 @@ test("a page's message is an act it knows, about a card or a session it draws, a
     assert.equal(checkPage(bad, s), null, JSON.stringify(bad));
   }
   assert.equal(checkPage({ type: "act", act: "terminal", id: card.id }, null), null); // nothing drawn yet: nothing to act on
+  // talk: only an agent's card has a conversation of its own to talk to
+  const one = parseState(readFileSync(new URL("./fixtures/session.json", import.meta.url), "utf8"));
+  const agent = one.tasks.find((t) => t.card?.kind === "subagent")!, request = one.tasks.find((t) => t.card?.kind === "request")!;
+  assert.deepEqual(checkPage({ type: "act", act: "talk", id: agent.id }, one), { type: "act", act: "talk", id: agent.id });
+  assert.equal(checkPage({ type: "act", act: "talk", id: request.id }, one), null);
+  assert.equal(checkPage({ type: "act", act: "talk", id: one.sessions![0]!.id }, one), null);
 });
 
 test("a session gets a page when it begins or writes while the window is open, once, and never for what was there before", () => {
