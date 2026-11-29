@@ -769,6 +769,12 @@ body.vscode-high-contrast #b-pause[aria-checked="true"] i, body.vscode-high-cont
 header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 @media (prefers-reduced-motion: reduce) { #b-pause i, #b-pause i::after { transition: none; } }
 @media (max-width: 700px) { #b-pause { font-size: 12px; } #totals { font-size: 12px; } }
+/* a run's page at 680: its third row, what needs you flush left and the totals flush right, at every stage */
+@media (max-width: 700px) {
+  body[data-run] header::before { content: ""; order: 7; flex-basis: 100%; }
+  body[data-run] #need { margin-left: 0; }
+  body[data-run] header:has(#need) #totals { margin-left: auto; }
+}
 /* a card's pane (cardPane): what it was sent, whole and scrollable; its file tree; its tokens */
 .pr-text { margin: 0; max-height: min(46vh, 420px); overflow: auto; padding: 8px 10px; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--fg); }
