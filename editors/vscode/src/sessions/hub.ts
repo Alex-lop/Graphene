@@ -387,7 +387,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     // an agent's card, its own transcript: one not written yet is waited for, as the page names it once it is
-    const agent = follow.found.agent === "claude" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too
+    const agent = follow.found.agent !== "codex" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too; Codex writes none a file
     const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
     const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
@@ -406,7 +406,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     const file = (card.side && follow.model.sides.get(card.side)?.file) || "";
-    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage(follow.found.agent === "codex" ? "Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one." : "Only a Claude Code agent can be talked to.");
+    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage(follow.found.agent === "codex" ? "Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one." : "Only a Claude Code agent can be talked to: Cursor takes its agent's session up in its own chat, and no command opens one.");
     if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
     try {
       const { file: fork, no } = await this.terminals.talk(file, follow.found, task.title);

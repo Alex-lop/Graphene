@@ -227,14 +227,21 @@ export function sidesOf(m: Model, s: Sub): Side[] {
     return run ? all.filter((x) => x.run === run) : [];
   }
   const id = str(s.call.more.agentId), prompt = str(s.call.input.prompt);
-  const one = (id && m.sides.get(id)) || all.find((x) => x.call === s.id) || (prompt ? all.find((x) => !x.run && !x.call && x.prompt === prompt) : undefined);
+  // by its prompt: two calls of the same words each take a file of their own, the calls' order matched to the files'
+  // ponytail: two files that began in the same minute on the same words are told apart by the order they were read
+  const same = () => m.subs.filter((x) => x.kind === "subagent" && str(x.call.input.prompt) === prompt).indexOf(s);
+  const byPrompt = () => all.filter((x) => !x.run && !x.call && x.prompt === prompt).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))[same()];
+  const one = (id && m.sides.get(id)) || all.find((x) => x.call === s.id) || (prompt ? byPrompt() : undefined);
   return one ? [one] : [];
 }
 
 /** Whether a launched subagent or workflow is over: its call answered and not left running behind the request,
  *  or its own thread at its end. A workflow launched in the background says its end nowhere in the session's
- *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. */
-export function subOver(m: Model, s: Sub): boolean {
+ *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. A Cursor
+ *  subagent's call is answered as it is made (no result is written): it is over at its own file's turn's end, or,
+ *  launched in the foreground, with its request (`over`); with no file of its own, with its request. */
+export function subOver(m: Model, s: Sub, over = true): boolean {
+  if (m.agent === "cursor") { const x = sidesOf(m, s)[0]; return x ? x.ended || (over && s.call.more.isAsync !== true) : over; }
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;
   if (RUN_OVER.includes(s.status)) return true; // an agent cut off in it never ends: the run's record says it is over
