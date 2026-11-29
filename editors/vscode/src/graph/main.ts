@@ -1264,7 +1264,8 @@ function drawCompact(grp: SVGGElement, c: { title: string; hover: string; mark: 
  *  card has no halo: its turning mark and its moving edge say it works. The box's 1 px border is drawn half a pixel
  *  in, on a pixel's middle: on a whole one it was two half-grey pixels at 100%, a soft edge on a 1x screen. */
 function frame(grp: SVGGElement, h: number, chosen: boolean, w = BOX_W, rx = 11.5) {
-  if (chosen) grp.appendChild(el("rect", { class: "ring", x: -5, y: -5, width: w + 10, height: h + 10, rx: rx + 4.5 }));
+  const o = canvasCard ? 2 : 5; // the canvas's ring hugs its card: 6 px clear of the badge over it and the line under it
+  if (chosen) grp.appendChild(el("rect", { class: "ring", x: -o, y: -o, width: w + 2 * o, height: h + 2 * o, rx: rx + o - 0.5 }));
   grp.appendChild(el("rect", { class: "box", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx }));
 }
 
@@ -1380,7 +1381,8 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
   }
   const leaves = Boolean(t.card && t.leaves && !t.command && !filesLine(t).text); // a step that leaves: a neutral tile with an arrow out
   tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : leaves ? { ...by, kind: "out", mark: "↗" } : by);
-  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - TEXT_X - 16, 3).childElementCount; // whole: a third line before a word is cut
+  // whole (a third line before a word is cut), 16 px clear of the corner mark's left edge
+  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - 12.5 - 16 - TEXT_X, 3).childElementCount;
   const right = BOX_W - 12;
   let x = TEXT_X, y = 18 * lines + 16, rows = 0;
   const chip = (kind: string, glyph: string, words: string, bad = "") => {
