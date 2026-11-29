@@ -10,7 +10,7 @@ import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark } from "./marks.ts";
-import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
+import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
@@ -2127,20 +2127,21 @@ function receiptParts(body: HTMLElement, t: TaskX, r: Receipt | null) {
   }
   if (r.flags.length) {
     const look = part(body, "Worth a second look", String(r.flags.length));
-    // the three most worth a look (the receipt ranks them), the rest folded behind a count, opened on a click
-    const more = r.flags.length > 3 ? document.createElement("button") : null;
-    for (const [i, f] of r.flags.entries()) {
-      const row = div("rc-flag", undefined, look);
-      row.hidden = i >= 3;
+    // the first of the three kinds most worth a look (the receipt ranks them), folded as the header's words fold
+    // them, every row opened on a click
+    const fold = flagsFold(r);
+    for (const f of r.flags) {
+      const row = div("rc-flag", undefined, look), shown = fold.shown.find((x) => x.flag === f);
+      row.hidden = !shown;
       div("rc-kind", f.guess ? `${f.kind} · a guess` : f.kind, row);
       code(f.line, row);
-      small(f.note, row);
+      small(shown?.note ?? f.note, row);
     }
-    if (more) {
+    if (fold.button) {
+      const more = look.appendChild(document.createElement("button"));
       more.className = "quiet rc-more";
-      more.textContent = `+${r.flags.length - 3} more`;
+      more.textContent = fold.button;
       more.addEventListener("click", () => { look.querySelectorAll<HTMLElement>(".rc-flag").forEach((row) => { row.hidden = false; }); more.remove(); });
-      look.append(more);
     }
   }
   if (!git || state?.replay) return;

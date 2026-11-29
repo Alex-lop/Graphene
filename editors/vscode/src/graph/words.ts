@@ -433,14 +433,25 @@ const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
  *  flags), each with how many times when more than once, then how many more: `force push · hard reset · delete ×3 ·
  *  +4 more`. Nothing for none. */
 export function flagsWords(r: Receipt): string {
-  const kinds = [...new Set(r.flags.map((f) => f.kind))], shown = kinds.slice(0, 3);
-  const words = shown.map((k) => {
-    const n = r.flags.filter((f) => f.kind === k).length;
+  const { shown, more } = flagsFold(r);
+  const words = shown.map(({ flag: { kind: k }, n }) => {
     const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force push" : FLAG_WORD[k];
     return n > 1 ? `${word} ×${n}` : word;
   });
-  const more = r.flags.filter((f) => !shown.includes(f.kind)).length;
   return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
+}
+
+/** How a receipt's flags fold, the same in a page's header and its pane: the first flag of each of the three kinds
+ *  most worth a look with how many of its kind there are, how many flags of other kinds are left (`+N more`), and
+ *  how many rows the pane keeps folded until a click (`more`, and the shown kinds' others). */
+export function flagsFold(r: Pick<Receipt, "flags">): { shown: { flag: Receipt["flags"][number]; n: number; note: string }[]; more: number; folded: number; button: string } {
+  const kinds = [...new Set(r.flags.map((f) => f.kind))].slice(0, 3);
+  const shown = kinds.map((k) => {
+    const flag = r.flags.find((f) => f.kind === k)!, n = r.flags.filter((f) => f.kind === k).length;
+    return { flag, n, note: n > 1 ? `${flag.note} · ${n - 1} more like it` : flag.note };
+  });
+  const more = r.flags.filter((f) => !kinds.includes(f.kind)).length, folded = r.flags.length - shown.length;
+  return { shown, more, folded, button: more ? `+${more} more` : folded ? `each of the ${r.flags.length}` : "" };
 }
 
 /** A receipt in a line: how many files, the tests (a failure with the run that decided it), what to look at. With

@@ -593,7 +593,7 @@ test("the Stop after the plan switch is set by the host's state, never by its ow
   assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
 });
 
-import { failedWords, flagsWords, receiptLine } from "../src/graph/words.ts";
+import { failedWords, flagsFold, flagsWords, receiptLine } from "../src/graph/words.ts";
 import type { Receipt } from "../src/state.ts";
 
 const UTC = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() + d.getTimezoneOffset() * 60_000); }; // the clock read as UTC, whatever the machine's zone
@@ -618,4 +618,11 @@ test("what is worth a second look: the three kinds most worth it in the receipt'
   assert.equal(flagsWords(r(f("outside the folder"), f("outside the folder"), f("force", "git commit --no-verify"), f("delete"), f("delete"), f("delete"), f("push"))), "a write outside the folder ×2 · force flag · delete ×3 · +1 more");
   assert.equal(flagsWords(r(f("push"))), "push");
   assert.equal(flagsWords(r()), "");
+  // the pane folds them as the header does: the first of each of those kinds, the same +N more, every row on a click
+  const many = r(...Array.from({ length: 6 }, () => f("outside the folder", "/elsewhere/a")), f("force", "git push -f"), ...Array.from({ length: 22 }, () => f("delete", "rm x")), ...Array.from({ length: 7 }, () => f("push")));
+  const fold = flagsFold(many);
+  assert.deepEqual([fold.shown.map((x) => [x.flag.kind, x.n]), fold.more, fold.folded, fold.button], [[["outside the folder", 6], ["force", 1], ["delete", 22]], 7, 33, "+7 more"]);
+  assert.ok(flagsWords(many).endsWith(fold.button));
+  assert.equal(flagsFold(r({ ...f("delete"), note: "it ran rm" }, f("delete"))).shown[0]!.note, "it ran rm · 1 more like it");
+  assert.deepEqual([flagsFold(r(f("delete"), f("delete"))).button, flagsFold(r(f("push"))).button], ["each of the 2", ""]); // nothing of another kind left, its others still folded
 });
