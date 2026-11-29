@@ -97,7 +97,7 @@ export const UNASKED = "the goal asked for a question and the plan has none";
  *  that writes the question into a step's prompt ("follow the user's answer") leaves nothing drawn and nobody asked. */
 export function unasked(goal: string, steps: readonly Pick<PlanStep, "questions">[]): string {
   const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,12}$/i.test(goal.slice(0, m.index)));
-  return asks && !steps.some((s) => s.questions.length) ? UNASKED : "";
+  return asks && steps.length && !steps.some((s) => s.questions.length) ? UNASKED : ""; // no step: no plan to say it of
 }
 
 /** What `claude -p --output-format json --json-schema` printed, as a Plan or one line: the structured answer is

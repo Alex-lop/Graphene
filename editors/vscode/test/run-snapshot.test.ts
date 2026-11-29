@@ -265,4 +265,6 @@ test("a plan without the question its goal asked for says so under the Plan stag
   assert.deepEqual([asked.plan.unasked, planAgain(asked)], ["", null], "it carries the question");
   assert.equal(runSnapshot({ ...bare, stage: "run" }, new Map(), NOW).runInfo!.plan.unasked, "", "once it runs, the plan is as it was sent");
   assert.equal(runSnapshot({ ...bare, planner: { ...bare.planner, ended: "" } }, new Map(), NOW).runInfo!.plan.unasked, "", "while it plans, nothing to say yet");
+  const failed = runSnapshot({ ...bare, steps: [], planner: { ...bare.planner, error: "the planner did not answer in JSON" } }, new Map(), NOW).runInfo!;
+  assert.deepEqual([failed.plan.unasked, planAgain(failed)], ["", null], "no plan came: its error says so, and the one Plan again is the header's");
 });
