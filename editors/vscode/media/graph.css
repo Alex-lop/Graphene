@@ -888,6 +888,7 @@ select.pr-add { appearance: none; -webkit-appearance: none; width: auto; height:
 .region-label.here, .region-label.away.run { fill: var(--dim); font-size: 10.5px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; font-family: var(--font); }
 .region-label.away.run { fill: var(--review); }
 .region-label .detail { text-transform: none; letter-spacing: 0; }
+.region-label.off { visibility: hidden; } /* half under the zoom's buttons or the legend, or cut by the canvas's side: not shown (main.ts `labelsWhole`) */
 /* over a session's or a run's card: what it asks, in the question's style; its flag most worth a look, in the canvas's refused style */
 .card-badge rect { stroke-width: 1; }
 .card-badge text { font-size: 11.5px; font-family: var(--font); }

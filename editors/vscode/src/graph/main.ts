@@ -2073,6 +2073,23 @@ function applyZoom() {
     for (const [k, v] of [["x", f.x], ["y", f.y], ["width", f.w], ["height", f.h]] as const) frame?.setAttribute(k, String(v));
     if (moving && moved) { map.classList.add("live"); idle(map); }
   }
+  labelsWhole();
+}
+
+/** Where the page placed itself (not after a person's own pan or zoom), a region's label is whole on the canvas and
+ *  clear of the zoom's buttons and the legend, or it is not shown: never half under them, nor cut by the canvas's
+ *  side. Measured in the plan's own units through the zoom, so a glide under way does not mislead it. */
+function labelsWhole() {
+  const canvas = $("canvas"), at = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight;
+  const over = [$("zoom"), $("legend"), $("minimap")].filter((e) => !e.hidden && e.offsetHeight).map((e) => {
+    const r = e.getBoundingClientRect();
+    return { x0: r.left - at.left, y0: r.top - at.top, x1: r.right - at.left, y1: r.bottom - at.top };
+  });
+  for (const t of Array.from(document.querySelectorAll<SVGTextElement>("#regions .region-label"))) {
+    if (moved) { t.classList.remove("off"); continue; }
+    const b = t.getBBox(), x0 = b.x * zoom.k + zoom.tx, y0 = b.y * zoom.k + zoom.ty, x1 = x0 + b.width * zoom.k, y1 = y0 + b.height * zoom.k;
+    t.classList.toggle("off", x0 < 0 || y0 < 0 || x1 > w || y1 > h || over.some((o) => x0 < o.x1 && x1 > o.x0 && y0 < o.y1 && y1 > o.y0));
+  }
 }
 
 /** Pan so a box is on screen (the goal on `g`, a task the host selects). One on screen already moves nothing:
