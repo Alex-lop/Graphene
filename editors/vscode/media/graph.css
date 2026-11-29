@@ -479,6 +479,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 @keyframes flow { to { stroke-dashoffset: -13; } }
 .edge.hot { stroke: var(--edge-hot); stroke-width: 2; }
 #svg.has-sel .edge:not(.hot) { opacity: 0.35; }
+/* a session's or a run's page: a live line (working, needs you) is never dimmed nor recoloured by a selection, the ring says it */
+:is(body[data-source="sessions"], body[data-run]) #svg.has-sel .edge:is(.run, .you) { opacity: 1; }
+:is(body[data-source="sessions"], body[data-run]) .edge.run.hot { stroke: var(--running); stroke-width: 1.5; }
+:is(body[data-source="sessions"], body[data-run]) .edge.you.hot { stroke: var(--review); stroke-width: 1.5; }
 /* a card: the box takes every click, so what is drawn on it lets the pointer through */
 .task { cursor: pointer; outline: none; }
 .task text, .pill, .mk, .plate, .ring, .goal text, .gate { pointer-events: none; }
@@ -821,6 +825,7 @@ header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 #details .tree-file:hover { background: var(--hover); }
 #details .tree-file code { min-width: 0; font: inherit; overflow-wrap: anywhere; }
 #details .tree-file span { flex: none; font-family: var(--font); font-size: 11.5px; color: var(--running); }
+#details .tree-file.over span { color: var(--dim); } /* written, and the step is done: no longer at work */
 #details .tree-file.gone span { color: var(--came-back); }
 .bar .bar-reading { background: var(--proposed); }
 .bar .bar-writing { background: var(--running); }

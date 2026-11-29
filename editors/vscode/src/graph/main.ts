@@ -502,7 +502,9 @@ function header(s: StateX, blank: boolean) {
   pause.hidden = !r || r.stage !== "plan" || Boolean(s.replay);
   pause.setAttribute("aria-checked", String(r?.stopAfterPlan ?? true));
   // the page's totals, at the header's right: each number bold, the cost an estimate that says so (≈, its hover)
-  const totals = $("totals"), parts = s.totals ? totalsParts(s.totals, !free(s)) : [];
+  // at Review the stage counts the steps: the totals keep tokens and cost, never a second count that disagrees
+  const counted = s.totals && s.runInfo?.stage === "review" ? { ...s.totals, done: 0, working: 0, waiting: 0 } : s.totals;
+  const totals = $("totals"), parts = counted ? totalsParts(counted, !free(s)) : [];
   totals.hidden = !parts.length;
   totals.replaceChildren(...parts.flatMap((p, i) => {
     const b = document.createElement("b");
@@ -2341,10 +2343,11 @@ const agentCard = (t: TaskX) => t.card?.kind === "subagent" || t.card?.kind === 
 /** The pane of a session's card (an agent's, a run's step): its tabs, then its terminal. Only what its session's
  *  file says, and git. */
 function cardPane(body: HTMLElement, t: TaskX) {
-  const on = cardTab?.id === t.id ? cardTab.tab : firstTab(t);
+  const drafted = t.state === "proposed"; // a drafted step has only its prompt: the other tabs could only be empty
+  const on = drafted ? "prompt" : cardTab?.id === t.id ? cardTab.tab : firstTab(t);
   const tabs = div("tabs", undefined, body);
   tabs.setAttribute("role", "tablist");
-  for (const [key, label] of CARD_TABS) {
+  for (const [key, label] of drafted ? CARD_TABS.slice(0, 1) : CARD_TABS) {
     const b = tabs.appendChild(document.createElement("button"));
     b.className = `tab${on === key ? " on" : ""}`;
     b.textContent = label;
@@ -2468,7 +2471,7 @@ function promptTab(body: HTMLElement, t: TaskX) {
   }
   if (sent) {
     const kv = div("pr-kv", undefined, body);
-    const by = sent.by ? state?.tasks.find((x) => x.id === sent.by)?.title ?? sent.by : "";
+    const launcher = sent.by ? state?.tasks.find((x) => x.id === sent.by) : undefined, by = sent.by ? launcher?.full || launcher?.title || sent.by : ""; // whole, wrapped
     const when = sent.at && Number.isFinite(Date.parse(sent.at)) ? new Date(sent.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
     row("Type", sent.type, kv);
     row("Model", sent.model, kv);
@@ -2512,7 +2515,7 @@ function receiptTabs(body: HTMLElement, t: TaskX, on: "changed" | "checks") {
     const at = c.file.lastIndexOf("/"), d = at < 0 ? "" : c.file.slice(0, at + 1);
     if (d !== dir) { dir = d; if (d) div("tree-dir", d, files); }
     const b = files.appendChild(document.createElement("button"));
-    b.className = `rc-file tree-file quiet${d ? " in" : ""}${c.how === "deleted" ? " gone" : ""}`; // rc-file: the receipt's file, as e2e reads it
+    b.className = `rc-file tree-file quiet${d ? " in" : ""}${c.how === "deleted" ? " gone" : ""}${t.state === "done" ? " over" : ""}`; // rc-file: the receipt's file, as e2e reads it
     b.appendChild(document.createElement("code")).textContent = c.file.slice(at + 1);
     b.appendChild(document.createElement("span")).textContent = c.how === "edited" ? "written" : c.how;
     b.title = `${c.file}, ${rows[r.changed.indexOf(c)]?.title ?? `${c.how}: open its diff`}`;
