@@ -34,3 +34,9 @@ test("in a short narrow tab the fade over the pane's acts goes only on a session
   const short = between(css, "@media (max-width: 700px) and (max-height: 480px) {", "\n");
   assert.ok(short.includes(`${PAGE} #details .d-acts::before { display: none; }`), short);
 });
+
+test("fit all on a session's or a run's page holds through the live page's redraws until a pan, a zoom or the pane ends it", () => {
+  const refit = between(main, "function refit()", "\n}\n");
+  assert.match(refit, /if \(!\(state\?\.sessions \|\| state\?\.runInfo\)\) fitAll = false;/, "strict mode's fit all is one drawing, as it was");
+  assert.match(between(main, "function graph(", "let opened"), /if \(!free \|\| paneMoved\) fitAll = false;/);
+});
