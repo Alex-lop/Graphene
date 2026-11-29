@@ -26,7 +26,10 @@ export function fold(run: Run, events: Ev[]): Run {
     last = e.at || last;
     if (e.hook !== undefined) {
       const s = bySession.get(e.session);
-      if (!s || s.session !== e.session || OVER.has(s.state)) continue;
+      if (!s || s.session !== e.session) continue;
+      // A step whose check failed, told more in its own terminal, is at work again, and checked again at its turn's end.
+      if (s.state === "failed" && s.checked === "failed" && e.hook === "UserPromptSubmit") Object.assign(s, { state: "working", checked: "", ended: "", why: "" });
+      if (OVER.has(s.state)) continue;
       if (asks(e)) s.state = "needs you";
       else if (ANSWERED.has(e.hook)) s.state = "working";
       else if (e.hook === "Stop") {

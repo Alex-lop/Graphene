@@ -76,6 +76,16 @@ test("a closed terminal or a session's end before the turn ended is stopped; aft
   assert.deepEqual([r.steps[1]!.state, r.steps[1]!.why], ["failed", "conflict merging graphene/r1/s0: app.py"]);
 });
 
+test("a step whose check failed is at work again when told more in its terminal; a done one stays done", () => {
+  const evs = [start("s2", "b"), hook("Stop", "b"), own({ kind: "check", session: "b", ok: false, line: "1 failed" }), hook("UserPromptSubmit", "b")];
+  let r = fold(run(), evs);
+  assert.deepEqual([r.steps[1]!.state, r.steps[1]!.checked, r.steps[1]!.why], ["working", "", ""]);
+  evs.push(hook("Stop", "b"));
+  assert.equal(fold(run(), evs).steps[1]!.checked, "running");
+  r = fold(run(), [start("s1", "a"), hook("Stop", "a"), hook("UserPromptSubmit", "a")]);
+  assert.equal(r.steps[0]!.state, "done");
+});
+
 test("a retry is a new attempt with a new session; a resume keeps the session; old sessions' lines are passed over", () => {
   const evs = [start("s1", "a"), own({ kind: "closed", session: "a" }), start("s1", "b"), hook("Stop", "a")];
   let r = fold(run(), evs);
