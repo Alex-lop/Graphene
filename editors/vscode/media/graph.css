@@ -737,3 +737,23 @@ body.vscode-high-contrast #svg.has-sel .edge, body.vscode-high-contrast-light #s
 header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 @media (prefers-reduced-motion: reduce) { #b-pause i, #b-pause i::after { transition: none; } }
 @media (max-width: 700px) { #b-pause { font-size: 12px; } #totals { font-size: 12px; } }
+/* a card's pane (cardPane): what it was sent, whole and scrollable; its file tree; its tokens */
+.pr-text { margin: 0; max-height: min(46vh, 420px); overflow: auto; padding: 8px 10px; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--fg); }
+.pr-text:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+#details .pr-copy { margin-top: 6px; height: 22px; padding: 0 8px; font-size: 12px; color: var(--dim); border-color: var(--line-2); background: none; }
+#details .pr-copy:hover { color: var(--fg); background: var(--hover); }
+.pr-kv { margin: -6px 0 18px; }
+.pr-kv .row { grid-template-columns: 92px minmax(0, 1fr); padding: 5px 0; }
+.pr-kv .row:last-child { border-bottom: none; }
+.tree:has(.tree-file) { padding: 6px 10px; }
+.tree-dir { color: var(--dim); overflow-wrap: anywhere; }
+#details .tree-file { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 0 4px; font: inherit; color: var(--fg); background: none; border: none; }
+#details .tree-file.in { padding-left: calc(4px + 2ch); }
+#details .tree-file:hover { background: var(--hover); }
+#details .tree-file code { min-width: 0; font: inherit; overflow-wrap: anywhere; }
+#details .tree-file span { flex: none; font-family: var(--font); font-size: 11.5px; color: var(--running); }
+#details .tree-file.gone span { color: var(--came-back); }
+.bar .bar-reading { background: var(--proposed); }
+.bar .bar-writing { background: var(--running); }
+.bar .bar-cached { background: var(--done); }

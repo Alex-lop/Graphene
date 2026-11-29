@@ -11,7 +11,7 @@ import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts
 import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark } from "./marks.ts";
 import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
-         ESTIMATE, filesChip, forkActs, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
+         costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
@@ -2129,20 +2129,37 @@ function receiptParts(body: HTMLElement, t: TaskX, r: Receipt | null) {
   if (git.unexplained.length > 20) div("dim", `and ${git.unexplained.length - 20} more`, since);
 }
 
-/** The pane of a session's card: what it was asked, what it is doing or said last, its receipt, and its last
- *  moves. Only what its session's file says, and git. */
+/** The tabs of a card's pane, as the canvas has them, filled from what happened. */
+type CardTab = "prompt" | "changed" | "checks" | "activity" | "cost";
+const CARD_TABS: readonly [CardTab, string][] = [["prompt", "Prompt"], ["changed", "Changed"], ["checks", "Checks"], ["activity", "Activity"], ["cost", "Cost"]];
+let cardTab: { id: string; tab: CardTab } | null = null; // the tab the person chose on the card in hand; another card opens on its own first
+/** Where a card's pane opens: on Prompt for what was sent something (an agent, a run's step, a request), else on Changed. */
+const firstTab = (t: TaskX): CardTab => (t.card?.sent || ["subagent", "workflow", "step", "request"].includes(t.card?.kind ?? "") ? "prompt" : "changed");
+const agentCard = (t: TaskX) => t.card?.kind === "subagent" || t.card?.kind === "workflow";
+
+/** The pane of a session's card (an agent's, a run's step): its tabs, then its terminal. Only what its session's
+ *  file says, and git. */
 function cardPane(body: HTMLElement, t: TaskX) {
-  if (t.full && t.full !== t.title) div("d-asked", cut(t.full, 600), part(body, t.card?.kind === "request" ? "Asked" : "For"));
-  if (t.note) div("", t.note, part(body, t.state === "running" ? "Doing" : "Said last"));
-  receiptParts(body, t, t.card?.receipt ?? null);
-  if (t.tail.length) {
-    const moves = div("mono", undefined, part(body, "Last moves"));
-    for (const line of t.tail) div("move", line, moves);
+  const on = cardTab?.id === t.id ? cardTab.tab : firstTab(t);
+  const tabs = div("tabs", undefined, body);
+  tabs.setAttribute("role", "tablist");
+  for (const [key, label] of CARD_TABS) {
+    const b = tabs.appendChild(document.createElement("button"));
+    b.className = `tab${on === key ? " on" : ""}`;
+    b.textContent = label;
+    b.dataset.tab = key;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(on === key));
+    b.addEventListener("click", () => { cardTab = { id: t.id, tab: key }; paneLast = ""; pane_(); });
   }
-  if (state?.replay || !t.card) return; // a replay is watched: there is no terminal behind it
+  if (on === "prompt") promptTab(body, t);
+  else if (on === "changed" || on === "checks") receiptTabs(body, t, on);
+  else if (on === "activity") cardActivity(body, t);
+  else costTab(body, t);
+  if (state?.replay) return; // a replay is watched: there is no terminal behind it
   const session = state?.sessions?.find((x) => x.id === t.card!.session), acts = div("d-acts", undefined, $("details"));
-  button({ label: "Terminal", act: "terminal", icon: "terminal", main: false,
-           title: t.card.side ? "this subagent's own transcript, as a terminal would have shown it" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
+  button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,
+           title: t.card!.side ? "this agent's own session in a terminal: its prompt, its words, each tool call, the end of its output" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
   // only for a session nothing has open and that is not writing: two writers on one session corrupt it
   if (session && session.status === "idle" && !session.open) {
     button({ label: "Resume in terminal", act: "resume", icon: "play", main: true,
@@ -2150,6 +2167,114 @@ function cardPane(body: HTMLElement, t: TaskX) {
     const resume = acts.lastElementChild as HTMLButtonElement;
     resume.addEventListener("click", () => { resume.disabled = true; }); // once: a second click is not a second writer on the session
   }
+}
+
+/** A long text whole, as it was written: scrollable, every line kept. */
+function whole(text: string, parent: HTMLElement): HTMLPreElement {
+  const pre = parent.appendChild(document.createElement("pre"));
+  pre.className = "pr-text";
+  pre.textContent = text;
+  pre.tabIndex = 0; // a keyboard scrolls it
+  return pre;
+}
+
+/** Prompt: what the card was sent, word for word, with a Copy button; who it went to and when; then what came back. */
+function promptTab(body: HTMLElement, t: TaskX) {
+  const c = t.card!, sent = c.sent, prompt = sent?.prompt || (c.kind === "request" || c.kind === "step" ? t.full : "");
+  const sec = part(body, c.kind === "request" ? "Asked" : "What it was sent", prompt ? `${prompt.length.toLocaleString()} characters` : "");
+  if (!prompt) div("dim", "Its file does not say what it was sent.", sec);
+  else {
+    const pre = whole(prompt, sec);
+    const copy = sec.appendChild(document.createElement("button"));
+    copy.className = "quiet pr-copy";
+    copy.append("Copy");
+    copy.title = "copy the prompt, whole";
+    copy.addEventListener("click", () => {
+      const done = () => { copy.lastChild!.textContent = "Copied"; setTimeout(() => { copy.lastChild!.textContent = "Copy"; }, 1500); };
+      // a webview may refuse the clipboard: the text is selected instead, for ⌘C
+      navigator.clipboard?.writeText(prompt).then(done, () => getSelection()?.selectAllChildren(pre)) ?? getSelection()?.selectAllChildren(pre);
+    });
+  }
+  if (sent) {
+    const kv = div("pr-kv", undefined, body);
+    const by = sent.by ? state?.tasks.find((x) => x.id === sent.by)?.title ?? sent.by : "";
+    const when = sent.at && Number.isFinite(Date.parse(sent.at)) ? new Date(sent.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    row("Type", sent.type, kv);
+    row("Model", sent.model, kv);
+    row("Effort", sent.effort, kv);
+    row("Runs", agentCard(t) ? (sent.background ? "in the background" : "in the foreground") : "", kv);
+    row("Launched by", by, kv);
+    row("Sent", when, kv);
+    row("Transcript", sent.file, kv, true);
+  }
+  if (!sent && c.kind !== "subagent" && c.kind !== "workflow") return;
+  if (c.kind === "step" && !c.session) return; // a step not started has nothing to return yet
+  const back = part(body, "Returned");
+  if (sent?.returned) whole(sent.returned, back);
+  else div("dim", t.state === "running" ? "nothing yet: it is working" : "Its file holds no final message.", back);
+}
+
+/** Changed and Checks, from the card's receipt (`receiptParts`, drawn whole and shared out): Changed is the canvas's
+ *  file tree, `written` against each file, a click opening its diff, then what is worth a second look and what
+ *  git says; Checks is each command it ran, its last result and the line that shows it. */
+function receiptTabs(body: HTMLElement, t: TaskX, on: "changed" | "checks") {
+  const r = t.card!.receipt;
+  if (!r) { // a step not run yet: what it will likely touch, and its check
+    if (on === "changed") div("dim", t.scope.length ? `nothing written yet; it will likely touch ${t.scope.join(", ")}` : "nothing written yet", part(body, "Changed"));
+    else if (t.check) { const sec = part(body, "Checks"); code(t.check, sec); div("checkrow dim", "not run yet", sec); } else div("dim", "no check", part(body, "Checks"));
+    return;
+  }
+  const all = document.createElement("div");
+  receiptParts(all, t, r);
+  const sections = Array.from(all.children) as HTMLElement[], title = (x: HTMLElement) => x.querySelector("h3")?.firstChild?.textContent ?? "";
+  if (on === "checks") {
+    const tests = sections.filter((x) => title(x).startsWith("Tests"));
+    if (tests.length) body.append(...tests); else div("checkrow dim", "ran no tests", part(body, "Checks"));
+    return;
+  }
+  const tree = part(body, "Changed", r.changed.length ? `✎ ${r.changed.length}` : "");
+  const files = div("tree", undefined, tree);
+  if (!r.changed.length) div("dim", "no file written by a tool call", tree);
+  let dir = "";
+  for (const c of [...r.changed].sort((a, b) => a.file.localeCompare(b.file))) {
+    const at = c.file.lastIndexOf("/"), d = at < 0 ? "" : c.file.slice(0, at + 1);
+    if (d !== dir) { dir = d; if (d) div("tree-dir", d, files); }
+    const b = files.appendChild(document.createElement("button"));
+    b.className = `rc-file tree-file quiet${d ? " in" : ""}${c.how === "deleted" ? " gone" : ""}`; // rc-file: the receipt's file, as e2e reads it
+    b.appendChild(document.createElement("code")).textContent = c.file.slice(at + 1);
+    b.appendChild(document.createElement("span")).textContent = c.how === "edited" ? "written" : c.how;
+    b.title = `${c.file}, ${c.how}${c.outside ? ", outside the session's folder" : ""}: open its diff`;
+    b.setAttribute("aria-label", `${c.file}, ${c.how}: open its diff`);
+    if (state?.replay) b.disabled = true; // a recording's files are not here to open
+    b.addEventListener("click", () => api.postMessage({ type: "act", act: "openFile", id: t.id, file: c.file }));
+  }
+  body.append(...sections.filter((x) => title(x) !== "Changed" && !title(x).startsWith("Tests")));
+}
+
+/** Activity: what it is doing or said last, and its transcript's tail. */
+function cardActivity(body: HTMLElement, t: TaskX) {
+  if (t.note) div("", t.note, part(body, t.state === "running" ? "Doing" : "Said last"));
+  if (t.tail.length) {
+    const moves = div("mono", undefined, part(body, "Last moves"));
+    for (const line of t.tail) div("move", line, moves);
+  }
+  if (!t.note && !t.tail.length) div("dim", "nothing yet", part(body, "Activity"));
+}
+
+/** Cost: the canvas's bar from the tokens its own file counts, and what they would cost at API prices, said to be
+ *  an estimate. */
+function costTab(body: HTMLElement, t: TaskX) {
+  const c = t.card!, parts = costParts(c.usage), sec = part(body, "Tokens", parts?.total ?? "");
+  if (!parts) return void div("dim", "its file counts no tokens", sec);
+  const bar = div("bar", undefined, sec);
+  for (const p of parts.parts) { const i = bar.appendChild(document.createElement("i")); i.className = `bar-${p.key}`; i.style.width = `${p.pct}%`; }
+  div("checkrow dim", parts.line, sec);
+  const u = c.usage!, kv = div("pr-kv", undefined, body);
+  row("Reading", `${kilo(u.input + u.cacheRead)} (${kilo(u.cacheRead)} from cache)`, kv);
+  row("Writing", kilo(u.output), kv);
+  row("Cache written", u.cacheWrite ? kilo(u.cacheWrite) : "", kv);
+  const cost = estimate(c.usd);
+  if (cost) row("Cost", `${cost}, ${ESTIMATE}`, kv);
 }
 
 /** The pane is rebuilt only when what it shows changed (its key); then the focused button, by its words,
@@ -2198,7 +2323,7 @@ function pane() {
   // word for it, on the title's hover
   const head = div("d-head", undefined, pane);
   div(`d-title ${cls(t.state)}${over(t)}`, t.title, head).title = `${t.full || t.title} (${t.id})`;
-  const what = whatFor(t); // past its title, as a suggestion's card says it
+  const what = t.card?.sent ? "" : whatFor(t); // past its title, as a suggestion's card says it; what a card was sent is its Prompt tab's, whole
   if (what) div("d-for", what, head).title = what;
   const meta = div("d-id", undefined, head);
   div("d-state", SAY[t.state], meta);
