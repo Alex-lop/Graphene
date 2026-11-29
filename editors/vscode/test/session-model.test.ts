@@ -182,3 +182,41 @@ test("a session at a glance: its start and its end, and never the megabytes betw
     assert.deepEqual(await glance({ agent: "claude", file: path.join(dir, "none"), id: "x", cwd: "/w", mtime: 0, size: 9 }), []);
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+test("a reply's tokens are counted once, on the thread that spent them, with what they would cost", () => {
+  const m = empty("claude", "x", "s1"), u = { input: 10, cacheWrite: 0, cacheRead: 1_000_000, output: 1000 };
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  for (let i = 0; i < 3; i++) fold(m, { k: "use", at: "2026-11-24T10:00:01.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", usage: u, hour: 0, fast: false }); // a line a block
+  fold(m, { k: "use", at: "2026-11-24T10:00:02.000Z", side: "a1", msg: "msg_1", model: "claude-sonnet-5-5", usage: u, hour: 0, fast: false }); // an agent's own reply
+  assert.deepEqual(m.turns[0]!.spend.usage, u);
+  assert.equal(m.turns[0]!.spend.n, 1);
+  assert.ok(Math.abs(m.turns[0]!.spend.usd! - 0.22004) < 1e-9);
+  assert.deepEqual([m.sides.get("a1")!.spend.n, m.sides.get("a1")!.model], [1, "claude-sonnet-5-5"]);
+  fold(m, { k: "use", at: "2026-11-24T10:00:03.000Z", side: "", msg: "msg_2", model: "a-model-with-no-price", usage: u, hour: 0, fast: false });
+  assert.deepEqual([m.turns[0]!.spend.n, m.turns[0]!.spend.usd], [2, null]); // no row: no figure, never a guess
+});
+
+test("an agent that hands back is over, and what it handed back is kept; its replies do not change the session's model", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  fold(m, { k: "say", at: "2026-11-24T10:00:00.500Z", text: "On it.", side: "", model: "claude-fable-5-2" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "a", name: "Agent", input: { description: "Count", prompt: "wc -l" }, side: "" });
+  fold(m, { k: "result", at: "2026-11-24T10:00:01.500Z", id: "a", error: false, out: "", err: "", interrupted: false, exit: 0, more: { isAsync: true, status: "async_launched", agentId: "z" } });
+  fold(m, { k: "say", at: "2026-11-24T10:00:02.000Z", text: "Counting.", side: "z", model: "claude-haiku-5-5" });
+  const s = m.subs[0]!;
+  assert.equal(subOver(m, s), false);
+  fold(m, { k: "tool", at: "2026-11-24T10:00:03.000Z", id: "h", name: "SubagentHandback", input: { message: "## 12 lines\n\nin all." }, side: "z" });
+  assert.equal(subOver(m, s), true);
+  assert.deepEqual([m.sides.get("z")!.returned, m.sides.get("z")!.first, m.model], ["## 12 lines\n\nin all.", "2026-11-24T10:00:02.000Z", "claude-fable-5-2"]);
+});
+
+test("an agent its note says finished is over, though its last line says nothing of it", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "a", name: "Agent", input: { prompt: "p" }, side: "" });
+  fold(m, { k: "result", at: "2026-11-24T10:00:01.500Z", id: "a", error: false, out: "", err: "", interrupted: false, exit: 0, more: { isAsync: true, agentId: "z" } });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:02.000Z", id: "b", name: "Bash", input: { command: "ls" }, side: "z" });
+  assert.equal(subOver(m, m.subs[0]!), false);
+  m.sides.get("z")!.meta = { type: "general-purpose", description: "", model: "", effort: "", background: true, finished: true, parent: "", call: "a" };
+  assert.equal(subOver(m, m.subs[0]!), true);
+});
