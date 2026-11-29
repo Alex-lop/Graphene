@@ -261,28 +261,45 @@ function flagsOf(text: string): { kind: FlagKind; ran: string }[] {
 const same = (text: string): string => bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, "")
   .replace(/\s(-q+|-v+|-s|--quiet|--verbose|--no-header|--tb=\S+|--color(=\S+)?|-p\s+no:\S+|-n\s+\S+)(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
 
+/** Options that change only how a run reports, when it stops on a failure, or how many workers run it: they name
+ *  nothing it runs. `QUIET_WITH` take their value as the next word. Every other option picks what runs. */
+const QUIET = /^(-[qvsx]+|-r\w+|-n(\d+|auto|logical)|-j\d+|-p=?no:\S+|-(count|timeout|v)=\S+|--(quiet|verbose|no-header|no-summary|silent|ci|color|colors|tb|durations|junitxml|junit-xml|basetemp|cov|cov-report|coverage|maxfail|exitfirst|bail|timeout|reporters?|test-reporter|test-reporter-destination|test-concurrency|workers|parallel|jobs|run|runInBand)(=\S*)?)$/;
+const QUIET_WITH = /^(-n|-j|-count|-timeout|--(tb|color|durations|junitxml|basetemp|cov-report|maxfail|timeout|reporters?|test-reporter|test-reporter-destination|test-concurrency|workers|jobs))$/;
+/** Options that pick by the next word: `-k slow` is one pick. */
+const PICK_WITH = /^(-[kmtcoWp]|-run|--(test-name-pattern|testNamePattern|grep|ignore|ignore-glob|deselect|rootdir|config|import|require))$/;
+/** Picks that only ever run less: a run without them covers a run with them. `--runslow` may run more, so it is not one. */
+const NARROW = /^(-[kmt]|-run|--(test-name-pattern|testNamePattern|grep|ignore|ignore-glob|deselect|lf|last-failed|sw|stepwise|test-skip-pattern))(\s|=|$)/;
+
 /** What a run of a tool runs, as far as its words say: the paths and test ids it names after the tool's own words
- *  (`tests/a.py`, `tests/a.py::test_x`, `"test/*.test.ts"`) and the expressions it selects by (`-k`, `-m`, a name
- *  pattern). Options that change how it reports or how many workers run it (`-q`, `-n auto`, `--tb=short`) name
- *  nothing. */
+ *  (`tests/a.py`, `tests/a.py::test_x`, `"test/*.test.ts"`), and every option that is not merely how it reports
+ *  (`-k slow`, `--lf`, `--ignore=x`), with the script a package manager runs (`npm run test:unit`). */
 function scope(text: string, t: Tool): { paths: string[]; picks: string[] } {
-  const b = bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, ""), rest = b.slice(t.is.exec(b)?.[0].length ?? 0);
+  const b = bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, ""), head = t.is.exec(b)?.[0] ?? "", rest = b.slice(head.length);
   const words = [...rest.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
   const paths: string[] = [], picks: string[] = [];
+  const script = /^(npm|pnpm|yarn|bun)\s+(?:run\s+)?(\S+)/.exec(head);
+  if (script) picks.push(`script ${script[2] === "t" ? "test" : script[2]}`);
+  if (t.tool === "vitest" && words[0] === "run") words.shift(); // `vitest run` is vitest run once, not a path
   for (let i = 0; i < words.length; i++) {
-    const w = words[i]!, pick = /^(-k|-m|--test-name-pattern|-t|--testNamePattern|--grep|-run)(=(.*))?$/.exec(w);
-    if (pick) picks.push(`${pick[1]} ${pick[3] ?? words[++i] ?? ""}`);
-    else if (/^(-[npcorW]|--(tb|maxfail|durations|rootdir|basetemp|junitxml|cov|timeout|reruns|reporter|test-reporter|test-reporter-destination|import|require|workers|parallel|jobs|config))$/.test(w)) i++; // its value names nothing
-    else if (w !== "--" && !w.startsWith("-")) paths.push(w.replace(/^\.\//, "").replace(/\/$/, "") || ".");
+    const w = words[i]!, attached = /^(-[kmt])([^-=].*)$/.exec(w); // `-kslow` is `-k slow`
+    if (w === "--" || QUIET.test(w)) continue;
+    if (QUIET_WITH.test(w)) i++;
+    else if (w === "-p" && words[i + 1]?.startsWith("no:")) i++; // a plugin turned off
+    else if (attached) picks.push(`${attached[1]} ${attached[2]}`);
+    else if (PICK_WITH.test(w)) picks.push(`${w} ${words[++i] ?? ""}`);
+    else if (w.startsWith("-")) picks.push(w.replace(/^(-[kmt]|-run|--[\w-]+)=/, "$1 "));
+    else paths.push(w.replace(/^\.\//, "").replace(/\/$/, "") || ".");
   }
   return { paths: paths.includes(".") ? [] : paths, picks };
 }
 
-/** A later run covers an earlier one when it runs at least all of it: the same tool, in the same folder, selecting
- *  by the same expressions or by none, on every path the earlier one named or on all of them. `pytest` covers
- *  `pytest -q tests/a.py`; `pytest tests/a.py` does not cover `pytest`, and `pytest -k slow` does not cover `pytest`. */
+/** A later run covers an earlier one when it runs at least all of it: the same tool, in the same folder, picking
+ *  by nothing the earlier one did not (and leaving off only picks that run less), on every path the earlier one
+ *  named or on all of them. `pytest` covers `pytest -q tests/a.py` and `pytest -k slow`; `pytest tests/a.py`,
+ *  `pytest -k slow`, `pytest --lf` and `npm run test:unit` do not cover `pytest` or `npm run test:e2e`. */
 function covers(later: { paths: string[]; picks: string[] }, earlier: { paths: string[]; picks: string[] }): boolean {
-  if (later.picks.length && later.picks.sort().join("\n") !== earlier.picks.sort().join("\n")) return false;
+  if (!later.picks.every((p) => earlier.picks.includes(p))) return false;
+  if (!earlier.picks.every((p) => later.picks.includes(p) || NARROW.test(p))) return false;
   if (!later.paths.length) return true;
   if (!earlier.paths.length) return false;
   const glob = (g: string, f: string) => { try { return g.includes("*") && path.matchesGlob(f, g); } catch { return false; } };

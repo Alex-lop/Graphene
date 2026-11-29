@@ -273,6 +273,16 @@ test("a suite is matched by what it runs: a later run that covers an earlier one
   // and the converse never: one file, a -k, another file, or the same -k on a narrower path does not cover the whole
   for (const then of ["pytest tests/test_a.py", "pytest -k slow", "pytest tests/test_b.py"]) assert.equal(after("pytest", then).tests, "failed", then);
   assert.equal(after('pytest -k "a or b"', 'pytest -k "a or b" -q').tests, "passed");
+  // an option the receipt does not know picks what runs: a narrower later run, however it narrows, hides no failure
+  const narrower: [string, string][] = [
+    ["pytest", "pytest --ignore=tests/test_b.py"], ["pytest", "pytest --lf"], ["pytest", "pytest -kslow"], ["pytest", "pytest --ignore-glob='*slow*'"],
+    ["npm run test:e2e", "npm run test:unit"], ["vitest run", "vitest run src/a.test.ts"], ['node --test "test/*.test.ts"', 'node --test "test/*.test.ts" --test-skip-pattern=slow'],
+  ];
+  for (const [first, then] of narrower) assert.equal(after(first, then).tests, "failed", then);
+  // and the whole run after a narrow one covers it: the last-failed, a -k, a script's own name for the same tests
+  for (const [first, then] of [["pytest --lf", "pytest -q"], ["pytest -kslow", "pytest"], ["npm t", "npm run test"], ["vitest run src/a.test.ts", "vitest run"]]) {
+    assert.equal(after(first!, then!).tests, "passed", then);
+  }
   // a later run that covers the failure and was not seen leaves it not seen, never passed
   assert.equal(receipt([sh("pytest -q", 1, FAIL), sh("pytest | tail -1", 0, "done")], CWD).tests, "unseen");
 });
