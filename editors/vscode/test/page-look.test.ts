@@ -15,3 +15,14 @@ test("laid downward, the step past the line stands its badge's room lower and it
   assert.match(place, /lay\.height \+= AWAY_TOP \+ lift \+ tall \+ 24/, "and the page as much taller");
   assert.match(between(main, "function away(", "\n}\n"), /Math\.min\(\.\.\.ys\) - awayLift\(s, level\) - AWAY_TOP \+ 8/, "the region's top, where the pill sits, over the badge");
 });
+
+const css = readFileSync(new URL("../media/graph.css", import.meta.url), "utf8");
+
+test("in a narrow tab 320 px tall or less the pane's head stays at its top over everything and its acts come after its body, so its × is never under them", () => {
+  const short = between(css, "@media (max-width: 700px) and (max-height: 320px) {", "\n}\n");
+  const PAGE = ':is(body[data-source="sessions"], body[data-run])';
+  assert.ok(short.includes(`${PAGE} #details .d-head { position: sticky; top: 0; z-index: 2;`), "the head, and its ×, at the pane's top");
+  assert.ok(short.includes(`${PAGE} #details .d-acts { position: static; }`), "the acts a scroll down, not stuck over the head");
+  assert.ok(short.includes(`${PAGE} #details { min-height: 44px; }`), "the head's first line, however short the tab");
+  assert.ok(!/\n {2}#details/.test(short), "strict mode's pane as it was");
+});

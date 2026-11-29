@@ -264,6 +264,15 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
    the acts' fade would lie over the tabs as if they were off; the body is a scroll away under them. Strict mode's
    pane keeps its fade */
 @media (max-width: 700px) and (max-height: 480px) { :is(body[data-source="sessions"], body[data-run]) #details .d-acts::before { display: none; } }
+/* shorter still (a tab 320 px tall or less), the pane is shorter than its head and its acts together, and the sticky
+   acts lay over its ×: there the head stays at the pane's top and the acts come after the body, a scroll down, and
+   the pane keeps the head's first line (44 px) however short the tab, the canvas giving way down to 84 px */
+@media (max-width: 700px) and (max-height: 320px) {
+  :is(body[data-source="sessions"], body[data-run]) #details { min-height: 44px; }
+  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: 84px; }
+  :is(body[data-source="sessions"], body[data-run]) #details .d-head { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+  :is(body[data-source="sessions"], body[data-run]) #details .d-acts { position: static; }
+}
 /* a canvas under 560 px shows the lanes, or the graph laid downward: the keys and the wheel zoom it. A graph in a
    wider canvas (across, or downward in a tab taller than wide) is fitted to its pane, so it keeps the buttons that
    say how far out it is and bring it back, and its minimap */
