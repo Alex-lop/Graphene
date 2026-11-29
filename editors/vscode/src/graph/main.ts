@@ -1352,7 +1352,7 @@ function fillChips(row: HTMLElement, chips: ReturnType<typeof sessionChips>, s: 
     const b = row.appendChild(document.createElement(c.tone === "more" ? "button" : "span"));
     b.className = `h-chip ${c.tone}`;
     b.textContent = c.text;
-    b.title = c.tone === "more" ? `${c.title}: each one in the pane` : c.title;
+    b.title = c.tone === "more" ? `${c.text.slice(1)} flags of its receipt, each one in the pane: ${c.title}` : c.title;
     const first = s.tasks[0]?.id;
     if (c.tone === "more" && first) b.addEventListener("click", () => select(first));
   }
@@ -1406,12 +1406,13 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
   const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - 10 - TEXT_X, 2).childElementCount;
   const right = BOX_W - 12;
   let x = TEXT_X, y = 18 * lines + 16, rows = 0;
+  const ends = new Map<number, number>(); // each chip row's top, and where its last chip ends
   const chip = (kind: string, glyph: string, words: string, bad = "") => {
     if (!words) return;
     for (;;) { // whole in what is left of its row, else the next row's start
       pill(grp, kind, glyph, words, x, y, right - x, bad);
       const g = grp.lastElementChild!, w = Number(g.querySelector("rect")!.getAttribute("width")), cut = Number((g as SVGGElement).dataset.need) > 0 || /…/.test(g.textContent ?? "");
-      if (!cut || x === TEXT_X) { x += w + 4; rows ||= 1; return; }
+      if (!cut || x === TEXT_X) { x += w + 4; rows ||= 1; ends.set(y, x); return; }
       g.remove(); x = TEXT_X; y += 22; rows++;
     }
   };
@@ -1440,10 +1441,14 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
       else if (c.check.box === "failed") g.appendChild(el("path", { class: "chk-cross", d: `M${gx + 6},${gy + 6}l6,6m0,-6l-6,6` }));
       else g.appendChild(el("circle", { class: "chk-ring", cx: gx + 9, cy: gy + 9, r: 3.5 }));
       x += 12;
+      ends.set(y, x);
     }
   }
   const bottom = rows ? y + 18 + 10 : 18 * lines + 22;
-  return Math.max(FRAME_H, bottom + (room && x > right - room ? 20 : 0)); // its last row runs under the terminal's button: a row more
+  // the terminal's button at the right end of the first chip row with room for it; a row more only where none has
+  const free = room ? [...ends].find(([, e]) => e <= right - room + 4) : undefined;
+  if (free) grp.dataset.termY = String(free[0] + 13.5); else delete grp.dataset.termY;
+  return Math.max(FRAME_H, bottom + (room && !free ? 20 : 0));
 }
 
 /** The line under a canvas card, as the canvas's `.meta`: what it is doing or waits for, then its files, time and
@@ -1487,7 +1492,7 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
   const lineIn = capsule(t) || cornerMark(t) === "landed" ? () => "" : c.lineIn;
   // as wide as its card; laid downward, left of its outgoing line, which leaves its frame's foot at the middle: never struck through
   underLine(grp, lineIn, facts, y, right ? right - SUB_X - 8 : down && wired.out.has(t.id) ? cw / 2 - 10 : cw - SUB_X);
-  if (term) termButton(grp, t, fh - 6.5);
+  if (term) termButton(grp, t, grp.dataset.termY ? Number(grp.dataset.termY) : fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
   // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)
   const whole = [footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
@@ -2678,13 +2683,14 @@ function promptTab(body: HTMLElement, t: TaskX) {
   }
   if (sent) {
     const kv = div("pr-kv", undefined, body);
-    const launcher = sent.by ? state?.tasks.find((x) => x.id === sent.by) : undefined, by = sent.by ? launcher?.full || launcher?.title || sent.by : ""; // whole, wrapped
+    const launcher = sent.by ? state?.tasks.find((x) => x.id === sent.by) : undefined, by = sent.by ? launcher?.title || sent.by : ""; // the launching card's title
     const when = sent.at && Number.isFinite(Date.parse(sent.at)) ? new Date(sent.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
     row("Type", sent.type, kv);
     row("Model", sent.model, kv);
     row("Effort", sent.effort, kv);
     row("Runs", agentCard(t) ? (sent.background ? "in the background" : "in the foreground") : "", kv);
-    row("Launched by", by, kv);
+    const lb = row("Launched by", cutWhole(by, 36), kv); // one line ended on a word, whole in its hover
+    if (lb) lb.title = by;
     row("Sent", when, kv);
     row("Transcript", sent.file, kv, true);
   }

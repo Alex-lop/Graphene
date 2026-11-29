@@ -546,7 +546,7 @@ export function sessionChips(sessions: NonNullable<StateX["sessions"]>, most = 3
   if (all.length <= most) return all.map(({ n: _, ...c }) => c);
   const rest = all.slice(most);
   return [...all.slice(0, most).map(({ n: _, ...c }) => c),
-          { text: `+${rest.reduce((sum, c) => sum + Math.max(1, c.n), 0)}`, tone: "more", title: rest.map((c) => c.text).join(" · ") }];
+          { text: `+${rest.reduce((sum, c) => sum + Math.max(1, c.n), 0)} more`, tone: "more", title: rest.map((c) => c.text).join(" · ") }];
 }
 
 /** A fork's chip: its letter and model, then that it is kept and why (`b ✓ kept: 4 lines against 12`, the
