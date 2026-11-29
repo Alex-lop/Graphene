@@ -49,7 +49,7 @@ console.log(`${name}: ${state.tasks.length} cards, ${n} redacted, snapshot ${jso
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 for (const [tag, w] of [["full", 1440], ["680", 680]]) {
   const png = path.join(out, `${name}-${tag}.png`);
-  execFileSync(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2", "--allow-file-access-from-files",
+  execFileSync(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2", "--allow-file-access-from-files", "--force-prefers-reduced-motion", // a still: cards stand where their lines already are, no glide caught halfway
     `--user-data-dir=${path.join(scratch, "profile")}`, "--virtual-time-budget=4000", `--window-size=${w},900`, `--screenshot=${png}`,
     `file://${path.join(ext, "media", "preview.html")}?state=${pathToFileURL(json).href}&theme=cursor`], { stdio: "ignore" });
   console.log(png);
