@@ -2,7 +2,7 @@
 // `session_meta`; a turn runs from `task_started` to `task_complete` (or `turn_aborted`); and what happened in
 // it is said twice, as the model's own calls (a script in Codex's tool language) and as `item_completed`
 // records that name the command, its exit code and the files a patch changed. A subagent writes a rollout of its own,
-// whose session_meta names its parent (find.ts spawnedRollout). This reads the records: they
+// whose session_meta names its parent (find.ts spawnedBy), read as its thread (follow.ts). This reads the records: they
 // say what ran, not how it was asked for. Undocumented, and read here as 0.150 to 0.170 write it.
 // A record arrives when its work is over, so a command shows once it has ended. Pure: a line in, events out.
 import { clip, COMMAND, json, list, obj, str, type Ev, type Raw } from "./events.ts";

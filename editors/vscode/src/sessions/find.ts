@@ -98,21 +98,22 @@ export async function findClaude(folder: string, home = claudeHome()): Promise<F
   return out.filter((f): f is Found => f !== null);
 }
 
-/** Whether a rollout is a Codex subagent's: its session_meta, its first line, names the thread that spawned it
- *  (`parent_thread_id`, in its `source` near the line's start). Its parent's page draws it; it is no session to list.
- *  Read once a file: its first line never changes. */
-const spawned = new Map<string, boolean>();
-export async function spawnedRollout(file: string): Promise<boolean> {
-  const was = spawned.get(file);
-  if (was !== undefined) return was;
+/** A Codex subagent's rollout: the thread that spawned it and its path (/root/<task>), from its session_meta, its
+ *  first line (in its `source`, near the line's start); null for a session's own. Its parent's page draws it (follow.ts);
+ *  it is no session to list. Read once a file: its first line never changes. */
+export interface Spawned { parent: string; path: string }
+const spawned = new Map<string, Spawned | null>();
+export async function spawnedBy(file: string): Promise<Spawned | null> {
+  if (spawned.has(file)) return spawned.get(file)!;
   const first = (await head(file)).split("\n")[0] ?? "";
-  const is = /"parent_thread_id":\s*"[^"]/.test(first);
+  const parent = /"parent_thread_id":\s*"([^"]+)"/.exec(first)?.[1] ?? "", at = /"agent_path":\s*"([^"]+)"/.exec(first)?.[1] ?? "";
+  const is = parent ? { parent, path: at } : null;
   if (first) spawned.set(file, is);
   return is;
 }
 
 /** Codex's sessions that started in the folder or inside it, among the rollouts of the last `days` days (a
- *  session lives in the day it began). A subagent's rollout is not one (`spawnedRollout`). */
+ *  session lives in the day it began). A subagent's rollout is not one (`spawnedBy`). */
 export async function findCodex(folder: string, home = codexHome(), days = 30, now = Date.now()): Promise<Found[]> {
   const root = path.join(home, "sessions"), here = [...new Set([await real(folder), folder])], out: (Found | null)[] = [];
   for (let d = 0; d < days; d++) {
@@ -121,7 +122,7 @@ export async function findCodex(folder: string, home = codexHome(), days = 30, n
     let files: string[];
     try { files = (await readdir(dir)).filter((f) => f.startsWith("rollout-") && f.endsWith(".jsonl")); } catch { continue; }
     // rollout-2026-11-24T17-00-21-<id>.jsonl: the id is what `codex resume` takes
-    out.push(...await Promise.all(files.map(async (f) => await spawnedRollout(path.join(dir, f)) ? null
+    out.push(...await Promise.all(files.map(async (f) => await spawnedBy(path.join(dir, f)) ? null
       : found("codex", path.join(dir, f), /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(.+)\.jsonl$/.exec(f)?.[1] ?? f.slice(8, -6), here))));
   }
   return out.filter((f): f is Found => f !== null);
