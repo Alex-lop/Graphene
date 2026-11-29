@@ -332,3 +332,14 @@ test("a card's tokens are its own thread's, each reply once: a request its own r
   assert.deepEqual([two!.card!.usage?.output, two!.card!.usd], [10, null]); // no price: no figure
   assert.equal(snapshot([launch(1)], late).tasks[0]!.card!.usage, null); // a file that says no tokens: none
 });
+
+test("a page's totals count its cards by what they say, and every token once, a folded agent's too", () => {
+  const m = launch(FAN + 1);
+  m.sides.get("g1")!.meta = meta({ finished: true });
+  fold(m, use("", "r1", "claude-opus-5-5", 1_000_000));
+  for (let i = 1; i <= FAN + 1; i++) fold(m, use(`g${i}`, "a", "claude-opus-5-5", 1_000_000)); // the last one folded
+  const s = snapshot([m], late);
+  assert.deepEqual(s.totals, { done: 2, working: 0, waiting: FAN, needsYou: 0, tokens: (FAN + 2) * 1_000_000, usd: (FAN + 2) * 20 });
+  fold(m, use("g2", "b", "a-model-with-no-row", 1));
+  assert.equal(snapshot([m], late).totals!.usd, null); // one reply with no price: no figure for the page, never a guess
+});

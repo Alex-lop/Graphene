@@ -559,5 +559,13 @@
    },
    "git": null
   }
- ]
+ ],
+ "totals": {
+  "done": 4,
+  "working": 2,
+  "waiting": 0,
+  "needsYou": 0,
+  "tokens": 0,
+  "usd": null
+ }
 }

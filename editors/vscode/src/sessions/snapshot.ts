@@ -6,7 +6,7 @@
 // Pure: sessions in, a snapshot out.
 import * as path from "node:path";
 import { cutWhole } from "../graph/marks.ts";
-import { parseState, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Word } from "../state.ts";
+import { parseState, tokensOf, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Totals, type Word } from "../state.ts";
 import { COMMAND, str, SUBAGENT, WORKFLOW, WRITES, type Raw } from "./events.ts";
 import { addSpend, sidesOf, spent, subOver, type Call, type Model, type Side, type Spend, type Todo, type Turn } from "./model.ts";
 import { receipt, shared } from "./receipt.ts";
@@ -302,5 +302,16 @@ export function snapshot(models: readonly Model[], now: number, live: ReadonlyMa
     schema: 1, graphene: "", repo: models[0]?.cwd ?? "", goal: "", asked: sessions.length === 1 ? sessions[0]!.title : "", goals, tasks, edges, sessions,
     news: [], run: { going: sessions.some((s) => s.status === "working"), pid: null },
     scoreboard: { need_you: need, running, proven: tasks.filter((t) => t.state === "done").length, total: tasks.length },
+    totals: totals(models, tasks, running, need),
   }));
 }
+
+/** A page's totals: its cards by what they say, and every token its sessions and their agents spent, each reply
+ *  once, whether or not its card is drawn on its own (a folded one is counted all the same). */
+function totals(models: readonly Model[], tasks: readonly RawTask[], working: number, needsYou: number): Totals {
+  const sum = spent();
+  for (const m of models) for (const x of [...m.turns, ...m.sides.values()]) addSpend(sum, x.spend);
+  return { done: tasks.filter((t) => t.state === "done").length, working, waiting: tasks.filter((t) => t.state === "waiting").length, needsYou,
+           tokens: tokensOf(sum.usage), usd: sum.n ? sum.usd : null };
+}
+
