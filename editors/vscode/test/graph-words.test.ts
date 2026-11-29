@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as C from "../src/commands.ts";
-import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, CHANGES, commandChip, commandWord, cornerWord, CURSOR_AGENT, draftedSteps, earlier, edgeKind, editable, filesChip, fitWidth, fitWords, forkActs, forkWords, HEADER_ACTS, headerFor,
+import { runTone, actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, CHANGES, commandChip, commandWord, cornerWord, CURSOR_AGENT, draftedSteps, earlier, edgeKind, editable, filesChip, fitWidth, fitWords, forkActs, forkWords, HEADER_ACTS, headerFor,
          checkWords, heldWords, linkHint, mainAct, mayRun, newsLine, OUTSIDE, OUTSIDE_OWN, paneKey, pipeline, planningLine, provesNothing, replayLine, scopeTree, startAnswers, stopAfterPlan, stopsOf, sub, tabOrder, tokenWords, topLine,
          whatFor, whenEdit, who, writtenOf, type StateX, type TaskX } from "../src/graph/words.ts";
 import { SAY, WORDS } from "../src/state.ts";
@@ -633,6 +633,8 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   const { mainAct, runMain, stepActs, RUN_PRESS } = await import("../src/graph/words.ts");
   const fx = (name: string) => parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")) as StateX;
   const plan = fx("run-plan"), work = fx("run-working"), review = fx("run-review");
+  assert.deepEqual([plan, work, review].map((s) => runTone(s.runInfo!, s.tasks)), ["drafted", "working", "you"], "the stage's colour: drafted, at work, the PR asks you");
+  assert.equal(runTone(review.runInfo!, review.tasks.map((t) => ({ ...t, state: "done" as const, needs_you: false }))), "over");
   assert.deepEqual([mainAct(plan)?.label, mainAct(plan)?.main], ["Run", true]);
   assert.equal(runMain({ ...plan.runInfo!, planning: true }, plan.tasks)?.off, true, "nothing to run while it plans");
   assert.equal(mainAct(work)?.label, "Stop");

@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -475,6 +475,7 @@ function header(s: StateX, blank: boolean) {
   document.body.dataset.source = s.sessions ? "sessions" : "plan";
   document.body.toggleAttribute("data-run", Boolean(s.runInfo)); // a run's page: its drafted steps dashed (graph.css)
   // one pipeline, the plan first: Plan, Run, Review; none before there is a plan to be at a stage of
+  if (s.runInfo) $("pipe").dataset.tone = runTone(s.runInfo, s.tasks); else delete $("pipe").dataset.tone; // its stage's colour (graph.css)
   $("pipe").hidden = (!s.tasks.length && !s.runInfo) || !h.stages.length; // a page of sessions has no stages: nothing there is started
   $("stages").replaceChildren(...h.stages.map((st, i) => {
     const stage = div(`stage ${st.at}`);
@@ -1693,6 +1694,7 @@ function applyZoom() {
   const pct = percent(level, zoom.k);
   $("zoom-pct").textContent = `${pct}%`;
   $("zoom-pct").setAttribute("aria-label", `zoom ${pct}%: back to 100%`);
+  $("zoom").title = `${pct}%: how big a card is drawn (0 for 100%)`; // a session's or a run's page shows no number: its hover says it (graph.css)
   // part of the plan off screen: the minimap shows all of it, and frames the part in view. Not while a pane is
   // open on a plan still fitted for the window: what is out of view then is what the pane's side hid, and the
   // minimap would stand on the cards beside it. It shows while a hand moves the plan, and a moment after: it is

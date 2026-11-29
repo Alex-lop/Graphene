@@ -804,6 +804,18 @@ export const totalsLine = (t: Totals, priced = true): string => totalsParts(t, p
 
 const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
 
+/** The colour of a run's current stage, by what the run is doing: `working` while a step (or the planner) works,
+ *  `you` when all that is left needs the person, `over` once every step is done, `drafted` at a plan not started;
+ *  "" for none of these (steps waiting on a stopped one). */
+export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): "working" | "you" | "over" | "drafted" | "" {
+  if (r.planning) return "working";
+  if (r.stage === "plan") return "drafted";
+  const steps = tasks.filter((t) => t.card && t.card.kind !== "plan");
+  if (steps.some((t) => t.state === "running" && !t.needs_you)) return "working";
+  if (steps.some((t) => t.needs_you || t.state === "yours" || t.state === "review")) return "you";
+  return steps.length && steps.every((t) => t.state === "done") ? "over" : "";
+}
+
 /** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`), at
  *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
 export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): Stage[] {

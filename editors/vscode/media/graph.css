@@ -93,6 +93,14 @@ body[data-source="sessions"] #auto { white-space: normal; } /* beside a file the
 /* where the plan is: a quiet pill, its number in the accent (amber is the working colour, not the stage's) */
 .stage.now { color: var(--fg); background: var(--fill-2); }
 .stage.now .n { border-color: var(--accent-line); background: var(--accent-line); color: var(--bg); }
+/* a run's current stage takes the colour of what it is doing: amber at work, purple when all left needs you, green
+   once it is over; the drafted blue only at a plan not started */
+#pipe[data-tone="working"] .stage.now { --t: var(--running); }
+#pipe[data-tone="you"] .stage.now { --t: var(--review); }
+#pipe[data-tone="over"] .stage.now { --t: var(--done); }
+#pipe[data-tone="drafted"] .stage.now { --t: var(--proposed); }
+#pipe[data-tone]:not([data-tone=""]) .stage.now { background: color-mix(in srgb, var(--t) 15%, transparent); }
+#pipe[data-tone]:not([data-tone=""]) .stage.now .n { border-color: var(--t); background: var(--t); }
 main { flex: 1; display: flex; min-height: 0; }
 #canvas { /* clipped, never scrolled: the page's own pan moves the plan, so a focus out of view cannot slide the buttons and the legend away */
   flex: 1; position: relative; overflow: clip; cursor: grab; outline: none; background-color: var(--bg);
@@ -108,6 +116,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 2px; z-index: 2; padding: 2px; }
 #zoom button { width: 28px; height: 28px; padding: 0; justify-content: center; font-size: 14px; background: none; border: none; color: var(--dim); }
 #zoom button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+/* a session's or a run's page: the canvas's three small square buttons, fit, minus, plus; the size in the hover */
+:is(body[data-source="sessions"], body[data-run]) #zoom { background: none; box-shadow: none; gap: 6px; padding: 0; }
+:is(body[data-source="sessions"], body[data-run]) #zoom button { border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); }
+:is(body[data-source="sessions"], body[data-run]) #zoom #zoom-pct { display: none; }
 #zoom #zoom-pct { width: 46px; font-size: 12px; color: var(--fg); font-variant-numeric: tabular-nums; } /* how big a card is drawn; a click is 100% */
 /* the minimap, over the legend while part of the plan is off screen: a rect a card in its mark's colour (a step
    of your own outlined, as its diamond is hollow), the sub-goals as outlines, and a frame for what is in view */
