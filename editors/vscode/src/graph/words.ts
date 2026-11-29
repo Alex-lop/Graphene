@@ -410,14 +410,29 @@ export function testsWords(r: Receipt): string {
   return `${of("unseen")} ran, result not seen`;
 }
 
+/** A time as the clock here reads it, `00:06`; "" for none. */
+export const hhmm = (iso: string, clock = (x: string) => new Date(x)): string => {
+  const d = clock(iso);
+  return !iso || Number.isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+/** The failed run that decided a failed receipt, the last one: which command, and when. For a page's header. */
+export function failedWords(r: Receipt, clock?: (iso: string) => Date): string {
+  const bad = r.checks.filter((c) => c.kind === "test" && c.verdict === "failed").sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  if (!bad) return testsWords(r);
+  const at = hhmm(bad.at, clock);
+  return `${testsWords(r)} (${at ? `${at}: ` : ""}${cut(bad.command, 48)})`;
+}
+
 /** How many things a receipt has that are worth a second look, in words: `1 to look at`; nothing for none. */
 export const flagsWords = (r: Receipt): string => (r.flags.length ? `${r.flags.length} to look at` : "");
 
-/** A receipt in a line: how many files, the tests, what to look at. With no file written by a tool call it says
- *  that, and not that nothing changed: a command may have changed a file, and the receipt does not see that. */
+/** A receipt in a line: how many files, the tests (a failure with the run that decided it), what to look at. With
+ *  no file written by a tool call it says that, and not that nothing changed: a command may have changed a file, and
+ *  the receipt does not see that. */
 export function receiptLine(r: Receipt): string {
   const n = r.changed.length;
-  return [n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file", testsWords(r), flagsWords(r)].filter(Boolean).join(" · ");
+  return [n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file", r.tests === "failed" ? failedWords(r) : testsWords(r), flagsWords(r)].filter(Boolean).join(" · ");
 }
 
 /** Under a page's title: what its sessions are doing, each agent named (`Claude Code · working`), and for a page

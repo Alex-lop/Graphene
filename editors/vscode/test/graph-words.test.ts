@@ -592,3 +592,20 @@ test("the Stop after the plan switch is set by the host's state, never by its ow
   assert.match(click, /act: "stopAfterPlan"/);
   assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
 });
+
+import { failedWords, receiptLine } from "../src/graph/words.ts";
+import type { Receipt } from "../src/state.ts";
+
+const UTC = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() + d.getTimezoneOffset() * 60_000); }; // the clock read as UTC, whatever the machine's zone
+const run = (command: string, verdict: "passed" | "failed" | "unseen" | "none", at: string, tool = "pytest") => ({ tool, kind: "test" as const, command, verdict, why: "", at });
+
+test("a failed receipt's header says which run failed, and when: the last failure, its command cut", () => {
+  const r: Receipt = { changed: [{ file: "a.py", how: "edited", outside: false }], tests: "failed", flags: [],
+                       checks: [run("pytest tests/test_a.py", "failed", "2026-11-24T09:14:05Z"), run("node --test", "passed", "2026-11-24T09:15:00Z", "node --test"),
+                                run('uv run pytest -k "slow or fast or tiny or huge or other" -q -n auto', "failed", "2026-11-24T10:42:31Z")] };
+  assert.equal(failedWords(r, UTC), 'pytest failed (10:42: uv run pytest -k "slow or fast or tiny or huge…)');
+  assert.equal(receiptLine({ ...r, checks: r.checks.slice(0, 2) }).replace(/\(\d\d:\d\d/, "(hh:mm"), "1 file changed · pytest failed (hh:mm: pytest tests/test_a.py)");
+  // with no time recorded, the command alone; and a receipt that did not fail says its tests as a card does
+  assert.equal(failedWords({ ...r, checks: [run("pytest", "failed", "")] }), "pytest failed (pytest)");
+  assert.equal(failedWords({ ...r, tests: "passed", checks: [run("pytest", "passed", "")] }), "pytest passed");
+});
