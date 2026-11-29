@@ -123,7 +123,9 @@ Graphene is early, and nobody outside has used it yet.
   Windows or Linux, and a run's hooks need a POSIX shell.
 - **What a run cannot see.** A step is over at its turn's end; one whose background agent is still at work stays working until the turn
   that takes that agent's report.
-  Its worktree starts from the last commit: changes you have not committed are not in it. A folder that is not a
+  Its worktree starts from the last commit: changes you have not committed are not in it. Nor is anything git
+  ignores, no `node_modules` or `.venv`: a step's check installs what it needs (`npm ci && npm test`,
+  `uv run pytest`), as the planner is told to write it. A folder that is not a
   git repository runs its steps one at a time, in place: they change its files and commit nothing. A dollar figure is an estimate, what the tokens would cost at API
   prices; on a subscription you pay none of it per token.
 - **What a run does not stop.** What waits for your click is a step the plan or its prompt marks as leaving (a

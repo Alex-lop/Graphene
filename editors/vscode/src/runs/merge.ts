@@ -1,7 +1,7 @@
 // Review: what each step changed against the run's base, the merge that brings it back to the branch the run
 // started from (in the person's folder, `--no-ff`, never a force flag; a conflict undone and said in one line), and
 // a check command run as Graphene's own child process: its last lines kept, the line that shows its result picked
-// from them, killed by its pid after a limit.
+// from them, whether it reads like something not installed, killed by its pid after a limit.
 import { spawn } from "node:child_process";
 import { summary } from "../sessions/receipt.ts";
 import { git } from "./worktree.ts";
@@ -66,11 +66,19 @@ function overwritten(said: string): string {
     : `your changes to ${files.join(", ")} would be overwritten: commit or stash them, then merge`;
 }
 
+/** What a check prints when what it runs is not installed: a shell's, node's (`Cannot find package` from an ES module), Python's. */
+const MISSING = /command not found|Cannot find (?:module|package)|No module named|ModuleNotFoundError/;
+
+/** A step's check that failed on a line like those, as its failed line: said as the guess it is, for a step's copy of
+ *  the folder holds only what git tracks, no node_modules or .venv. */
+export const withMissing = (r: { line: string; missing: boolean }): string =>
+  r.missing ? `${r.line} · a guess: its copy has no installed dependencies` : r.line;
+
 export const CHECK_LIMIT_MS = 10 * 60_000, KEPT_LINES = 20;
 
 /** Runs a check in a folder through the shell. `line`: the last line it printed (or that it timed out); `tail`: its
  *  last lines. Killed with its children (its process group, by pid) once the limit passes. */
-export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS): Promise<{ ok: boolean; line: string; tail: string[] }> {
+export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS): Promise<{ ok: boolean; line: string; tail: string[]; missing: boolean }> {
   return new Promise((resolve) => {
     const child = spawn("sh", ["-c", command], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", timedOut = false;
@@ -90,7 +98,7 @@ export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS)
       const line = timedOut ? `${command}: stopped after ${Math.round(limitMs / 1000)} s`
         : ok ? said.passed || (tail.at(-1) ?? "passed")
         : said.failed || (said.passed ? `it exited ${code}, though its tests say ${said.passed}` : tail.at(-1) ?? `exit ${code}`);
-      resolve({ ok, line, tail });
+      resolve({ ok, line, tail, missing: !ok && MISSING.test(out) });
     };
     child.on("error", () => done(127));
     child.on("close", done);

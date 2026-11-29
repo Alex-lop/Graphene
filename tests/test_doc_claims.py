@@ -254,6 +254,8 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     for page in (limits, guide.split("## Limits")[1]):
         for said in cursor:
             assert said in page, said
+        # a step's worktree has no installed dependencies: its check installs them (PLANNER in types.ts)
+        assert "Nor is anything git ignores, no `node_modules` or `.venv`" in page
     strict = doc("editors/vscode/README.md").split("## Strict mode")[1]
     assert "(media/graph.png)" in strict and "a scripted stand-in, no model ran" in strict
     assert "**Stop after the plan**" in strict and "(`git push`, `gh pr`)" in strict

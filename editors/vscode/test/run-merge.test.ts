@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { diffOf, mergeBranch, runCheck } from "../src/runs/merge.ts";
+import { diffOf, mergeBranch, runCheck, withMissing } from "../src/runs/merge.ts";
 import { git, worktreeFor } from "../src/runs/worktree.ts";
 
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
@@ -81,7 +81,7 @@ test("a merge is only onto the branch the run started from", async () => {
 
 test("a check keeps its last line, says a failure, and is killed by its pid after the limit", async () => {
   const dir = mkdtempSync(join(tmpdir(), "gr-check-"));
-  assert.deepEqual(await runCheck("echo one; echo '3 passed in 0.1s'", dir), { ok: true, line: "3 passed in 0.1s", tail: ["one", "3 passed in 0.1s"] });
+  assert.deepEqual(await runCheck("echo one; echo '3 passed in 0.1s'", dir), { ok: true, line: "3 passed in 0.1s", tail: ["one", "3 passed in 0.1s"], missing: false });
   assert.deepEqual((await runCheck("echo '1 failed' >&2; exit 1", dir)).line, "1 failed");
   // node --test ends on the time it took: the line that shows it is its counts (run as a person's would be, not as
   // a child of this test runner, which would take its report)
@@ -100,4 +100,18 @@ test("a check keeps its last line, says a failure, and is killed by its pid afte
   const slow = await runCheck("sleep 30 & sleep 30", dir, 300);
   assert.deepEqual([slow.ok, slow.line], [false, "sleep 30 & sleep 30: stopped after 0 s"]);
   assert.ok(Date.now() - t0 < 5000);
+});
+
+test("a step's check that failed on what is not installed says so, as a guess: its copy has no installed dependencies", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gr-deps-")));
+  writeFileSync(join(dir, "a.test.mjs"), "import ms from 'ms';\n");
+  const guess = / · a guess: its copy has no installed dependencies$/;
+  for (const command of ["no-such-tool-here --run", "node a.test.mjs", "node -e \"require('ms')\"", "python3 -c 'import no_such_module_here'"]) {
+    const r = await runCheck(command, dir);
+    assert.deepEqual([r.ok, r.missing], [false, true], command);
+    assert.match(withMissing(r), guess, command);
+  }
+  const failed = await runCheck("echo 'AssertionError: 1 != 2'; echo '1 failed in 0.1s'; exit 1", dir);
+  assert.equal(withMissing(failed), "1 failed in 0.1s", "a test that failed is not a guess about what is installed");
+  assert.equal((await runCheck("echo 'No module named x, but it passed'", dir)).missing, false, "nor is a check that passed");
 });

@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { encoded } from "../sessions/find.ts";
 import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./hooks.ts";
-import { diffOf, mergeBranch, runCheck, type StepDiff } from "./merge.ts";
+import { diffOf, mergeBranch, runCheck, withMissing, type StepDiff } from "./merge.ts";
 import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
 import type { Run, Step, Store } from "./types.ts";
 import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
@@ -159,7 +159,7 @@ export class Launcher {
       if (this.checking.has(s.session)) continue;
       this.checking.add(s.session);
       void runCheck(s.check!, s.worktree || run.folder)
-        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: r.line }))
+        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: withMissing(r) }))
         .finally(() => { this.checking.delete(s.session); void this.tick(id); });
     }
     for (const s of next(run)) {
