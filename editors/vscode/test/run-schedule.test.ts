@@ -127,3 +127,11 @@ test("a turn that ends with an agent still at work in the background is not the 
   r = fold(run(), evs);
   assert.deepEqual([r.steps[1]!.checked, toCheck(r).map((s) => s.id)], ["running", ["s2"]]);
 });
+
+test("a run with a step stopped or failed stays at Run, never Review, until each is retried and done", () => {
+  const evs = [start("s1", "a"), start("s2", "b"), hook("Stop", "a"), own({ kind: "stopped", step: "s2" })];
+  const r = fold({ ...run(), steps: [plan("s1"), plan("s2")].map(drafted), stage: "run" }, evs);
+  assert.deepEqual([states(r), r.stage, r.ended], [{ s1: "done", s2: "stopped" }, "run", ""]);
+  const again = fold({ ...run(), steps: [plan("s1"), plan("s2")].map(drafted), stage: "run" }, [...evs, start("s2", "c"), hook("Stop", "c")]);
+  assert.equal(again.stage, "review");
+});

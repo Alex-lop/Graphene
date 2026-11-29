@@ -661,7 +661,8 @@ export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" |
     return { label: "Run", act: "run", icon: "play", main: !off, off,
              title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };
   }
-  if (r.stage === "run") return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" };
+  // a run whose steps stopped or failed and that has none at work offers nothing here: each such step's Retry
+  if (r.stage === "run") return tasks.some((t) => t.card?.kind === "step" && t.state === "running") ? { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" } : null;
   const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
   return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
                             title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
@@ -902,8 +903,9 @@ export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "nee
   const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done");
-  const run = r.stage === "plan" ? "" : r.stage === "run"
-    ? (working ? `${working} working` : done ? `${done} done` : "") // who needs you is the header's pill, said once
+  const stopped = n((t) => t.state === "came back");
+  const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
+    ? [working ? `${working} working` : "", done ? `${done} done` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
     : `${done} of ${steps.length} done`;
   const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"

@@ -73,9 +73,10 @@ export function fold(run: Run, events: Ev[]): Run {
     if (s.session || OVER.has(s.state)) continue;
     s.state = s.leaves && !approved.has(s.id) && s.waits_for.every((id) => done.has(id)) ? "asks" : "waiting";
   }
-  // Review once nothing is at work on this machine and nothing can start: a step that leaves and waits for its click
-  // is reviewed there with the rest, as the canvas has it, and the run is at Run again while it goes
-  const going = out.steps.some((s) => s.state === "working" || s.state === "needs you");
+  // Review once every step is done or waits only for its click: a step that leaves is reviewed there with the rest,
+  // as the canvas has it, and the run is at Run again while it goes. A step stopped or failed keeps the run at Run,
+  // its Retry the way on, so a goal whose steps did not finish is never offered for review.
+  const going = out.steps.some((s) => s.state === "working" || s.state === "needs you" || s.state === "failed" || s.state === "stopped");
   out.stage = going || next(out).length ? "run" : "review";
   out.ended = out.stage === "review" ? last || run.ended : "";
   return out;

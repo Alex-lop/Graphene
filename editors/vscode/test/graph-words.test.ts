@@ -512,7 +512,7 @@ test("every state says what an edit does now, in the screen's words; only a fini
 });
 
 // ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost ----
-import { clock, costParts, estimate, footLine, kilo, lasted, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
+import { clock, costParts, estimate, footLine, kilo, lasted, runMain, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
 
 test("a time reads as a clock: 0:42, 1:58, 1:02:03; none for no time", () => {
   assert.equal(clock(42), "0:42");
@@ -552,6 +552,10 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   assert.deepEqual(review.map((x) => x.at), ["done", "done", "now"]);
   assert.equal(review[2]!.note, "2 merged · check passed", "the pill alone says who needs you");
   assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("e", "running", { needs_you: true })])[1]!.note, "1 done");
+  // stopped: the run stays at Run and says how many, and its header offers neither Stop nor a check of the goal
+  const stopped = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "came back")];
+  assert.equal(runStages({ ...info, merged: [] }, stopped)[1]!.note, "1 done · 2 stopped");
+  assert.equal(runMain({ ...info, merged: [], check: { command: "pytest", verdict: "", line: "" } }, stopped), null);
 });
 
 test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {

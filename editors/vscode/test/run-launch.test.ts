@@ -239,7 +239,7 @@ test("Resume on a step whose check failed is its open terminal, never typed into
   let r = await l.start(run);
   hook(r.steps[0]!.session, "Stop");
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
-  assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.why, r.stage], ["failed", "exit 1", "review"]); // nothing else can start: Review
+  assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.why, r.stage], ["failed", "exit 1", "run"]); // a step that failed keeps the run at Run, its Retry the way on
   r = await l.resume(r, "s1");
   assert.deepEqual([host.made.length, (host.made[0] as Fake).sent.length], [1, 1]);
   writeFileSync(join(folder, "ok.txt"), "");
