@@ -1221,7 +1221,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.replaceChildren();
   grp.setAttribute("class", `task ${cls(t.state)}${t.id === selected ? " selected" : ""}${t.needs_you ? " needs-you" : ""}`);
   grp.setAttribute("data-mark", stateMark(t));
-  if (t.card?.receipt) grp.dataset.tests = t.card.receipt.tests; else delete grp.dataset.tests; // a session's card: its border says its tests once it is over (graph.css)
+  const goal = t.card?.kind === "check"; // a run's whole goal: its command a chip, its verdict its line and its border
+  const tests = t.card?.receipt?.tests ?? (goal && t.state === "done" ? "passed" : goal && t.state === "came back" ? "failed" : "");
+  if (tests) grp.dataset.tests = tests; else delete grp.dataset.tests; // a session's card: its border says its tests once it is over (graph.css)
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check
   const waits = t.card?.kind === "check" && t.note ? t.note // the whole goal's: when it runs, then what it said
@@ -1256,7 +1258,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     if (!c.textContent) c.remove();
   }
   const files = filesLine(t); // the latest fact about its files: what it may change, has written, or wrote outside them
-  if (t.command) pill(grp, "run", "$", commandChip(t.command), PAD, 48, BOX_W - 2 * PAD); // a command step: what runs, with no agent
+  if (t.command) pill(grp, "run", "$", goal ? t.command : commandChip(t.command), PAD, 48, BOX_W - 2 * PAD); // the goal's whole, as its pane says it // a command step: what runs, with no agent
   // an agent's card: its model as a chip, as the canvas's tile says its type; what it wrote after it
   let chipX = PAD;
   const model = agentCard(t) ? t.card?.sent?.model ?? "" : "";
@@ -1300,7 +1302,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   });
   // a card's foot as the canvas's: what it says today (its tests, its flags), then files · time · cost
   const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : t.card && t.check ? cutWhole(t.check, n) : "");
-  cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
+  if (!goal) cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt)); // the goal's: its chip and its line say it, as the canvas's
   grp.appendChild(el("title", {}, hover));
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port
