@@ -73,7 +73,7 @@ export function cornerWord(t: TaskX): string {
   return t.state === "running" && t.model ? cut(t.model, 7) : "";
 }
 
-/** Who does a step, for the tile on its card: you, or the executor by a letter (Claude Code `C`, Codex `X`, any
+/** Who does a step, for the tile on its card: you, or the executor by a letter (Claude Code `C`, Codex `X`, Cursor `Cu`, any
  *  other named one by its first), or a command of your own by its first two letters, as a terminal names it. */
 export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | null; card?: TaskX["card"]; agent?: string }, executor: string):
   { kind: "you" | "claude" | "codex" | "agent" | "cmd" | "sub"; mark: string; label: string } {
@@ -82,6 +82,7 @@ export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | nul
     const a = t.agent ?? "";
     if (t.card.kind === "subagent") return { kind: "sub", mark: "S", label: `a subagent (${a || "its type is not said"})` };
     if (t.card.kind === "workflow") return { kind: "sub", mark: "W", label: "a workflow's agents" };
+    if (a === "Cursor") return { kind: "agent", mark: "Cu", label: "Cursor" }; // its tile in the plain tint: Cursor has no colour of its own here
     return a === "Codex" ? { kind: "codex", mark: "X", label: "Codex" } : { kind: "claude", mark: "C", label: "Claude Code" };
   }
   if (t.state === "yours" || (t.owner && t.owner !== "agent")) return { kind: "you", mark: "◆", label: "you" };
@@ -95,6 +96,8 @@ export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | nul
 
 /** An agent's name as a person writes it (`Nemotron`, not the setting's `nemotron`). */
 const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+/** A session's agent by its name: `claude`, `codex`, `cursor` as a session's file is read (SessionInfo.agent). */
+export const agentName = (agent: string): string => (agent === "codex" ? "Codex" : agent === "cursor" ? "Cursor" : "Claude Code");
 
 /** The part of a command step's command its chip shows: the one its tile names (`gh pr create --draft` of
  *  `cd .. && git push && gh pr create --draft`), so the chip says what leaves the machine and not the `cd` before it. */
@@ -518,7 +521,7 @@ export function receiptLine(r: Receipt): string {
 export function sessionsLine(sessions: NonNullable<StateX["sessions"]>): string {
   const bad = sessions.find((x) => x.error);
   if (bad) return bad.error;
-  const who = (x: { agent: string }) => (x.agent === "codex" ? "Codex" : "Claude Code");
+  const who = (x: { agent: string }) => agentName(x.agent);
   if (sessions.length === 1) {
     const s = sessions[0]!;
     const r = s.receipt && s.requests ? s.receipt : null, n = r?.changed.length ?? 0; // what is worth a look is its chips (`sessionChips`)
