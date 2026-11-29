@@ -115,6 +115,9 @@ test("a step is sent its prompt, its answers (the default unless chosen), a retr
   assert.equal(promptOf(s, { git: true }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
   assert.equal(promptOf(s, { git: false, lastWords: "2 tests fail." }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nAn earlier try at this step ended with these words:\n2 tests fail.\n\nThis folder is not a git repository: change its files in place. Do not run git init and do not commit.");
   assert.equal(lastWords([hook("Stop", "a", "", "first"), hook("Stop", "b", "", "other"), hook("Stop", "a", "", "second")], "a"), "second");
+  // a check the person set in the pane is one the prompt never named: a retry told it had failed called it no part of its request
+  assert.match(promptOf({ ...s, check: "npm test && test -f CHANGELOG.md" }, { git: true }),
+               /\n\nOnce your turn ends, this step is checked with this command, run where you work: npm test && test -f CHANGELOG\.md\nIt is done when that passes\.\n\nThis step works in a git worktree/);
 });
 
 test("a turn that ends with an agent still at work in the background is not the step's end, and its check waits for the next", () => {

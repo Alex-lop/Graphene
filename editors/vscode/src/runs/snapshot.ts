@@ -94,7 +94,10 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     // a merge that did not go: not drawn as landed, the conflict its own line, and its last words kept as they were
     const id = taskId(run, s.id), w = s.conflict ? WORD.failed : WORD[s.state];
     const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
-    Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why || s.conflict || s.left || "",
+    // its own check, run by Graphene in its worktree once its turn ended: a tick or a cross on its chip when its session
+    // ran no test of its own to say it (`grep -q Usage README.md` passed, and the card read as a check never run)
+    const after = s.checked === "passed" || s.checked === "failed" ? s.checked : null;
+    Object.assign(t, { checked: { before: null, after }, scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why || s.conflict || s.left || "",
                        note: s.why || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
@@ -108,7 +111,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
 
   // the whole goal's check: after every step nothing else waits for
   const leaves = run.steps.filter((s) => !waitedFor.has(s.id) && !s.leaves).map((s) => taskId(run, s.id));
-  if (run.steps.length) {
+  // a plan that names no check: its card says so at Plan, where one can be added, and is gone once the run starts, so
+  // no card waits for a check that will never run
+  if (run.steps.length && (run.check || run.stage === "plan")) {
     const verdict = run.checked;
     const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
       : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };

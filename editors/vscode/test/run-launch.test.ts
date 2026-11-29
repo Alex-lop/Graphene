@@ -85,7 +85,7 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".graphene/steps/r1/s1")]);
   const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
   assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
-  assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
+  assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nOnce your turn ends, this step is checked with this command, run where you work: test -f a.py\nIt is done when that passes.\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
   assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"$/);
   assert.ok(JSON.parse(readFileSync(settings, "utf8")).hooks.PermissionRequest);
 

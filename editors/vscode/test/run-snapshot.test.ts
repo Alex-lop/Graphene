@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { stateMark } from "../src/graph/marks.ts";
+import { checkMark, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -128,6 +128,15 @@ test("a run in Home's one line", () => {
   assert.equal(runLine(going), "Run · 1 of 4 done");
 });
 
+test("a step's own check, run once its turn ended, is its chip's tick or cross when its session ran no test to say it", () => {
+  const ran = (checked: "passed" | "failed", state: "done" | "failed") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual([ran("passed", "done").checked.after, checkMark(ran("passed", "done")).box], ["passed", "passed"]);
+  assert.deepEqual([ran("failed", "failed").checked.after, checkMark(ran("failed", "failed")).box], ["failed", "failed"]);
+  assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
+});
+
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {
   const m = await read("requests.jsonl");
   const s = runSnapshot(run({ planner: { session: m.id, started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" } }), new Map([[m.id, m]]), NOW);
@@ -154,7 +163,8 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
   assert.deepEqual([said({ checked: "passed", checkLine: "ℹ pass 12, ℹ fail 0" }).card!.sent?.returned, said({ checked: "running" }).card!.sent?.returned],
                    ["ℹ pass 12, ℹ fail 0", ""], "Returned is the check's line once it ran, never a final message its file does not hold");
-  assert.equal(said({ check: null }).note, "the plan names no check");
+  assert.equal(runSnapshot(run({ check: null }), new Map(), NOW).tasks.find((t) => t.id === "r1/check")!.note, "the plan names no check", "at Plan, where one can be added");
+  assert.equal(runSnapshot(run({ check: null, stage: "review" }), new Map(), NOW).tasks.find((t) => t.id === "r1/check"), undefined, "once it runs, no card waits for a check that never comes");
   const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);
   const s2 = merge.tasks.find((t) => t.id === "r1/s2")!;
   assert.deepEqual([s2.state, s2.why, s2.note], ["came back", "conflicts in app.py", ""], "a merge that did not go: not landed, its own line, the step's last words not replaced");
