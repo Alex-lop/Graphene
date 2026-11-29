@@ -38,7 +38,7 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.equal(s.goal, "export the inventory");
   assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
     started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "" });
-  assert.equal(s.totals?.waiting, 5);
+  assert.equal(s.totals?.waiting, 0, "a drafted step waits for nothing: nothing has started");
   assert.equal(s.totals?.done, 1);
 });
 
