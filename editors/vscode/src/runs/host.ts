@@ -57,6 +57,11 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     this.hub = hub;
     this.store = new FileStore(path.join((context.storageUri ?? context.globalStorageUri).fsPath, "runs"));
     this.subs.push(vscode.workspace.onDidSaveTextDocument((d) => void this.fromText(d)));
+    // every session a kept run started is the run's, its page open or not: Home and the hub leave them to it
+    void this.store.list().then((rs) => {
+      for (const r of rs) for (const id of [r.planner.session, ...r.steps.flatMap((s) => [s.session, ...s.attempts.map((a) => a.session)])]) if (id) hub.theirs.add(id);
+      this.changed.fire();
+    });
   }
 
   get folder(): string | undefined { return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath; }
