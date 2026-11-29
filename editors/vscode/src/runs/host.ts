@@ -270,7 +270,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
       if (own) return own.show(true);
       const t = this.host && terminalOf(this.host, step); // after a reload: found by its name
       if (t) return t.show();
-      if (!step.session) return void vscode.window.showInformationMessage(`“${step.title}” has not started: its terminal opens when it does.`);
+      if (!step.session) return; // a click on a step not started (to edit it, to see it wait) opens its pane, and nothing more
       return void vscode.window.showInformationMessage(`The terminal of “${step.title}” is closed: Resume takes its session up again.`);
     }
     return this.hub.act(page, act === "openFile" ? { type: "act", act, id, file: file ?? "" } : { type: "act", act, id });
