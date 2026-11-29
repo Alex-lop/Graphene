@@ -174,6 +174,13 @@ test("a step merged though its check failed keeps that cross on its chip and say
   assert.deepEqual([checkMark(s4).box, s4.note], ["failed", "merged though its check failed"], "its cross, and the line under its card");
 });
 
+test("a step merged though its check failed whose worktree stayed says both: the leftover line is not hidden by the why", () => {
+  const left = "its worktree stays at /tmp/w/s4 · git worktree remove /tmp/w/s4 once they can go";
+  const s4 = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", session: "u4", check: "pytest", checked: "failed", checkLine: "1 failed", merged: true, why: MERGED_ANYWAY, left } : x)) }), new Map(), NOW)
+    .tasks.find((t) => t.id === "r1/s4")!;
+  assert.equal(s4.why, `${MERGED_ANYWAY} · ${left}`);
+});
+
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {
   const m = await read("requests.jsonl");
   const s = runSnapshot(run({ planner: { session: m.id, started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" } }), new Map([[m.id, m]]), NOW);
