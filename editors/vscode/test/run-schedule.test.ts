@@ -141,3 +141,10 @@ test("the status bar counts a run's steps at work, never its planner or a step w
   assert.deepEqual([states(r), workingSteps(r)], [{ s1: "done", s2: "needs you", s3: "working" }, 2]);
   assert.equal(workingSteps({ ...r, stage: "review" }), 0);
 });
+
+test("a merged step whose worktree git would not remove says so in one line with its path; a later merge that cleared it says nothing", () => {
+  const left = "its worktree stays at /wt/s1, with files nobody committed: git worktree remove /wt/s1 once they can go";
+  const r = fold({ ...run(), steps: [plan("s1"), plan("s2")].map(drafted), stage: "run" }, [start("s1", "a"), hook("Stop", "a"), own({ kind: "merged", step: "s1", ok: true, line: "", left })]);
+  assert.deepEqual([r.steps[0]!.merged, r.steps[0]!.left], [true, left]);
+  assert.equal(fold(r, []).steps[0]!.left, undefined, "folded again from no events: nothing kept from the stored copy");
+});

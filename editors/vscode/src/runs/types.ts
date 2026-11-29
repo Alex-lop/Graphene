@@ -109,6 +109,8 @@ export interface Step extends PlanStep {
   why: string;
   /** Its session has written a line (a hook ran): false for one that never began, which has nothing to resume. */
   began?: boolean;
+  /** A merged step's worktree that git would not remove, in one line with its path; absent when it went. */
+  left?: string;
 }
 
 /** A run, as it is kept. `folder`: the folder it was started in. `stage`: Plan until Run is pressed, Run until

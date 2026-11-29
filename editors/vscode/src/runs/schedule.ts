@@ -22,7 +22,7 @@ const asks = (e: Extract<Ev, { hook: string }>) =>
 /** A run as its events say it is. Every step's run-time fields are worked out again from the events; the plan's
  *  fields (title, prompt, waits_for, check, questions, leaves) are the run's own. */
 export function fold(run: Run, events: Ev[]): Run {
-  const steps = new Map<string, Step>(run.steps.map((s) => [s.id, {
+  const steps = new Map<string, Step>(run.steps.map(({ left: _, began: __, ...s }) => [s.id, {
     ...s, state: "drafted", session: "", attempts: [], worktree: "", branch: "", started: "", ended: "", checked: "", checkLine: "", merged: false, conflict: "", why: "",
   } as Step]));
   const bySession = new Map<string, Step>();
@@ -77,7 +77,7 @@ export function fold(run: Run, events: Ev[]): Run {
         }
         break;
       case "approve": approved.add(e.step); break;
-      case "merged": if (s) { s.merged = e.ok; s.conflict = e.ok ? "" : e.line; } break;
+      case "merged": if (s) { s.merged = e.ok; s.conflict = e.ok ? "" : e.line; if (e.left) s.left = e.left; else delete s.left; } break;
       case "goal": checked = e.ok === null ? "running" : e.ok ? "passed" : "failed"; checkLine = e.line; break;
     }
   }

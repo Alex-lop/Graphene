@@ -2600,7 +2600,7 @@ function cardPane(body: HTMLElement, t: TaskX) {
   if (state?.replay) return; // a replay is watched: there is no terminal behind it
   const session = state?.sessions?.find((x) => x.id === t.card!.session), acts = div("d-acts", undefined, $("details"));
   const r = state?.runInfo;
-  if (r && t.card!.kind === "step" && t.state === "came back" && (t.why || t.note)) div("pr-why", t.why || t.note, acts); // why it failed, stopped or did not merge, in one line
+  if (r && t.card!.kind === "step" && (t.state === "came back" ? t.why || t.note : t.why)) div("pr-why", t.why || t.note, acts); // why it failed, stopped or did not merge, or what its merge left, in one line
   if (r) for (const b of stepActs(t, r)) button(b, t.id, acts);
   if (r && (t.card!.kind === "check" || (t.card!.kind === "step" && !t.card!.session))) return; // the goal's check, and a step not started, have no terminal
   button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,

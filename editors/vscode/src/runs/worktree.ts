@@ -66,8 +66,11 @@ export async function worktreeFor(folder: string, run: string, step: string, bas
 
 /** Takes a merged step's worktree away, its run's folder once it is empty, and its branch if git agrees it is merged
  *  (`-d`, never `-D`). A worktree with changes nobody committed stays. */
-export async function removeWorktree(folder: string, path: string, branch: string): Promise<void> {
-  if (!path || !(await git(folder, ["worktree", "remove", path])).ok) return;
+export async function removeWorktree(folder: string, path: string, branch: string): Promise<string> {
+  if (!path) return "";
+  // never forced: files nobody committed (a check's __pycache__/) keep it, and it says where, in one line
+  if (!(await git(folder, ["worktree", "remove", path])).ok) return `its worktree stays at ${path}, with files nobody committed: git worktree remove ${path} once they can go`;
   await rmdir(dirname(path)).catch(() => undefined);
   if (branch) await git(folder, ["branch", "-d", branch]);
+  return "";
 }

@@ -286,8 +286,8 @@ export class Launcher {
     if (!now.base || !step.branch || step.merged) return now;
     const tip = (await git(now.folder, ["rev-parse", step.branch])).out.trim();
     const line = await mergeBranch(now.folder, now.base, step.branch);
-    if (!line) await removeWorktree(now.folder, step.worktree, step.branch);
-    return this.add(run.id, { kind: "merged", step: step.id, ok: !line, line, ...(tip ? { tip } : {}) });
+    const left = line ? "" : await removeWorktree(now.folder, step.worktree, step.branch);
+    return this.add(run.id, { kind: "merged", step: step.id, ok: !line, line, ...(tip ? { tip } : {}), ...(left ? { left } : {}) });
   }
 
   /** Every done step that is not merged yet, in the plan's order; a conflict does not stop the others. */

@@ -70,10 +70,10 @@ test("uncommitted changes are said in one line; a merged worktree and its branch
   assert.equal(await uncommitted(dir), "2 uncommitted changes in the folder are not in the steps' worktrees");
   const w = await worktreeFor(dir, "r1", "s1", "main", []);
   writeFileSync(join(w.path, "left.py"), "\n");
-  await removeWorktree(dir, w.path, w.branch);
+  assert.equal(await removeWorktree(dir, w.path, w.branch), `its worktree stays at ${w.path}, with files nobody committed: git worktree remove ${w.path} once they can go`);
   assert.ok(existsSync(w.path));
   const clean = await worktreeFor(dir, "r2", "s1", "main", []);
-  await removeWorktree(dir, clean.path, clean.branch);
+  assert.equal(await removeWorktree(dir, clean.path, clean.branch), "");
   assert.ok(!existsSync(join(dir, ".graphene", "steps", "r2"))); // a run's folder goes with its last worktree
   assert.equal(await baseOf(mkdtempSync(join(tmpdir(), "gr-nogit-"))), "");
 });
