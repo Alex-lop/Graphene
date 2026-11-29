@@ -37,10 +37,12 @@ test("a fan-out starts at once; the join waits for both; the step that leaves as
   assert.deepEqual(next(r).map((s) => s.id), ["s3"]);
   evs.push(start("s3", "c"), hook("Stop", "c"));
   r = fold(run(), evs);
-  assert.deepEqual([r.steps[3]!.state, next(r), r.stage], ["asks", [], "run"]); // nothing leaves without a click
+  assert.deepEqual([r.steps[3]!.state, next(r), r.stage], ["asks", [], "review"]); // nothing leaves without a click: it waits for it at Review
   evs.push(own({ kind: "approve", step: "s4" }));
   assert.deepEqual(next(fold(run(), evs)).map((s) => s.id), ["s4"]);
-  evs.push(start("s4", "d"), hook("Stop", "d"));
+  evs.push(start("s4", "d"));
+  assert.equal(fold(run(), evs).stage, "run"); // let go, it is at work: Run again
+  evs.push(hook("Stop", "d"));
   r = fold(run(), evs);
   assert.equal(r.stage, "review");
   assert.equal(r.ended, evs.at(-1)!.at);

@@ -148,14 +148,16 @@ test("a closed terminal stops its step; Retry is a new session told the old one'
   assert.deepEqual([t.sent, r.steps[1]!.state, r.steps[1]!.attempts.length], [[resumeLine({ session: r.steps[1]!.session, settings: l.files(r).settings })], "working", 2]);
 });
 
-test("a step that leaves asks for its click and starts only after it", async () => {
-  const { host, l, hook, run } = setup(repo(), [plan("s1"), plan("s2", ["s1"], { leaves: true })]);
+test("a step that leaves asks for its click at Review and starts only after it, watched even after a reload", async () => {
+  const { host, store, dir, l, hook, run } = setup(repo(), [plan("s1"), plan("s2", ["s1"], { leaves: true })]);
   let r = await l.start(run);
   hook(r.steps[0]!.session, "Stop");
   r = await l.tick("r1");
-  assert.deepEqual([states(r), host.made.length], [{ s1: "done", s2: "asks" }, 1]);
-  r = await l.approve(r, "s2");
-  assert.deepEqual([r.steps[1]!.state, host.made.length], ["working", 2]);
+  assert.deepEqual([states(r), r.stage, host.made.length], [{ s1: "done", s2: "asks" }, "review", 1]);
+  // the window reloaded: a run at Review is not taken up again, and the click must start following it
+  const watched: string[] = [], again = new Launcher(Object.assign(new Stand(), { watch: (f: string) => { watched.push(f); return { dispose() {} }; } }), store, dir, () => {}, undefined, home(TMP));
+  r = await again.approve(r, "s2");
+  assert.deepEqual([r.steps[1]!.state, r.stage, watched], ["working", "run", [again.files(r).events]]);
 });
 
 test("a step that leaves, let go after the work it waits for was merged (its branch gone), starts from the base that has it", async () => {

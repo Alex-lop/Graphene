@@ -236,9 +236,11 @@ export class Launcher {
     return this.tick(run.id);
   }
 
-  /** The click a step that leaves the machine waits for. */
-  approve(run: Run, stepId: string): Promise<Run> {
-    return this.add(run.id, { kind: "approve", step: stepId });
+  /** The click a step that leaves the machine waits for. The run is watched again (a run at Review was not taken up
+   *  after a reload), so the step's session is followed once it starts. */
+  async approve(run: Run, stepId: string): Promise<Run> {
+    await note(this.files(run).events, { kind: "approve", step: stepId });
+    return this.restore(run.id);
   }
 
   /** A step's work from the commit its worktree started at, so for a step that waited the work it took in from the
