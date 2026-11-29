@@ -3,7 +3,7 @@
 // terminal view are written once. Pure: no VS Code, no file system.
 import type { Usage } from "../state.ts";
 
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "cursor";
 export type Raw = Record<string, unknown>;
 
 /** `side`: "" on the session's own thread, a subagent's id on its lines. `at`: the line's timestamp, ISO. */
