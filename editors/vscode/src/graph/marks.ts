@@ -78,10 +78,11 @@ export interface Tally { landed: number; total: number; portion: number; marks: 
 
 /** The count of a band's tasks, or the plan's: `3 of 6`, the ring's portion, the bar of marks, and the words
  *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does).
- *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it. */
+ *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it: not a step
+ *  merged over its own check that failed (Merge anyway), which the stepper and the header count with the failed. */
 export function tally(tasks: readonly Stated[]): Tally {
   const own = tasks.map(stateMark);
-  const landed = own.filter((m) => m === "landed" || m === "over").length;
+  const landed = own.filter((m, i) => m === "landed" || (m === "over" && ownCheck(tasks[i]!) !== "failed")).length;
   const wants: Want[] = [];
   for (const word of [WORD.you, WORD.back, WORD.yours, ASKS]) {
     const mine = own.filter((m, i) => WANTS.includes(m) && markWord(m, tasks[i]) === word);
