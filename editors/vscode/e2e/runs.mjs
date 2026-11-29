@@ -4,7 +4,7 @@
 // edited and run; each step is a real Claude Code session in one of the editor's terminals, on haiku, in the default
 // permission mode, so every write asks and the walk answers in the step's terminal as a person would. It runs on the
 // subscription of whoever runs it.
-//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--keep]
+//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--keep]
 //   node runs.mjs --short --app cursor --width 1360 --height 860     steps 1 to 4, and the keyboard kept by a file
 // It fails when a step does not show what it should, and keeps a picture of each step under --out
 // (dev/process/runs/walk by default): <app>-01-plan.png and so on. The folders are scratch ones of its own
@@ -30,8 +30,10 @@ const out = path.resolve(arg("--out", path.join(L.ROOT, "dev", "process", "runs"
 const vsix = arg("--vsix", null) ? path.resolve(arg("--vsix")) : L.findVsix();
 const width = Number(arg("--width", 1440)), height = Number(arg("--height", 900));
 const t0 = Date.now(), say = (l) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${l}`);
-// at the window's own size (CSS pixels, not the display's two to one): a picture of the pull request stays under 400 KB
-const shot = async (page, name) => { mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `${appName}-${name}.png`), scale: "css" }); };
+// at the window's own size (CSS pixels, not the display's two to one): a picture of the pull request stays under 400 KB;
+// --scale device keeps the display's pixels, for a README's picture cropped from one
+const scale = arg("--scale", "css");
+const shot = async (page, name) => { mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `${appName}-${name}.png`), scale }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tending = null; // what is done between looks while the walk waits: answer what the steps ask
 const until = async (what, fn, timeout = 60000) => {
