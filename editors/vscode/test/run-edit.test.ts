@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { add, answer, drop, editPrompt, link, planFromText, planText, rename, unlink, withPlan } from "../src/runs/edit.ts";
+import { add, answer, checkRun, drop, editPrompt, link, pageEdit, planFromText, planText, rename, stepOf, unlink, withPlan } from "../src/runs/edit.ts";
 import { drafted, type Plan, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
@@ -74,4 +74,29 @@ test("text that is not a plan says why in one line", () => {
   const text = planText(run()).replace("waits for: s2, s3", "waits for: s2, s7");
   assert.equal(planFromText(text), "step s4 waits for s7, which is not in the plan");
   assert.equal(planFromText("# just a goal\n"), "the plan has 0 steps; a plan has 2 to 7");
+});
+
+test("the drawing's own acts on a drafted plan, by the task ids the page was sent", () => {
+  const r = run();
+  assert.deepEqual(pageEdit(r, { act: "link", id: "r1/s3", target: "r1/s2" }).steps[1]!.waits_for, ["s1", "s3"], "target waits for id");
+  assert.deepEqual(pageEdit(r, { act: "unlink", id: "r1/s4", target: "r1/s2" }).steps[3]!.waits_for, ["s3"], "id stops waiting for target");
+  assert.equal(pageEdit(r, { act: "drop", id: "r1/s3" }).steps.length, 3);
+  assert.deepEqual(pageEdit(r, { act: "add-after", id: "r1/s4", sentence: "Write the docs" }).steps.at(-1)!.waits_for, ["s4"]);
+  assert.equal(pageEdit(r, { act: "answer", id: "r1/s2/q1", target: "two flags" }).steps[1]!.questions[0]!.answer, "two flags");
+  assert.equal(pageEdit(r, { act: "set", id: "r1/s1", field: "title", value: "JSON export" }).steps[0]!.title, "JSON export");
+  assert.deepEqual(pageEdit(r, { act: "set", id: "r1/s1", field: "scope", value: "a.py, b.py" }).steps[0]!.files, ["a.py", "b.py"]);
+  assert.equal(pageEdit(r, { act: "set", id: "r1/s1", field: "check", value: " " }).steps[0]!.check, null);
+  assert.equal(pageEdit(r, { act: "drop", id: "r2/s1" }), r, "another run's card");
+  assert.equal(pageEdit(r, { act: "accept", id: "r1/s1" }), r);
+});
+
+test("a run's own messages, checked", () => {
+  const r = run();
+  assert.deepEqual(checkRun({ type: "run", act: "prompt", id: "r1/s2", value: "whole" }, r), { type: "run", act: "prompt", id: "r1/s2", value: "whole" });
+  assert.equal(checkRun({ type: "run", act: "prompt", id: "r1/s9", value: "x" }, r), null);
+  assert.equal(checkRun({ type: "run", act: "rm -rf", id: "" }, r), null);
+  assert.deepEqual(checkRun({ type: "run", act: "stopAfterPlan", value: false }, r), { type: "run", act: "stopAfterPlan", id: "", value: false });
+  assert.equal(checkRun({ type: "run", act: "stopAfterPlan", value: "no" }, r), null);
+  assert.equal(stepOf(r, "r1/s2"), "s2");
+  assert.equal(stepOf(r, "r1/plan"), null);
 });

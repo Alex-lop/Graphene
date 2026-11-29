@@ -107,3 +107,50 @@ export function withPlan(run: Run, plan: Plan): Run {
     return was && was.state !== "drafted" ? was : drafted(p);
   }) };
 }
+
+/** What a run's page may ask: the drawing's own acts (graph/check.ts `check` reads them, against the State the
+ *  page was sent), and a run's own, `{ type: "run", act, id?, value? }`. */
+export const RUN_ACTS = ["prompt", "text", "replan", "cancel", "stopAfterPlan", "run"] as const;
+export type RunAct = (typeof RUN_ACTS)[number];
+export type FromRunPage = { type: "run"; act: RunAct; id: string; value: string | boolean | null };
+
+/** A run's own message, or null. `id` a task id the page was sent (`<run>/<step>`), where the act takes one. */
+export function checkRun(m: unknown, run: Run): FromRunPage | null {
+  const r = m && typeof m === "object" ? (m as Record<string, unknown>) : null;
+  if (r?.type !== "run" || !(RUN_ACTS as readonly unknown[]).includes(r.act)) return null;
+  const act = r.act as RunAct, id = typeof r.id === "string" ? r.id : "";
+  if (act === "prompt") return stepOf(run, id) && typeof r.value === "string" && r.value.length <= 100_000 ? { type: "run", act, id, value: r.value } : null;
+  if (act === "stopAfterPlan") return typeof r.value === "boolean" ? { type: "run", act, id: "", value: r.value } : null;
+  return { type: "run", act, id: "", value: null };
+}
+
+/** A step's id from a card's task id, where the run has that step. */
+export const stepOf = (run: Run, task: string): string | null => {
+  const id = task.startsWith(`${run.id}/`) ? task.slice(run.id.length + 1) : "";
+  return run.steps.some((s) => s.id === id) ? id : null;
+};
+
+/** The drawing's acts on a drafted plan, as checked by graph/check.ts: link (`target` waits for `id`), unlink (`id`
+ *  stops waiting for `target`), drop, add-after (a step after `id`, named by `sentence`), answer (`id` a question's,
+ *  `target` an option, none: the default), set title, files or check. The run as it was for anything else. */
+export function pageEdit(run: Run, m: { act: string; id: string; target?: string; field?: string; value?: unknown; sentence?: string }): Run {
+  const id = stepOf(run, m.id), target = m.target === undefined ? null : stepOf(run, m.target);
+  switch (m.act) {
+    case "link": return id && target ? link(run, id, target) : run;
+    case "unlink": return id && target ? unlink(run, target, id) : run;
+    case "drop": return id ? drop(run, id) : run;
+    case "add-after": return id && m.sentence ? add(run, { title: m.sentence, prompt: m.sentence, waits_for: [id] }) : run;
+    case "answer": {
+      const q = /^(.+)\/q(\d+)$/.exec(m.id), step = q ? stepOf(run, q[1]!) : null;
+      return step ? answer(run, step, Number(q![2]) - 1, m.target ?? null) : run;
+    }
+    case "set": {
+      if (!id || typeof m.value !== "string") return run;
+      if (m.field === "title") return rename(run, id, m.value);
+      if (m.field === "scope") return change(run, id, () => ({ files: m.value === "" ? [] : String(m.value).split(/[\s,]+/).filter(Boolean) }));
+      if (m.field === "check") return change(run, id, () => ({ check: String(m.value).trim() || null }));
+      return run;
+    }
+  }
+  return run;
+}
