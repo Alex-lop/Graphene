@@ -123,7 +123,9 @@ export const cursorNames = (folder: string): string[] => [folder.replace(/[^A-Za
  *  subfolder opened in Cursor is a directory of its own). A subagent's file, under <id>/subagents/, is not one. */
 export async function findCursor(folder: string, home = cursorHome()): Promise<Found[]> {
   const here = [...new Set([await real(folder), folder])], out: Found[] = [];
-  for (const name of new Set(here.flatMap(cursorNames))) {
+  // its folder is the spelling the directory is named by: Cursor names it, and writes its paths, as the folder was
+  // opened (/tmp/app, not /private/tmp/app), and a path in the other spelling would read as outside the folder
+  for (const [name, cwd] of new Map(here.flatMap((h) => cursorNames(h).map((n) => [n, h] as const)).reverse())) {
     const root = path.join(home, "projects", name, "agent-transcripts");
     let ids: string[];
     try { ids = await readdir(root); } catch { continue; }
@@ -131,7 +133,7 @@ export async function findCursor(folder: string, home = cursorHome()): Promise<F
       const file = path.join(root, id, `${id}.jsonl`);
       try {
         const s = await stat(file);
-        if (s.isFile() && s.size) out.push({ agent: "cursor", file, id, cwd: here[0]!, mtime: s.mtimeMs, size: s.size });
+        if (s.isFile() && s.size) out.push({ agent: "cursor", file, id, cwd, mtime: s.mtimeMs, size: s.size });
       } catch { /* a directory with no transcript of its own yet */ }
     }
   }

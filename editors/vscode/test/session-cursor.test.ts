@@ -1,7 +1,7 @@
 // Cursor's own agent's sessions found by the folder's name under ~/.cursor/projects (src/sessions/find.ts
 // findCursor), in a temporary folder shaped as the real one, and read whole into a model (test/fixtures/sessions).
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { cursorNames, findAll, findCursor, readerOf, Scan } from "../src/sessions/find.ts";
@@ -42,6 +42,18 @@ test("a folder's Cursor sessions: each <id>/<id>.jsonl under its own directory, 
     assert.equal((await scan.look(1_000_000)).length, 2);
     session(root, "eeee5555");
     assert.ok((await scan.look(1_002_000)).some((f) => f.id === "eeee5555"));
+  } finally { rmSync(home, { recursive: true }); }
+});
+
+test("a folder opened through a link (/tmp is /private/tmp): its session's folder is the spelling Cursor named it by, so its writes are inside", async () => {
+  const home = scratch(), real = path.join(home, "private", "app"), link = path.join(home, "app"), cursor = path.join(home, "cursor");
+  try {
+    mkdirSync(real, { recursive: true });
+    symlinkSync(real, link);
+    const root = path.join(cursor, "projects", cursorNames(link)[0]!, "agent-transcripts", "aaaa1111");
+    mkdirSync(root, { recursive: true });
+    copyFileSync(path.join(FIX, "cursor.jsonl"), path.join(root, "aaaa1111.jsonl"));
+    assert.deepEqual((await findCursor(link, cursor)).map((f) => f.cwd), [link]);
   } finally { rmSync(home, { recursive: true }); }
 });
 
