@@ -18,3 +18,14 @@ test("a page laid downward in a tab wider than a narrow one opens on the card in
 test("the legend goes under 260 px of canvas only in a narrow tab: a wide tab with a panel under it keeps its dots", () => {
   assert.match(between(main, "function legendRow(", "\n}\n"), /\(dots && narrow\(\) && \$\("canvas"\)\.clientHeight < 260\)/);
 });
+
+const css = readFileSync(new URL("../media/graph.css", import.meta.url), "utf8");
+const PAGE = ':is(body[data-source="sessions"], body[data-run])';
+const narrowBlock = between(css, "@media (max-width: 700px) {\n  #details", "\n}\n");
+
+test("strict mode's pane under a narrow tab's canvas keeps its 55% and its canvas no floor: the half and the 128 px are a session's or a run's page's", () => {
+  assert.match(narrowBlock, /\n  #details \{ width: auto; max-height: 55%;/);
+  assert.ok(narrowBlock.includes(`${PAGE} #canvas { min-height: 128px; }`));
+  assert.ok(narrowBlock.includes(`${PAGE} #details { max-height: 50%; }`));
+  assert.doesNotMatch(narrowBlock, /\n  #canvas \{ min-height/);
+});

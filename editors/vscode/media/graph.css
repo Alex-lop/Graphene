@@ -232,10 +232,12 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   main { flex-direction: column; }
   /* under the canvas the pane can be shorter than its head and its acts (a short tab, a panel open under it):
      the whole pane scrolls, so a mouse reaches every act */
-  /* the pane takes half the page under the header at most; the canvas keeps a compact card (48 px), 12 px round it and
-     its foot's buttons (56 px), however short the tab: the pane gives way under that, and scrolls */
-  #canvas { min-height: 128px; }
-  #details { width: auto; max-height: 50%; border-left: none; border-top: 1px solid var(--divider); overflow: auto; }
+  #details { width: auto; max-height: 55%; border-left: none; border-top: 1px solid var(--divider); overflow: auto; }
+  /* a session's or a run's page: the pane takes half the page under the header at most; the canvas keeps a compact
+     card (48 px), 12 px round it and its foot's buttons (56 px), however short the tab: the pane gives way under
+     that, and scrolls. Strict mode's page keeps its 55% */
+  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: 128px; }
+  :is(body[data-source="sessions"], body[data-run]) #details { max-height: 50%; }
   #details .d-body { flex: none; min-height: auto; overflow: visible; }
   /* and its act stays at its foot, as it does beside the canvas: never only past the whole Scope tab */
   #details .d-acts { position: sticky; bottom: 0; background: var(--panel); }
