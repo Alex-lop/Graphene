@@ -18,11 +18,12 @@ export function leavesByWords(...words: (string | null | undefined)[]): boolean 
   // as a person writes it too: "open a PR", "push main to origin", "publish it to npm" (none of them a command)
   const said = new RegExp([
     String.raw`\bgit\s+push\b`, String.raw`\bgh\s+(?:pr\s+create|release)\b`,
-    String.raw`\b(?:open|create|make|raise|submit|file|put\s+up)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?(?:PR|pull\s+request|merge\s+request)\b`,
-    String.raw`\bpush(?:es|ing)?\s+(?:the\s+|this\s+|your\s+|its\s+)?(?:branch|changes|commits?)\b`,
-    String.raw`\bpush(?:es|ing)?\b[^.,;\n]{0,40}\b(?:origin|remote|upstream|github|gitlab)\b`,
+    String.raw`\b(?:open|create|make|raise|submit|file|put\s+up)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?(?:PR(?!-)|pull\s+request|merge\s+request)\b`,
+    // not "push the changes onto the undo stack", "push notifications", "the origin" of a drawing, or a clause past a colon
+    String.raw`\bpush(?:es|ing)?\s+(?:the\s+|this\s+|your\s+|its\s+)?(?:branch|changes|commits?)\b(?!\s+(?:onto|into|on)\b)`,
+    String.raw`\bpush(?:es|ing)?\b(?!\s+notifications?\b)[^.,;:\n]{0,40}\b(?:(?<!the\s)origin|remote|upstream|github|gitlab)\b`,
     String.raw`\b(?:npm|pnpm|yarn|uv|poetry|cargo|vsce|ovsx)\s+publish\b`, String.raw`\btwine\s+upload\b`,
-    String.raw`\bpublish(?:es|ing)?\b[^.,;\n]{0,30}\b(?:npm|pypi|crates\.io|registry|marketplace|open\s?vsx)\b`,
+    String.raw`\bpublish(?:es|ing)?\b[^.,;:\n]{0,30}\b(?:npm|pypi|crates\.io|marketplace|open\s?vsx)\b`,
   ].join("|"), "gi");
   // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause ("don't forget to" is)
   return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b(?!\s+(?:forget|fail)\b)[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
