@@ -113,7 +113,7 @@ test("a merge and the goal's check fold onto the run", () => {
 test("a step is sent its prompt, its answers (the default unless chosen), a retry's last words, and to commit", () => {
   const s = drafted(plan("s1", [], { questions: [{ text: "CSV or Excel", options: ["CSV", "Excel"], default: "CSV" }, { text: "Tabs", options: ["2", "4"], default: "2", answer: "4" }] }));
   assert.equal(promptOf(s, { git: true }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
-  assert.equal(promptOf(s, { git: false, lastWords: "2 tests fail." }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nAn earlier try at this step ended with these words:\n2 tests fail.");
+  assert.equal(promptOf(s, { git: false, lastWords: "2 tests fail." }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nAn earlier try at this step ended with these words:\n2 tests fail.\n\nThis folder is not a git repository: change its files in place. Do not run git init and do not commit.");
   assert.equal(lastWords([hook("Stop", "a", "", "first"), hook("Stop", "b", "", "other"), hook("Stop", "a", "", "second")], "a"), "second");
 });
 

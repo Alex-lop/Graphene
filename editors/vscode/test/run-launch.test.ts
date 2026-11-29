@@ -177,12 +177,12 @@ test("a step that leaves, let go after the work it waits for was merged (its bra
   assert.deepEqual([r.steps[1]!.state, r.steps[1]!.merged], ["done", false]); // what left the machine is not merged back
 });
 
-test("a folder that is not a git repository runs its steps one at a time, in the folder, with no word of git", async () => {
+test("a folder that is not a git repository runs its steps one at a time, in the folder, told not to make it one", async () => {
   const folder = tmp("plain");
   const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);
   let r = await l.start(run);
   assert.deepEqual([r.base, states(r), (host.made[0] as Fake).cwd], ["", { s1: "working", s2: "waiting" }, folder]);
-  assert.equal(readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8"), "Do s1.");
+  assert.equal(readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8"), "Do s1.\n\nThis folder is not a git repository: change its files in place. Do not run git init and do not commit.");
   hook(r.steps[0]!.session, "Stop");
   r = await l.tick("r1");
   assert.deepEqual(states(r), { s1: "done", s2: "working" });

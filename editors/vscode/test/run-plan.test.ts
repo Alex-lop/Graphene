@@ -112,3 +112,9 @@ test("a step whose prompt or check pushes, opens a pull request or publishes lea
   assert.deepEqual(p.steps.map((s) => s.leaves), [false, true, true]);
   assert.equal((checkPlan(plan(step("s1"), step("s2", [], { prompt: "git push", leaves: "no" }))) as Plan).steps[1]!.leaves, false); // the person's own word, from Edit as text
 });
+
+test("the planner never tells a step to commit or to run git init, and writes checks from the folder's root (a folder that is not a repository stays one)", () => {
+  assert.doesNotMatch(PLANNER, /Tell it to commit/);
+  assert.match(PLANNER, /Do not tell it to commit, or to run git init/);
+  assert.match(PLANNER, /check command .*run from the folder's root with no absolute path/);
+});

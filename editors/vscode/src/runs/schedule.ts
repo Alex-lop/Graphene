@@ -97,6 +97,7 @@ export function promptOf(step: Step, opts: { git: boolean; lastWords?: string } 
   if (opts.lastWords?.trim()) parts.push(`An earlier try at this step ended with these words:\n${opts.lastWords.trim()}`);
   // a planner writes the folder's own path into a prompt; a step that followed it would write in the person's folder
   if (opts.git) parts.push("This step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
+  else parts.push("This folder is not a git repository: change its files in place. Do not run git init and do not commit.");
   return parts.join("\n\n");
 }
 
