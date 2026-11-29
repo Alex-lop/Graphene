@@ -69,6 +69,13 @@ export function fitView(canvas: Size, drawing: Size, foot = 0, most = 1, least =
   return { k, tx: Math.max(0, (canvas.w - drawing.w * k) / 2), ty: Math.max(0, (h - drawing.h * k) / 2), whole: want >= least };
 }
 
+/** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
+ *  at (FULL_FROM), else the last: a session's or a run's page takes the canvas's room between its columns where it
+ *  can, and less of it before its cards fall to rows. */
+export function roomiest<T>(tries: readonly T[], size: (t: T) => Size, canvas: Size, foot = 0): T {
+  return tries.find((t) => fitView(canvas, size(t), foot).k >= FULL_FROM) ?? tries.at(-1)!;
+}
+
 /** How a plan opens in its pane: as whole cards where they fit at a scale they read at (``keep``: the level on
  *  screen, which whole cards hold down to FULL_KEEP), else as rows, fitted and drawn no larger than their own size
  *  nor smaller than ROWS_FROM (``whole`` false: the plan is larger than its pane). ``rows`` (the plan's size laid

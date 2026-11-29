@@ -35,6 +35,8 @@ export interface Layout {
   height: number;
   ranks: number;
   down: boolean; // ranks go top to bottom, as rows, instead of left to right
+  /** Laid with ``centre``: the height of the main row's ports, the line every column is centred on. */
+  axis?: number;
 }
 
 export interface Options {
@@ -59,6 +61,14 @@ export interface Options {
    *  (the canvas's width): the narrow drawing, with no bands. */
   down?: boolean;
   width?: number;
+  /** A session's or a run's page: each column centred on one axis, as the canvas draws it (a pair of parallel steps
+   *  one above it and one below, three with the middle on it, a parent on its children's middle), its boxes'
+   *  ports (``port`` px under a box's top, half a ``boxH`` unset) on it. Nameless bands only; strict mode never. */
+  centre?: boolean;
+  port?: number;
+  /** A rank of more than this many stands in columns of this many, side by side, filled top to bottom: a fan of
+   *  eight agents is two columns of four, not a tower that fits only as rows. Unset, a rank is one column. */
+  fan?: number;
 }
 
 const D = { boxW: 180, boxH: 46, gapX: 70, gapY: 12, bandGap: 28, padX: 16, padY: 16, labelH: 0, sweeps: 4 };
@@ -163,6 +173,12 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
     const groups = new Map<string, string[]>();
     for (const id of col) if (id !== goal) groups.set(by.get(id)!.band, [...(groups.get(by.get(id)!.band) ?? []), id]);
     for (const [band, g] of groups) {
+      if (!band && o.fan && g.length > o.fan) { // columns of `fan`, top to bottom
+        wide[k] = Math.max(wide[k]!, Math.ceil(g.length / o.fan));
+        g.forEach((id, i) => { rowOf.set(id, i % o.fan!); sideOf.set(id, Math.floor(i / o.fan!)); });
+        bandRows.set(band, Math.max(bandRows.get(band) ?? 0, o.fan));
+        continue;
+      }
       const n = (band || o.stackAll) && o.stack && g.length > o.stack && g.every(loose) ? Math.ceil(g.length / o.stack) : 1;
       if (n > 1 && lastOf.get(band) === k && k + n - 1 < last) g.forEach((id) => spread.add(id));
       else wide[k] = Math.max(wide[k]!, n);
@@ -220,7 +236,30 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
       placed[id] = { id, x: spread.has(id) ? columns[k + side]! : columns[k]! + side * (colW[k]! + o.gapX), y: top, w, h, rank: k, band: b.band };
     }
   }
-  return { boxes: placed, bands, columns, width, height, ranks: cols.length, down: false };
+  const lay = { boxes: placed, bands, columns, width, height, ranks: cols.length, down: false };
+  return o.centre && bandIds.every((b) => !b) ? centred(lay, goal, o) : lay;
+}
+
+/** Each column (each side of a rank's columns) moved up or down so its first and last boxes' ports are either side
+ *  of one axis, then the whole moved to the top pad; the goal's middle on the axis, the band round all of it. */
+function centred(lay: Layout, goal: string | null, o: typeof D & Options): Layout {
+  const port = o.port ?? o.boxH / 2;
+  const tasks = Object.values(lay.boxes).filter((p) => p.id !== goal);
+  if (!tasks.length) return lay;
+  const cols = new Map<number, Placed[]>();
+  for (const p of tasks) cols.set(p.x, [...(cols.get(p.x) ?? []), p]);
+  for (const col of cols.values()) {
+    const tops = col.map((p) => p.y), mid = (Math.min(...tops) + Math.max(...tops)) / 2;
+    for (const p of col) p.y -= mid;
+  }
+  const top = Math.min(...tasks.map((p) => p.y)), shift = o.padY - top;
+  for (const p of tasks) p.y += shift;
+  const axis = shift + port;
+  const g = goal ? lay.boxes[goal] : undefined;
+  if (g) g.y = Math.max(o.padY, axis - g.h / 2);
+  const all = Object.values(lay.boxes), y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y + p.h));
+  const bands = lay.bands.map((b) => ({ ...b, y0: y0 - o.gapY / 2, y1: y1 + o.gapY / 2 }));
+  return { ...lay, bands, height: Math.max(y1 + o.padY, o.padY * 2 + o.boxH), axis };
 }
 
 /** Laid downward, the room between two boxes in a row (a card's + and the next one's selection ring) and between

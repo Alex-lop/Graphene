@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -238,4 +238,11 @@ test("the keys' list says each key the zoom answers", () => {
   assert.ok(keys.includes("+"), "+ still draws a task");
   assert.match(KEYS.find(([k]) => k === "wheel · drag")![1], /pinch/);
   assert.doesNotMatch(KEYS.map(([, what]) => what).join("\n"), /title alone/, "a row is its mark and its title, and far out its mark alone");
+});
+
+test("a session's or a run's page takes the roomiest layout the canvas still holds as whole cards, else the tightest", () => {
+  const canvas = { w: 1440, h: 800 }, size = (w: number) => ({ w, h: 400 });
+  assert.equal(roomiest([1700, 1560, 1500], size, canvas), 1560); // 1440 / 1560 = 0.923, over FULL_FROM
+  assert.equal(roomiest([1700, 1650], size, canvas), 1650);
+  assert.equal(roomiest([1200, 1000], size, canvas), 1200);
 });

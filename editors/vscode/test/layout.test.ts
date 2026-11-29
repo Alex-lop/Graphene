@@ -274,3 +274,37 @@ test("a curve that would pass behind a card between its two ends is found, so it
   // along a card's very edge is not through it
   assert.equal(curveHits(0, 117, 500, 117, false, [card(100, 0)]), false);
 });
+
+test("centred, a pair of parallel steps stands one above the axis and one below, three with the middle on it, and a lone step on it", () => {
+  const b = (id: string) => ({ id, band: "" });
+  const mid = (l: ReturnType<typeof layout>, id: string) => l.boxes[id]!.y + 20;
+  const pair = layout(["a", "b", "c", "d"].map(b), [["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"]], { boxH: 40, port: 20, centre: true });
+  assert.equal(mid(pair, "a"), pair.axis);
+  assert.equal(mid(pair, "d"), pair.axis);
+  assert.equal((mid(pair, "b") + mid(pair, "c")) / 2, pair.axis);
+  assert.ok(mid(pair, "b") < pair.axis! && mid(pair, "c") > pair.axis!);
+  const three = layout(["a", "b", "c", "d"].map(b), [["a", "b"], ["a", "c"], ["a", "d"]], { boxH: 40, port: 20, centre: true });
+  assert.deepEqual(["b", "c", "d"].map((id) => mid(three, id) - three.axis!).map(Math.sign), [-1, 0, 1]);
+  assert.equal(Math.min(...Object.values(three.boxes).map((p) => p.y)), 16); // the top pad, no dead third
+  assert.equal(three.height, Math.max(...Object.values(three.boxes).map((p) => p.y + p.h)) + 16);
+});
+
+test("without centre, a layout is as it was: no axis, the first of a column at the top", () => {
+  const lay = layout([{ id: "a", band: "" }, { id: "b", band: "" }, { id: "c", band: "" }], [["a", "b"], ["a", "c"]], { boxH: 40 });
+  assert.equal(lay.axis, undefined);
+  assert.equal(lay.boxes.a!.y, lay.boxes.b!.y);
+});
+
+test("a fan of more than four stands in columns of four, top to bottom, each centred on the axis", () => {
+  const kids = Array.from({ length: 8 }, (_, i) => `k${i}`);
+  const lay = layout([{ id: "p", band: "" }, ...kids.map((id) => ({ id, band: "" }))], kids.map((k) => ["p", k] as Edge),
+                     { boxW: 100, boxH: 40, gapX: 50, port: 20, fan: 4, centre: true });
+  const xs = [...new Set(kids.map((k) => lay.boxes[k]!.x))];
+  assert.equal(xs.length, 2);
+  assert.equal(xs[1]! - xs[0]!, 150);
+  assert.deepEqual(kids.map((k) => lay.boxes[k]!.x === xs[0]), [true, true, true, true, false, false, false, false]);
+  assert.equal(lay.boxes.p!.y + 20, lay.axis);
+  assert.ok(kids.slice(0, 4).every((k, i, a) => i === 0 || lay.boxes[k]!.y > lay.boxes[a[i - 1]!]!.y));
+  const four = layout([{ id: "p", band: "" }, ...kids.slice(0, 4).map((id) => ({ id, band: "" }))], kids.slice(0, 4).map((k) => ["p", k] as Edge), { fan: 4 });
+  assert.equal(new Set(kids.slice(0, 4).map((k) => four.boxes[k]!.x)).size, 1);
+});

@@ -14,7 +14,7 @@ import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChi
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -68,6 +68,11 @@ const FOOT = 46; // the canvas's foot, where the zoom's buttons and the legend s
 const AWAY_W = 264, AWAY_GAP = 20; // the region for what leaves this machine, right of the plan: never narrower than its label, the longest of which is "asks you first"
 const AWAY_PAD = 44; // a step past the line sits this far inside the region, so the gate on the line is clear of it
 const AWAY_TOP = 48; // and under the region's label
+/** A session's or a run's page across, whole cards: the canvas's room between columns (its curves' handles half of
+ *  it) and between the two regions (the gate's pill clear of both frames), taken as wide as the tab still holds whole
+ *  cards at a size they read at, the first of these that does; strict mode keeps its own (`DIMS`, `AWAY_GAP`). */
+const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate: 76 }, { gapX: 40, gate: 60 }, { gapX: 36, gate: 44 }, { gapX: 34, gate: 20 }];
+const FAN = 4; // a fan of more agents than this stands in columns of this many (layout.ts `fan`)
 const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear of its label, and of a question's badge over a step
 /** The narrow view by default: lanes read better than a downward graph at 280 to 400 px (lane 1's notes). */
 const NARROW_VIEW: "lanes" | "graph" = "lanes";
@@ -88,6 +93,7 @@ let zoom: Zoom = { k: 1, tx: 0, ty: 0 }; // every page opens fitted: last time's
 let moved = false; // the person zoomed or panned: the plan is no longer fitted again under them
 let level: Level = "full"; // the level of detail on screen: whole cards, or rows when the plan is read from afar
 let D = DIMS.full; // and its measures
+let gate = AWAY_GAP; // and the room between the plan's region and the one for what leaves this machine
 let tapped: string | null = null; // the card the last click chose: a double click is on that one, wherever its second click lands
 let drawing: string | null = null; // a task drawn here and still open: the canvas holds still under it, and is the plan's again once it is left
 let fitted = false;
@@ -550,17 +556,27 @@ let paneMoved = false; // the pane opened or closed in this render: a plan fitte
 let closedOn: string | null = null; // and the card whose pane it was, when it closed: the view stays on it
 let sticky: { g: SVGGElement; x: number; room: number }[] = []; // each sub-goal's header, its band's left and how far it may slide right in it
 
-type Placed = { lay: Layout; g: ReturnType<typeof boxes>; here: number; awayW: number };
+type Placed = { lay: Layout; g: ReturnType<typeof boxes>; here: number; awayW: number; gapX: number; gate: number };
 
 /** The plan placed at a level of detail: the layout's boxes, and what leaves this machine in its region. ``k``: the
- *  zoom it is drawn at, which a fit sets afresh (1). */
+ *  zoom it is drawn at, which a fit sets afresh (1). A session's or a run's page across centres each column on the
+ *  main row's axis (layout.ts `centre`), wraps a fan of many into columns, and has the most room of `ROOMY` that
+ *  the tab holds as whole cards. */
 function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
-  const d = DIMS[lv], h = d.h;
+  if (down || !(s.sessions || s.runInfo)) return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: AWAY_GAP });
+  if (lv === "compact") return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: ROOMY.at(-1)!.gate });
+  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), tabSize(), FOOT);
+}
+
+function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: number; gate: number }): Placed {
+  const d = { ...DIMS[lv], gapX: room.gapX }, h = d.h, canvas = Boolean(!down && (s.sessions || s.runInfo));
+  const port = lv === "compact" ? ROW_H / 2 : FRAME_H / 2;
   const g = boxes(s, lv);
   // laid downward, a row wraps at what the canvas shows; zoomed out it shows more, and the rows stay as they are
   const opts = { goal: g.goal, boxW: d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: d.gapY, bandGap: d.bandGap,
                  // a run's page, across: room round the plan for its region's label and a question's badge over its step
-                 ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined };
+                 ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined,
+                 ...(canvas ? { centre: true, port, fan: FAN } : {}) };
   // the flow is the default: left to right by what waits on what, each card where its lines put it. Tasks that wait
   // on nothing stand one over another in their column. Only a plan the tab would not hold whole at its own size is
   // wrapped: its loose tasks then stand `STACK` high and side by side, where that fits better than the tower did
@@ -578,19 +594,21 @@ function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
   const here = down || !g.boxes.length ? 0 : lay.width;
   const leaving = s.tasks.filter((t) => t.leaves);
   const awayW = leaving.length ? Math.max(d.w + 2 * AWAY_PAD, AWAY_W) : 0;
-  if (here && awayW) lay.width += AWAY_GAP + awayW;
+  if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
   const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY;
   if (here) lay.height = Math.max(lay.height, tall + AWAY_TOP + 24);
   leaving.forEach((t, i) => {
-    const x = here ? here + AWAY_GAP - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
-    const y = (here ? Math.max(AWAY_TOP, (lay.height - tall) / 2) : lay.height + AWAY_TOP) + i * (h + d.gapY);
+    const x = here ? here + room.gate - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
+    // centred, on the main row's axis, so the line into it is straight
+    const mid = lay.axis !== undefined ? lay.axis - port - (tall - h) / 2 : (lay.height - tall) / 2;
+    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP) + i * (h + d.gapY);
     lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h, rank: lay.ranks, band: "" };
   });
   if (leaving.length) lay.ranks += 1;
   if (!here && leaving.length) lay.height += AWAY_TOP + tall + 24;
-  return { lay, g, here, awayW };
+  return { lay, g, here, awayW, gapX: d.gapX, gate: room.gate };
 }
 
 const paneSize = (): Size => ({ w: $("canvas").clientWidth || 800, h: $("canvas").clientHeight || 600 });
@@ -667,8 +685,9 @@ function graph(s: StateX, dir: "across" | "down") {
   const stay = opened && kept && !opened.whole; // closed on a plan larger than its tab: the card just read stays where it is
   if (stay) opened = null;
   if (opened) level = opened.level;
-  D = DIMS[level];
   at = opened?.at ?? at!;
+  D = { ...DIMS[level], gapX: at.gapX };
+  gate = at.gate;
   const { g, here, awayW } = at;
   lay = at.lay;
   svg.dataset.level = level;
@@ -932,7 +951,7 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
  *  under it from side to side. */
 function away(s: StateX, here: number, awayW: number): { x: number; y: number; w: number; h: number } | null {
   if (!lay || (!here && !lay.down)) return null;
-  if (here) return { x: here + AWAY_GAP - 8, y: 8, w: awayW, h: lay.height - 16 };
+  if (here) return { x: here + gate - 8, y: 8, w: awayW, h: lay.height - 16 };
   const ys = s.tasks.filter((t) => t.leaves && lay!.boxes[t.id]).map((t) => lay!.boxes[t.id]!.y);
   if (!ys.length) return null;
   const y = Math.min(...ys) - AWAY_TOP + 8;
@@ -949,7 +968,8 @@ function gates(s: StateX, here: number, awayW: number) {
   for (const t of s.tasks.filter((x) => x.leaves && x.state !== "done")) {
     const p = lay!.boxes[t.id];
     if (!p) continue;
-    const at = lay!.down ? `${p.x + p.w / 2} ${r.y}` : `${r.x} ${p.y + portY()}`; // on its line, where it crosses the region's edge
+    // on its line, where it crosses the region's edge; on a run's page, in the middle of the gap between the regions
+    const at = lay!.down ? `${p.x + p.w / 2} ${r.y}` : `${r.x - (s.runInfo ? gate / 2 : 0)} ${p.y + portY()}`;
     const g = el("g", { class: `gate${asksYou(t) ? " now" : ""}`, transform: `translate(${at})`, "aria-hidden": "true" });
     g.appendChild(el("rect", { x: -34, y: -10, width: 68, height: 20, rx: 10 }));
     g.appendChild(el("text", { y: 4, "text-anchor": "middle" }, "asks you"));
