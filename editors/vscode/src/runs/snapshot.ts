@@ -99,8 +99,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     for (const l of leaves) edges.push([l, c.id as string, "needs"]);
   }
 
-  const qs = run.steps.flatMap((s) => s.questions.map((q, i) => ({ q, i, s }))).filter(({ q }) => q.answer === undefined || q.answer === null)
-    .map(({ q, i, s }) => ({ id: `${taskId(run, s.id)}/q${i + 1}`, text: q.text, default: q.default, options: q.options, about: taskId(run, s.id), kind: "question" }));
+  // every question, an answered one with its answer: its badge and its pane say it, and it can be changed back
+  const qs = run.steps.flatMap((s) => s.questions.map((q, i) => ({ id: `${taskId(run, s.id)}/q${i + 1}`, text: q.text, default: q.default, options: q.options,
+                                                               about: taskId(run, s.id), kind: "question", ...(q.answer ? { answer: q.answer } : {}) })));
 
   const said = (t: Raw) => ({ state: t.state as Word, needs_you: t.needs_you === true });
   const usage = tasks.map((t) => (t.card as Raw).usage as Usage | null), usds = tasks.map((t) => (t.card as Raw).usd).filter((u): u is number => typeof u === "number");

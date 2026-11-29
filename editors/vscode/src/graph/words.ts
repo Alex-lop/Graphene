@@ -621,7 +621,7 @@ export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card">, 
  *  accepting the whole plan do (one with none stays open, and holds Start). Said in their hover and under the
  *  question's chip, so a click on either is not an answer nobody saw. */
 export function startAnswers(s: Pick<StateX, "questions">): string {
-  const q = s.questions.filter((x) => x.default), all = q.length === s.questions.length;
+  const open = s.questions.filter((x) => x.answer === undefined), q = open.filter((x) => x.default), all = q.length === open.length;
   if (!q.length) return "";
   if (q.length === 1) return `answer ${all ? "the" : "an"} open question with its default (“${cut(q[0]!.default!, 60)}”)`;
   return `answer ${all ? "the " : ""}${q.length} open questions with their defaults`;
@@ -674,9 +674,9 @@ export function forkActs(t: TaskX, f: Fork, replay: boolean): Button[] {
   return out;
 }
 
-/** The open question on a task, if any. */
+/** The open question on a task, if any: not one a run's page answered. */
 export function questionOn(s: State, id: string): Question | undefined {
-  return s.questions.find((q) => q.about === id);
+  return s.questions.find((q) => q.about === id && q.answer === undefined);
 }
 
 /** What the details pane is drawn from: the selected task, its question, the names it shows, and whether

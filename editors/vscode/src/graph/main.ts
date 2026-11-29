@@ -413,13 +413,13 @@ function chips(s: StateX) {
   half($("b-next"), wantingLine(wantYou().length));
   // Start and Run take the defaults of what is asked: the chip says which, so a click on either is no answer unseen
   const act = mainAct(s, exact), picks = act && (act.act === "start" || act.act === "run") && !act.off ? act.label : "";
-  const asks = replaying() ? [] : s.questions;
+  const open = s.questions.filter((x) => x.answer === undefined), asks = replaying() ? [] : open; // a run's answered question is its badge's and its pane's
   half($("b-ask"), askLine(asks, picks));
   $("b-ask").title = picks && startAnswers(s) ? `answer here, or ${picks} will ${startAnswers(s)}` : "the plan's open question: its answers";
   if (!asks.length) asking = false;
   $("b-ask").setAttribute("aria-expanded", String(asking));
   $("need").hidden = $("b-next").hidden && $("b-ask").hidden;
-  const card = $("asked"), n = s.questions.length, q = s.questions.find((x) => !x.default) ?? s.questions[0]; // the one that holds Start first
+  const card = $("asked"), n = open.length, q = open.find((x) => !x.default) ?? open[0]; // the one that holds Start first
   card.hidden = !asking || !q;
   // answered from its card, the keyboard stays on the chip while a question is left, then goes to what needs you, or to
   // the plan: never onto Start or Run, which a held Enter would press. Put once: a card clicked after is left alone
@@ -905,7 +905,7 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
     const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
-    const words = `? ${q.text}${q.default ? ` · default ${q.default}` : ""}`;
+    const words = `? ${q.text}${q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : ""}`;
     const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
     const text = g.appendChild(el("text", { x: 9, y: 15 }, words));
     fitText(text, p.w - 18);
@@ -2280,15 +2280,17 @@ function planStep(body: HTMLElement, t: TaskX) {
     if (e.key === "Escape") { box.value = t.full; box.blur(); }
   });
   box.addEventListener("blur", () => setTimeout(() => { if (paneLast === "stale") pane(); }, 0));
-  for (const q of (state?.questions ?? []).filter((x) => x.about === t.id)) { // its open question: an option a click, the default until one is
-    const ask = part(body, q.text, q.default ? `default ${q.default}` : "");
+  for (const q of (state?.questions ?? []).filter((x) => x.about === t.id)) { // its question: an option a click, the chosen one filled, the default until one is
+    const chosen = q.answer ?? q.default;
+    const ask = part(body, q.text, q.answer ? (q.default ? `answered · default ${q.default}` : "answered") : q.default ? `default ${q.default}` : "");
     const opts = div("pr-chips", undefined, ask);
     for (const o of q.options) {
       const b = opts.appendChild(document.createElement("button"));
-      b.className = o === q.default ? "" : "quiet";
+      b.className = o === chosen ? "" : "quiet";
       b.textContent = o;
-      b.title = o === q.default ? "the default: what it goes by if nobody says otherwise" : "its answer";
-      b.addEventListener("click", () => api.postMessage({ type: "run", act: "answer", id: q.id, value: o }));
+      b.setAttribute("aria-pressed", String(o === chosen));
+      b.title = o === q.answer ? "your answer" : o === q.default ? "the default: what it goes by if nobody says otherwise" : "its answer";
+      b.addEventListener("click", () => api.postMessage({ type: "run", act: "answer", id: q.id, value: o === q.default ? null : o })); // the default: back to it
     }
   }
   const waits = part(body, "Waits for"), chips = div("pr-chips", undefined, waits);

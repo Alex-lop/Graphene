@@ -209,6 +209,8 @@ export interface Question {
   options: string[];
   about: string | null;
   kind: string;
+  /** A run's question answered on its page; an open question has none. */
+  answer?: string;
 }
 
 export interface Envelope {
@@ -492,6 +494,7 @@ export function parseState(text: string): State {
     questions: list(r.questions).map((q) => ({
       id: str(q.id), text: str(q.text), default: typeof q.default === "string" ? q.default : null,
       options: strs(q.options), about: typeof q.about === "string" ? q.about : null, kind: str(q.kind, "question"),
+      ...(typeof q.answer === "string" ? { answer: q.answer } : {}),
     })).filter((q) => q.id),
     goals, tasks, edges, news: strs(r.news),
     ...(Array.isArray(r.sessions) ? { sessions: list(r.sessions).map(parseSession).filter((x) => x.id) } : {}),

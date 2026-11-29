@@ -43,6 +43,17 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.equal(s.totals?.done, 1);
 });
 
+test("an answered question is sent with its answer, so its badge and its pane say it and it can be changed back", async () => {
+  const { questionOn, startAnswers } = await import("../src/graph/words.ts");
+  const r = run();
+  r.steps[1]!.questions[0]!.answer = "Excel";
+  const s = runSnapshot(r, new Map(), NOW);
+  assert.deepEqual(s.questions, [{ id: "r1/s2/q1", text: "CSV or Excel", default: "CSV", options: ["CSV", "Excel"], about: "r1/s2", kind: "question", answer: "Excel" }]);
+  assert.equal(questionOn(s, "r1/s2"), undefined, "answered: no longer open, so its card does not say it asks");
+  assert.equal(startAnswers(s), "", "nor does Run take its default");
+  assert.equal(questionOn(runSnapshot(run(), new Map(), NOW), "r1/s2")?.id, "r1/s2/q1");
+});
+
 test("while it plans: one card that says so; a plan that did not come says why in one line", () => {
   const planning = runSnapshot(run({ steps: [], planner: { session: "p-1", started: "2026-11-28T23:00:00.000Z", ended: "", error: "" } }), new Map(), NOW);
   assert.deepEqual(planning.tasks.map((t) => [t.id, t.state, t.card?.says, t.note]), [["r1/plan", "running", "planning", "planning…"]]);
@@ -54,7 +65,7 @@ test("while it plans: one card that says so; a plan that did not come says why i
   assert.equal(failed.runInfo?.plan.error, "step s2 has no prompt");
 });
 
-test("an answered question is no longer asked; a step's states in the drawing's words", () => {
+test("an answered question keeps its answer; a step's states in the drawing's words", () => {
   const r = run({ stage: "run" });
   r.steps[1]!.questions[0]!.answer = "Excel";
   Object.assign(r.steps[0]!, { state: "done" });
@@ -62,7 +73,7 @@ test("an answered question is no longer asked; a step's states in the drawing's 
   Object.assign(r.steps[2]!, { state: "failed", why: "its check failed" });
   Object.assign(r.steps[3]!, { state: "waiting" });
   const s = runSnapshot(r, new Map(), NOW);
-  assert.deepEqual(s.questions, []);
+  assert.equal(s.questions[0]!.answer, "Excel");
   const by = (id: string) => s.tasks.find((t) => t.id === `r1/${id}`)!;
   assert.deepEqual(["s1", "s2", "s3", "s4"].map((id) => stateMark(by(id))), ["over", "you", "back", "waiting"]);
   assert.equal(by("s4").note, "waits for step s2 and step s3");
