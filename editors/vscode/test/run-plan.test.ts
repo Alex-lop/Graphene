@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPlan, planOf, ring, titled } from "../src/runs/plan.ts";
+import { failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
 import { PLAN_SCHEMA, type Plan } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[] = [], over: Record<string, unknown> = {}) =>
@@ -59,4 +60,22 @@ test("what claude -p printed: its structured_output, or one line that says why t
   assert.equal(planOf(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })), "the planner gave no plan: error_max_turns");
   assert.equal(planOf(JSON.stringify({ type: "result", subtype: "success", result: "I could not\nfind a folder" })), "the planner gave no plan: I could not");
   assert.equal(planOf(JSON.stringify({ structured_output: { steps: [step("s1")] } })), "the plan has 1 step; a plan has 2 to 7");
+});
+
+test("the planner's command line: plan mode, the schema, its words, the id Graphene picked, and the goal after --", () => {
+  const a = plannerArgs("-v: a flag", "0000-id");
+  assert.deepEqual(a.slice(0, 5), ["-p", "--permission-mode", "plan", "--output-format", "json"]);
+  assert.deepEqual(JSON.parse(a[a.indexOf("--json-schema") + 1]!), PLAN_SCHEMA);
+  assert.equal(a[a.indexOf("--session-id") + 1], "0000-id");
+  assert.deepEqual(a.slice(-2), ["--", "-v: a flag"]);
+  assert.ok(!a.includes("--model"), "the person's own default model");
+});
+
+test("where claude is: the PATH first, then where its installer puts it; a stopped planner in one line", () => {
+  const has = (...files: string[]) => (f: string) => files.includes(f);
+  assert.equal(whereClaude({ PATH: "/usr/bin:/opt/c" }, "/home/u", has("/opt/c/claude", "/home/u/.local/bin/claude")), "/opt/c/claude");
+  assert.equal(whereClaude({ PATH: "/usr/bin" }, "/home/u", has("/home/u/.local/bin/claude")), "/home/u/.local/bin/claude");
+  assert.equal(whereClaude({}, "/home/u", has()), "claude");
+  assert.equal(failed(1, "\n  Not logged in · Please run /login\nmore"), "the planner stopped (exit 1): Not logged in · Please run /login");
+  assert.equal(failed(null, ""), "the planner stopped");
 });
