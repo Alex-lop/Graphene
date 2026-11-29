@@ -486,6 +486,66 @@
     "began": "",
     "ended": ""
    }
+  },
+  {
+   "id": "r1/check",
+   "title": "The whole goal",
+   "full": "uv run pytest && npm test",
+   "state": "proposed",
+   "parent": null,
+   "scope": [],
+   "needs": [
+    "r1/s4"
+   ],
+   "check": "uv run pytest && npm test",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "runs once every step has landed",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": "uv run pytest && npm test",
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "check",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
   }
  ],
  "edges": [
@@ -517,6 +577,11 @@
   [
    "r1/s4",
    "r1/s5",
+   "needs"
+  ],
+  [
+   "r1/s4",
+   "r1/check",
    "needs"
   ]
  ],

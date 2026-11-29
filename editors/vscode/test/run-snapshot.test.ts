@@ -112,3 +112,20 @@ test("the planner's session folds onto the plan card, which keeps its count and 
   assert.equal(p.card?.sent?.prompt, "export the inventory", "it was sent the goal");
   assert.equal(p.card?.receipt, null, "a planner changes nothing: no receipt");
 });
+
+test("the whole goal's card: the canvas's last card, after the work on this machine and before a step that leaves it, its line as its check says", () => {
+  const push = drafted(step("s5", ["s4"], { leaves: true, title: "Open a draft PR" }));
+  const s = runSnapshot(run({ steps: [...run().steps, push] }), new Map(), NOW);
+  const goal = s.tasks.find((t) => t.id === "r1/check")!;
+  assert.equal(goal.title, "The whole goal");
+  assert.deepEqual(goal.needs, ["r1/s4"], "not the push: it waits for nothing of the goal's check");
+  assert.equal(goal.check, "python -m pytest -q");
+  assert.equal(goal.note, "runs once every step has landed");
+  const said = (o: Partial<Run>) => runSnapshot(run({ stage: "review", ...o }), new Map(), NOW).tasks.find((t) => t.id === "r1/check")!;
+  assert.deepEqual([said({ checked: "passed", checkLine: "41 passed in 2.10s" }).note, said({ checked: "passed" }).state], ["passed · 41 passed in 2.10s", "done"]);
+  assert.equal(said({ checked: "failed", checkLine: "1 failed" }).note, "failed · 1 failed");
+  assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
+  assert.equal(said({ check: null }).note, "the plan names no check");
+  const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);
+  assert.equal(merge.tasks.find((t) => t.id === "r1/s2")!.note, "conflicts in app.py", "a merge that did not go, in one line");
+});

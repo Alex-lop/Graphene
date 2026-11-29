@@ -583,7 +583,7 @@ test("a run's header: its goal and its own stepper, never a session's line", () 
   assert.equal(h.goal, "Add CSV export of the visible rows");
   assert.equal(h.auto, "");
   assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working · 1 needs you", "Review"]);
-  assert.equal(totalsLine(run.totals!), "2 done · 1 working · 2 waiting · 1 needs you · 109k tokens · ≈$0.54");
+  assert.equal(totalsLine(run.totals!), "2 done · 1 working · 3 waiting · 1 needs you · 109k tokens · ≈$0.54");
 });
 
 test("the Stop after the plan switch is set by the host's state, never by its own click", () => {

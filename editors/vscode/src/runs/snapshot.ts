@@ -16,6 +16,12 @@ const WORD: Record<StepState, { state: Word; needs_you?: boolean }> = {
   failed: { state: "came back" }, stopped: { state: "came back" },
 };
 
+/** The whole goal's check, the canvas's last card: its title, and its line under it. */
+export const GOAL_CARD = "The whole goal";
+export const goalNote = (run: Pick<Run, "check" | "checked" | "checkLine">): string =>
+  !run.check ? "the plan names no check" : run.checked === "running" ? "checking the whole goal…"
+    : run.checked ? `${run.checked}${run.checkLine ? ` · ${run.checkLine}` : ""}` : "runs once every step has landed";
+
 export const taskId = (run: Pick<Run, "id">, step: string): string => `${run.id}/${step}`;
 
 /** `0:42`, `12:07`. */
@@ -66,12 +72,13 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   add(plan);
   planRest.forEach(add);
 
-  const waitedFor = new Set(run.steps.flatMap((s) => s.waits_for));
+  // what the whole goal's check waits for: the work on this machine, so not a step that leaves it (it comes after)
+  const waitedFor = new Set(run.steps.filter((s) => !s.leaves).flatMap((s) => s.waits_for));
   for (const s of run.steps) {
     const id = taskId(run, s.id), w = WORD[s.state];
     const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
     Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why,
-                       note: s.why || (s.state === "waiting" ? `waits for ${titles(run, s.waits_for)}` : "") });
+                       note: s.why || s.conflict || (s.state === "waiting" ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
     const rest = m ? fold(t, m, now) : [];
@@ -81,13 +88,13 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   }
 
   // the whole goal's check: after every step nothing else waits for
-  const leaves = run.steps.filter((s) => !waitedFor.has(s.id)).map((s) => taskId(run, s.id));
+  const leaves = run.steps.filter((s) => !waitedFor.has(s.id) && !s.leaves).map((s) => taskId(run, s.id));
   if (run.steps.length) {
     const verdict = run.checked;
     const w: { state: Word } = verdict === "passed" ? { state: "done" } : verdict === "failed" ? { state: "came back" } : verdict === "running" ? { state: "running" }
       : run.stage === "plan" ? { state: "proposed" } : { state: "waiting" };
-    const c = base(taskId(run, "check"), "Check the goal", run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), "", "");
-    Object.assign(c, { command: run.check, check: run.check, needs: leaves, note: run.checkLine || (run.check ? "" : "the plan names no check") });
+    const c = base(taskId(run, "check"), GOAL_CARD, run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), "", "");
+    Object.assign(c, { command: run.check, check: run.check, needs: leaves, note: goalNote(run) });
     add(c);
     for (const l of leaves) edges.push([l, c.id as string, "needs"]);
   }
