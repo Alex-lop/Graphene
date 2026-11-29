@@ -595,7 +595,7 @@ export function topLine(s: Pick<StateX, "replay" | "stand_in">): string {
  *  against the scripted stand-in or a replay, which spend nothing (state.ts `free`). */
 export function headerFor(s: StateX): { goal: string; auto: string; stages: Stage[] } {
   // a run: its goal and its own stepper, whatever its steps' sessions are doing (their totals are the header's right side)
-  if (s.runInfo) return { goal: s.goal || "your run", auto: "", stages: runStages(s.runInfo, s.tasks) };
+  if (s.runInfo) return { goal: s.goal || "your run", auto: s.runInfo.beside ?? "", stages: runStages(s.runInfo, s.tasks) }; // another run at work in its folder, said under it
   // a page of sessions: its session's title, or how many it draws; no stages, a session is not a plan to start
   // one session: its title whole, from its card (a session's title is cut for a list), and cut by the header's own width
   const whole = (title: string) => s.tasks.find((t) => t.title === title && t.full.startsWith(title.replace(/…$/, "")))?.full.split("\n")[0] || title;

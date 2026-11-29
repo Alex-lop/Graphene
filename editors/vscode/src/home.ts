@@ -10,7 +10,7 @@ import { WHO } from "./home/who.ts";
 import { keyTrouble, needs, tryAgain, widen } from "./needs.ts";
 import type { Session } from "./session.ts";
 import type { Hub } from "./sessions/hub.ts";
-import { runLine } from "./runs/snapshot.ts";
+import { besideLine, runLine } from "./runs/snapshot.ts";
 import type { Run } from "./runs/types.ts";
 import type { Task } from "./state.ts";
 
@@ -90,7 +90,8 @@ export class HomeHost implements vscode.WebviewViewProvider {
   /** Home in a folder with no plan: its sessions, the last written first. */
   private async pushSessions(hub: Hub) {
     if (!this.views.size) return; // Home was never opened: no session is read for a list nobody sees
-    const runs = (await this.sessions?.runs?.list().catch(() => []) ?? []).slice(0, 6).map((r) => ({ id: r.id, goal: r.goal, note: runLine(r) }));
+    const all = await this.sessions?.runs?.list().catch(() => []) ?? [];
+    const runs = all.slice(0, 6).map((r) => ({ id: r.id, goal: r.goal, note: [runLine(r), besideLine(r, all)].filter(Boolean).join(" · ") }));
     const model = { type: "sessions", folder: Boolean(hub.folder), sessions: (await hub.list()).filter((s) => !hub.theirs.has(s.id)), runs }; // a run's sessions are on its page
     for (const v of this.views) { v.badge = undefined; void v.webview.postMessage(model); }
   }

@@ -255,3 +255,30 @@ test("Home lists a session whose page has just opened by its request, not as one
   assert.equal(row!.title, "count the words");
   h.stop();
 });
+
+test("Home and the status bar say what a page says of a session whose last request left an agent at work in the background: read in its agent's own file", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const was = process.env.HOME;
+  process.env.HOME = home; // Cursor's sessions under <home>/.cursor/projects, as Cursor writes them
+  try {
+    const { cursorNames } = await import("../src/sessions/find.ts");
+    const id = "c0ffee00-0000-4000-8000-000000000001", sub = "c0ffee00-0000-4000-8000-000000000002";
+    const at = path.join(home, ".cursor", "projects", cursorNames(folder)[0]!, "agent-transcripts", id);
+    mkdirSync(path.join(at, "subagents"), { recursive: true });
+    const j = (o: object) => `${JSON.stringify(o)}\n`, ended = j({ type: "turn_ended", status: "success" });
+    const ask = (words: string) => j({ role: "user", message: { content: [{ type: "text", text: `<user_query>\n${words}\n</user_query>` }] } });
+    const prompt = "Write the edge-case tests and run them.";
+    writeFileSync(path.join(at, "subagents", `${sub}.jsonl`), ask(prompt) + j({ role: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { path: "count.py" } }] } }));
+    writeFileSync(path.join(at, `${id}.jsonl`), ask("have an agent write edge-case tests in the background")
+      + j({ role: "assistant", message: { content: [{ type: "tool_use", name: "Subagent", input: { description: "Edge-case tests", subagent_type: "generalPurpose", run_in_background: true, prompt } }] } })
+      + j({ role: "assistant", message: { content: [{ type: "text", text: "It is writing them in the background." }] } }) + ended);
+    const h = hub();
+    h.start();
+    await h.scan(); await settle();
+    for (const p of [...vscode.panels]) close(p); // no page follows it: Home reads it at a glance
+    assert.deepEqual([(await h.list()).map((r) => r.status), await h.working()], [["working"], 1], "its agent works: a glance alone said idle");
+    appendFileSync(path.join(at, "subagents", `${sub}.jsonl`), j({ role: "assistant", message: { content: [{ type: "text", text: "Four cases, all passed." }] } }) + ended);
+    assert.deepEqual([(await h.list()).map((r) => r.status), await h.working()], [["idle"], 0], "its agent's file said turn_ended");
+    h.stop();
+  } finally { process.env.HOME = was; }
+});

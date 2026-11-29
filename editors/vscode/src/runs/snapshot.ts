@@ -6,6 +6,7 @@ import { parseState, tokensOf, type Changed, type Card, type Sent, type State, t
 import type { Model } from "../sessions/model.ts";
 import { suiteOf } from "../sessions/receipt.ts";
 import { cards, status } from "../sessions/snapshot.ts";
+import { workingSteps } from "./schedule.ts";
 import type { Run, Step, StepState } from "./types.ts";
 
 type Raw = Record<string, unknown>;
@@ -66,7 +67,18 @@ export function withDiff(changed: readonly Changed[], diff: StepDiff | undefined
 
 /** The run as the page's State. `models`: the sessions it started (the planner's, each step's), by session id, as
  *  sessions/model.ts reads them; a session with no model yet is drawn from the run alone. */
-export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number, diffs: ReadonlyMap<string, StepDiff> = new Map()): State {
+/** One line for a run not yet over while another run of its folder is at work (a step working or needing you):
+ *  nothing refuses or holds either, so the page and Home's row say it. Where the folder is no git repository, the
+ *  two change the same files at once, and the line says so. "" for none. */
+export function besideLine(run: Pick<Run, "id" | "folder" | "stage" | "base">, runs: readonly Run[]): string {
+  const other = run.stage === "review" ? undefined : runs.find((r) => r.id !== run.id && r.folder === run.folder && workingSteps(r) > 0);
+  if (!other) return "";
+  const goal = other.goal.length > 48 ? `${other.goal.slice(0, 47).replace(/\s+\S*$/, "")}…` : other.goal; // at a whole word
+  return `another run is at work in this folder: ${goal}${run.base ? "" : ", and with no git here both change this folder itself"}`;
+}
+
+/** ``beside``: `besideLine`'s, said under the page's goal. */
+export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number, diffs: ReadonlyMap<string, StepDiff> = new Map(), beside = ""): State {
   const tasks: Raw[] = [], edges: [string, string, string][] = [];
   const add = (t: Raw) => { tasks.push(t); for (const e of (t.edges as typeof edges | undefined) ?? []) edges.push(e); delete t.edges; };
   const base = (id: string, title: string, full: string, kind: Card["kind"], session: string, w: { state: Word; needs_you?: boolean }, says: string, prompt: string, type: string): Raw => ({
@@ -146,7 +158,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
     started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
     check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
-    conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id),
+    conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id), beside,
   };
   return parseState(JSON.stringify({
     schema: 1, graphene: "", repo: run.folder, goal: run.goal, asked: run.goal, tasks, edges, questions: qs, goals: [], news: [],
