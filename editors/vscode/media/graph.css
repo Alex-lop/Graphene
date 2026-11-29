@@ -899,3 +899,4 @@ body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
 :is(body[data-source="sessions"], body[data-run]) :is(#zoom, #legend.dots) { background: var(--bg); border: 1px solid var(--card-border); box-shadow: none; }
 :is(body[data-source="sessions"], body[data-run]) #zoom { padding: 2px; }
 :is(body[data-source="sessions"], body[data-run]) #legend.dots { padding: 0 12px; }
+.help-sub { margin: 12px 0 6px; } /* the marks under the keys, on a session's or a run's page */

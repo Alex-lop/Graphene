@@ -70,6 +70,7 @@ let saved: unknown = params.get("view") ? { view: params.get("view") } : undefin
       // `&tab=cost`: that tab of its pane, as a click would (a picture of each)
       const tab = params.get("tab");
       if (select && tab) setTimeout(() => document.querySelector<HTMLElement>(`#details button.tab[data-tab="${CSS.escape(tab)}"]`)?.click(), 300);
+      if (params.get("help")) setTimeout(() => document.getElementById("b-help")?.click(), 300); // `&help=1`: the ? overlay open
       return;
     }
     // the form and a drawn task, answered as graphene would in the plain case, so the page can be tried here

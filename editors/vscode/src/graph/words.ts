@@ -772,6 +772,19 @@ export const KEYS: readonly [string, string][] = [
   ["?", "this list"],
 ];
 
+/** What the marks on a session's or a run's page mean, for the same overlay, under the keys: a stranger reads it in
+ *  ten seconds. The README says the same lines once. */
+export const PAGE_MARKS: readonly [string, string][] = [
+  ["C · S · W", "the tile's letter: Claude Code, a subagent, a workflow's agents (X is Codex)"],
+  ["dashed card", "drafted: nothing runs until Run"],
+  ["corner mark", "working, needs you, or a tick: a test pass that was seen, never one assumed"],
+  ["lines", "solid: what waits on what; dashed and moving: into a card at work; dotted: into one that waits"],
+  ["chips", "the files it changed, and its check or tests"],
+  ["badge", "over a card: what is worth a look, or a step that waits for your click"],
+  ["regions", "this machine; leaves your machine: a step that pushes or publishes waits there for you"],
+  ["Stop after the plan", "the header's switch: on, a plan waits for Run; off, it runs once it is drawn"],
+];
+
 /** The hint while a link is armed: what to click or where to drop, and the two ways out. Esc works only with
  *  the focus in the graph, so the footer offers Cancel beside it. */
 export function linkHint(title: string, dragging: boolean): string {

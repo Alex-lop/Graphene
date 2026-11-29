@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
 import { check } from "../src/graph/check.ts";
-import { actsFor, checkWords, cut, KEYS, sub, type TaskX } from "../src/graph/words.ts";
+import { actsFor, checkWords, cut, KEYS, PAGE_MARKS, sub, type TaskX } from "../src/graph/words.ts";
 import { markDone, offerWords, widen } from "../src/needs.ts";
 import { parseState, parseTask, WORDS, type Word } from "../src/state.ts";
 
@@ -536,4 +536,11 @@ test("a session's or a run's legend lists what its cards have, each only when on
   assert.deepEqual(words([card("running"), card("came back", "failed"), card("done", "unseen")]), ["over:done", "working:working", "back:failed", "unseen:result not seen"]);
   assert.deepEqual(words([], 3), ["suggested:drafted"]);
   assert.deepEqual(words([]), []);
+});
+
+test("the ? says what a page's marks mean as well as its keys, a line each, short enough to read at a glance", () => {
+  const said = PAGE_MARKS.map(([m, w]) => `${m}: ${w}`).join("\n");
+  for (const re of [/Claude Code/, /subagent/, /workflow/, /drafted/, /working/, /needs you/, /tick: a test pass that was seen/, /solid/, /dashed/, /dotted/,
+                    /files/, /check/, /badge/, /leaves your machine/, /Stop after the plan/]) assert.match(said, re);
+  assert.ok(PAGE_MARKS.every(([m, w]) => m.length + w.length <= 110), "a row reads in one breath");
 });
