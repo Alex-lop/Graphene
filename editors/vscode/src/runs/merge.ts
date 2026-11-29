@@ -3,6 +3,8 @@
 // a check command run as Graphene's own child process: its last lines kept, the line that shows its result picked
 // from them, whether it reads like something not installed, killed by its pid after a limit.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { summary } from "../sessions/receipt.ts";
 import { git } from "./worktree.ts";
 
@@ -66,8 +68,20 @@ function overwritten(said: string): string {
     : `your changes to ${files.join(", ")} would be overwritten: commit or stash them, then merge`;
 }
 
-/** What a check prints when what it runs is not installed: a shell's, node's (`Cannot find package` from an ES module), Python's. */
-const MISSING = /command not found|Cannot find (?:module|package)|No module named|ModuleNotFoundError/;
+/** A check that installs what it needs itself: what it then cannot find was never declared, not left out of a copy. */
+const INSTALLS = /\b(?:npm (?:ci|install|i)|pnpm (?:install|i)|yarn install|bun install|uv (?:run|sync)|pip3? install|poetry (?:install|run))\b/;
+
+/** Whether a check's output reads like what it runs is not installed: a shell's `command not found`, node's `Cannot find
+ *  module` or `package` (an ES module's), Python's `No module named`. Not a module of the folder's own, which the step
+ *  forgot to write: a path (`./src/parser.js`, or the absolute one an ES module names), or a Python package whose top
+ *  is in the folder or its src/. Not after the check installed its dependencies. */
+function missingDeps(command: string, out: string, cwd: string): boolean {
+  if (INSTALLS.test(command)) return false;
+  if (/command not found/.test(out)) return true;
+  const node = [...out.matchAll(/Cannot find (?:module|package) '([^']+)'/g)].filter((m) => !/^(?:[./]|file:|[A-Za-z]:)/.test(m[1]!));
+  const py = [...out.matchAll(/No module named '([^'.]+)/g)].filter((m) => ![cwd, join(cwd, "src")].some((d) => existsSync(join(d, m[1]!)) || existsSync(join(d, `${m[1]}.py`))));
+  return node.length + py.length > 0;
+}
 
 /** A step's check that failed on a line like those, as its failed line: said as the guess it is, for a step's copy of
  *  the folder holds only what git tracks, no node_modules or .venv. */
@@ -98,7 +112,7 @@ export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS)
       const line = timedOut ? `${command}: stopped after ${Math.round(limitMs / 1000)} s`
         : ok ? said.passed || (tail.at(-1) ?? "passed")
         : said.failed || (said.passed ? `it exited ${code}, though its tests say ${said.passed}` : tail.at(-1) ?? `exit ${code}`);
-      resolve({ ok, line, tail, missing: !ok && MISSING.test(out) });
+      resolve({ ok, line, tail, missing: !ok && missingDeps(command, out, cwd) });
     };
     child.on("error", () => done(127));
     child.on("close", done);
