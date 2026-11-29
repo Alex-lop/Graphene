@@ -42,13 +42,19 @@ export function codexLine(line: string): Ev[] {
     return [{ k: "use", at, side: "", msg: `total ${total}`, model: "", hour: 0, fast: false,
               usage: { input: Math.max(0, n(u.input_tokens) - cached), cacheWrite: n(u.cache_write_input_tokens), cacheRead: cached, output: n(u.output_tokens) } }];
   }
-  // a subagent launched: the call names it, and its thread is named by its task (its path's last part, /root/<task>)
+  // a subagent asked for: the call names it; whether it was launched is its answer's to say
   if (type === "response_item" && kind === "function_call" && str(p.name) === "spawn_agent" && str(p.call_id)) {
     const args = json(str(p.arguments)) ?? {};
-    const id = str(p.call_id);
-    // launched, and left running behind the request: the call itself is answered at once
-    return [{ k: "tool", at, id, name: "Agent", input: { description: str(args.task_name), prompt: str(args.message), model: str(args.model), effort: str(args.reasoning_effort) }, side: "" },
-            { k: "result", at, id, error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: task(str(args.task_name)) } }];
+    return [{ k: "tool", at, id: str(p.call_id), name: "Agent", input: { description: str(args.task_name), prompt: str(args.message), model: str(args.model), effort: str(args.reasoning_effort) }, side: "" }];
+  }
+  // a call's answer, read for spawn_agent's (model.ts drops one whose call it does not hold): launched, it names the
+  // agent's path, its thread by the path's last part (/root/<task>), and the agent is left running behind the request;
+  // refused (Codex's thread limit, an unknown model, a path that already exists), it is Codex's words alone, and no
+  // agent ran. A JSON answer naming no path (request_user_input's) is not one: that call stays open (model.ts)
+  if (type === "response_item" && kind === "function_call_output" && str(p.call_id)) {
+    const out = str(p.output), said = json(out), path = str(said?.task_name);
+    if (path) return [{ k: "result", at, id: str(p.call_id), error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: task(path) } }];
+    return said || !out.trim() ? [] : [{ k: "result", at, id: str(p.call_id), error: true, out: clip(out), err: "", interrupted: false, exit: null, more: {} }];
   }
   // a question put to the person: answered by their next request, so its call stays open until then (model.ts)
   if (type === "response_item" && kind === "function_call" && /^request_user_input/.test(str(p.name)) && str(p.call_id)) {

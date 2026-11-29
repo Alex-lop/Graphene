@@ -250,8 +250,9 @@ export function sidesOf(m: Model, s: Sub): Side[] {
  *  subagent's call is answered as it is made (no result is written): it is over at its own file's turn's end, or,
  *  launched in the foreground, with its request (`over`); with no file of its own, with its request. */
 export function subOver(m: Model, s: Sub, over = true): boolean {
-  // a Codex subagent: over once its parent's file or its own rollout says its end; one never heard of again, with its request
-  if (m.agent === "codex") { const x = sidesOf(m, s)[0]; return x ? x.ended : over; }
+  // a Codex subagent: over once its parent's file or its own rollout says its end; one never heard of again, with its
+  // request; one Codex refused to launch never ran
+  if (m.agent === "codex") { const x = s.call.error ? undefined : sidesOf(m, s)[0]; return s.call.error || (x ? x.ended : over); }
   if (m.agent === "cursor") { const x = sidesOf(m, s)[0]; return x ? x.ended || (over && s.call.more.isAsync !== true) : over; }
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;
