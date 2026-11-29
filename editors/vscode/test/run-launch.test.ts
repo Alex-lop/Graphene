@@ -74,7 +74,7 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
   assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
   assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nWhen you are done, commit your work in this folder with git.");
-  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' "\$\(cat '.+\.prompt\.md'\)"$/);
+  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"$/);
   assert.ok(JSON.parse(readFileSync(settings, "utf8")).hooks.PermissionRequest);
 
   commit(t1!.cwd, "a.py", "a\n");
@@ -185,9 +185,9 @@ test("uncommitted changes are said on the run in one line, and nothing is refuse
   assert.deepEqual([r.note, states(r)], ["1 uncommitted change in the folder is not in the steps' worktrees", { s1: "working", s2: "working" }]);
 });
 
-test("a step's terminal is sent its id, its title, its hooks and its prompt from a file, each quoted for the shell", () => {
+test("a step's terminal is sent its id, its title, its hooks and its prompt from a file after --, each quoted for the shell", () => {
   assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md" }),
-    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' "$(cat '/s/u1.prompt.md')"`);
+    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' -- "$(cat '/s/u1.prompt.md')"`);
   assert.equal(resumeLine({ session: "u1", settings: "/s/r1.settings.json" }), "command claude --resume u1 --settings '/s/r1.settings.json'");
 });
 

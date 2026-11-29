@@ -28,9 +28,10 @@ export interface Host {
 }
 
 /** The command a step's terminal is sent. The prompt is read from its file, so no prompt is ever cut or mangled
- *  by the shell's quoting. `command claude` passes over a shell function of that name. */
+ *  by the shell's quoting, and comes after `--`, so one that starts with "-" is not taken for an option (2.1.332
+ *  says "unknown option" and never starts). `command claude` passes over a shell function of that name. */
 export function startLine(o: { session: string; title: string; settings: string; promptFile: string; claude?: string }): string {
-  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} "$(cat ${quote(o.promptFile)})"`;
+  return `${o.claude ?? "command claude"} --session-id ${o.session} -n ${quote(o.title)} --settings ${quote(o.settings)} -- "$(cat ${quote(o.promptFile)})"`;
 }
 
 /** The command that takes a step's session up again in a terminal, with the same hooks. */

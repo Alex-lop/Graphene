@@ -48,7 +48,16 @@ function cut(line: string): any {
   const field = (k: string) => new RegExp(`"${k}":"([^"\\\\]*)"`).exec(line)?.[1];
   const hook_event_name = field("hook_event_name");
   if (at === undefined || !hook_event_name) return null;
-  return { at, e: { hook_event_name, session_id: field("session_id"), notification_type: field("notification_type"), reason: field("reason") } };
+  return { at, e: { hook_event_name, session_id: field("session_id"), notification_type: field("notification_type"), reason: field("reason"), last_assistant_message: lastOf(line) } };
+}
+
+/** A Stop line's last words, as far as the cut kept them: from the field's opening quote to its closing one or to
+ *  the end of the line (less the hook's closing brace, and an escape the cut split). */
+function lastOf(line: string): string | undefined {
+  const key = '"last_assistant_message":"', i = line.indexOf(key);
+  if (i < 0) return undefined;
+  const kept = /^(?:[^"\\]|\\.)*/.exec(line.slice(i + key.length).replace(/\}$/, ""))![0].replace(/\\u[0-9a-fA-F]{0,3}$/, "");
+  try { return JSON.parse(`"${kept}"`); } catch { return undefined; }
 }
 
 /** The file's lines, in order; a hook's line cut short is read by its fields, any other line that is not JSON is

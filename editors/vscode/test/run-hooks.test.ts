@@ -30,6 +30,16 @@ test("a tool's long output is cut from the line, and the line still says its eve
   assert.deepEqual(parseEvents(text).map((e: any) => [e.hook, e.session, e.type]), [["PostToolUse", "s-2", ""]]);
 });
 
+test("a Stop line cut short keeps as much of its last words as the cut kept, for a Retry's prompt", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gr-hooks-"));
+  const file = join(dir, "events.jsonl");
+  const words = `All "done".\n${"x".repeat(6000)}`;
+  execFileSync("sh", ["-c", hookOf(file)], { input: JSON.stringify({ session_id: "s-3", hook_event_name: "Stop", last_assistant_message: words, background_tasks: [] }) });
+  const [e] = parseEvents(readFileSync(file, "utf8")) as any[];
+  assert.deepEqual([e.hook, e.session], ["Stop", "s-3"]);
+  assert.ok(e.last.length > 3000 && words.startsWith(e.last), `kept ${e.last.length}`);
+});
+
 test("a hook that cannot write still exits 0, so it never stops the session", () => {
   const r = spawnSync("sh", ["-c", hookOf("/nonexistent/dir/events.jsonl")], { input: "{}" });
   assert.deepEqual([r.status, String(r.stderr)], [0, ""]);
