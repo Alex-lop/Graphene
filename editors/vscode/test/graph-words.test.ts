@@ -562,6 +562,9 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   // stopped: the run stays at Run and says how many, and its header offers neither Stop nor a check of the goal
   const stopped = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "came back")];
   assert.equal(runStages({ ...info, merged: [] }, stopped)[1]!.note, "1 done · 2 stopped");
+  const checkFailed = { card: { kind: "step", says: "failed" } as TaskX["card"] };
+  assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("b", "came back", checkFailed), runStep("c", "came back")])[1]!.note, "1 done · 1 failed · 1 stopped",
+               "a step whose check failed is said failed, not stopped");
   assert.equal(runMain({ ...info, merged: [], check: { command: "pytest", verdict: "", line: "" } }, stopped), null);
   // a merge that conflicted draws its step as came back: its work is done, not stopped
   const conflicted = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "running")];

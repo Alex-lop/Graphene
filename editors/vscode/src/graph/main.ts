@@ -2731,6 +2731,7 @@ function promptTab(body: HTMLElement, t: TaskX) {
   }
   if (!sent && c.kind !== "subagent" && c.kind !== "workflow") return;
   if (c.kind === "step" && !c.session) return; // a step not started has nothing to return yet
+  if (c.kind === "check" && !sent?.returned) return; // the goal's check: its line once it ran, else nothing back yet
   const back = part(body, "Returned");
   if (sent?.returned) whole(sent.returned, back);
   else div("dim", t.state === "running" ? "nothing yet: it is working" : "Its file holds no final message.", back);

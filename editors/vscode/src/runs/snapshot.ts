@@ -116,6 +116,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     // in its Prompt tab and the line that shows it under the card
     const c = base(taskId(run, "check"), GOAL_CARD, run.check ?? "", "check", "", w, verdict || (run.stage === "plan" ? "drafted" : "waiting"), run.check ?? "", "check");
     Object.assign(c, { agent: GOAL_BY, command: run.check, check: run.check, needs: leaves, note: goalNote(run) });
+    // what came back is the line that shows its verdict: it has no file, so no final message to look for
+    const card = c.card as Raw;
+    if ((verdict === "passed" || verdict === "failed") && card.sent) card.sent = { ...(card.sent as Sent), returned: run.checkLine || verdict };
     add(c);
     for (const l of leaves) edges.push([l, c.id as string, "needs"]);
   }

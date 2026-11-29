@@ -65,6 +65,17 @@ test("a check keeps its last line, says a failure, and is killed by its pid afte
   const dir = mkdtempSync(join(tmpdir(), "gr-check-"));
   assert.deepEqual(await runCheck("echo one; echo '3 passed in 0.1s'", dir), { ok: true, line: "3 passed in 0.1s", tail: ["one", "3 passed in 0.1s"] });
   assert.deepEqual((await runCheck("echo '1 failed' >&2; exit 1", dir)).line, "1 failed");
+  // node --test ends on the time it took: the line that shows it is its counts (run as a person's would be, not as
+  // a child of this test runner, which would take its report)
+  const ctx = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  writeFileSync(join(dir, "a.test.mjs"), 'import { test } from "node:test";\ntest("one", () => {});\n');
+  const node = await runCheck("node --test && test -f a.test.mjs", dir);
+  assert.equal(node.line, "ℹ pass 1, ℹ fail 0");
+  assert.match(node.tail.at(-1)!, /duration_ms/);
+  writeFileSync(join(dir, "b.test.mjs"), 'import { test } from "node:test";\ntest("two", () => { throw new Error("no"); });\n');
+  assert.equal((await runCheck("node --test", dir)).line, "ℹ fail 1");
+  if (ctx !== undefined) process.env.NODE_TEST_CONTEXT = ctx;
   const t0 = Date.now();
   const slow = await runCheck("sleep 30 & sleep 30", dir, 300);
   assert.deepEqual([slow.ok, slow.line], [false, "sleep 30 & sleep 30: stopped after 0 s"]);

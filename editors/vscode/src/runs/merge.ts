@@ -1,7 +1,9 @@
 // Review: what each step changed against the run's base, the merge that brings it back to the branch the run
 // started from (in the person's folder, `--no-ff`, never a force flag; a conflict undone and said in one line), and
-// a check command run as Graphene's own child process: its last lines kept, killed by its pid after a limit.
+// a check command run as Graphene's own child process: its last lines kept, the line that shows its result picked
+// from them, killed by its pid after a limit.
 import { spawn } from "node:child_process";
+import { summary } from "../sessions/receipt.ts";
 import { git } from "./worktree.ts";
 
 /** A step's work against the base: each file with git's letter for it (A, M, D, R…), and git's summary line. */
@@ -65,7 +67,8 @@ export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS)
     const done = (code: number | null) => {
       clearTimeout(timer);
       const tail = out.split("\n").map((l) => l.trimEnd()).filter(Boolean).slice(-KEPT_LINES);
-      const line = timedOut ? `${command}: stopped after ${Math.round(limitMs / 1000)} s` : tail.at(-1) ?? (code === 0 ? "passed" : `exit ${code}`);
+      // the line that shows it: its test runner's own summary where it has one (node --test ends on its time taken)
+      const line = timedOut ? `${command}: stopped after ${Math.round(limitMs / 1000)} s` : summary(command, out) || (tail.at(-1) ?? (code === 0 ? "passed" : `exit ${code}`));
       resolve({ ok: code === 0 && !timedOut, line, tail });
     };
     child.on("error", () => done(127));
