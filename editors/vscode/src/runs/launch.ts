@@ -159,7 +159,7 @@ export class Launcher {
       if (this.checking.has(s.session)) continue;
       this.checking.add(s.session);
       void runCheck(s.check!, s.worktree || run.folder)
-        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: withMissing(r) }))
+        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: s.worktree ? withMissing(r) : r.line })) // in place, the folder is the person's own: no copy to guess at
         .finally(() => { this.checking.delete(s.session); void this.tick(id); });
     }
     for (const s of next(run)) {
