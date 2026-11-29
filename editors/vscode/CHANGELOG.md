@@ -4,8 +4,8 @@
 
 Runs, and agents you can see into (28 and 29 November 2026). Type a goal and the page draws its plan as a graph,
 runs each step as a Claude Code session and shows each agent's prompt and receipt. On Claude Code 2.1.332 on macOS,
-on scratch repositories, a run's steps ran outside the editor and its plan drew in VS Code; steps in the editor's
-own terminals are not walked yet, and Retry ran only in unit tests. It includes 0.11.0, which was never released.
+on scratch repositories, runs were walked whole in VS Code, their steps in the editor's own terminals, Retry, Resume
+and Merge anyway among them, and their first four steps in Cursor. It includes 0.11.0, which was never released.
 
 - **New run…** on Home, on the empty page and in the palette (**Graphene: New Run…**): one box for the goal. Claude
   Code plans it in the open folder in about half a minute, and the plan draws drafted, kept in the extension's own
@@ -13,7 +13,7 @@ own terminals are not walked yet, and Retry ran only in unit tests. It includes 
   text**; nothing starts until **Run**.
 - **Run.** Each step is one Claude Code session in the editor's own terminal, with a session id Graphene picks;
   steps that can run at once each get a git worktree. **Needs you** from hooks passed with `--settings` to that
-  session alone. **Retry** and **Resume** on a step that fails or stops; a step that pushes or opens a pull request
+  session alone. **Retry** and **Resume** on a step that fails or stops, **Merge anyway** on one whose check failed; a step that pushes or opens a pull request
   waits for a click, in the **leaves your machine** region. **Stop** and **Merge all** in the header.
 - **Review.** Each step's diff and receipt, a button that merges it, and the goal's check run once after the
   merges.
