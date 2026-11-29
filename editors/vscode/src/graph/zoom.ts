@@ -98,6 +98,20 @@ export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Z
   return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
 }
 
+/** A session's or a run's page laid downward and larger than its canvas: from its top, centred across, at its own
+ *  size; where ``b`` (the card that matters, its badge included) is not whole there, moved onto it, and drawn smaller
+ *  where the room over ``foot`` is too short to hold it whole at its own size, down to ``least`` (``whole`` false
+ *  under that: it is then at ``least``, on the card's top). */
+export function downAt(canvas: Size, drawing: Size, foot: number, b?: Rect, least = READ_MIN): Zoom & { whole: boolean } {
+  const room = { w: canvas.w, h: Math.max(1, canvas.h - foot) }, m = 12;
+  const want = b ? Math.min(1, (room.h - 2 * m) / Math.max(1, b.h)) : 1, k = Math.max(least, want);
+  const start = { k, tx: (room.w - drawing.w * k) / 2, ty: 0 };
+  if (!b) return { ...hold(start, room, drawing), whole: true };
+  // too tall even at `least`: its top in view, the rest a scroll
+  const z = b.h * k > room.h - 2 * m ? hold({ ...start, tx: onto(start, room, drawing, b, m).tx, ty: m - b.y * k }, room, drawing) : onto(start, room, drawing, b, m);
+  return { ...z, whole: want >= least };
+}
+
 /** A session's or a run's page: its frames at least this far from the window's sides and top. */
 export const EDGE = 24;
 /** With a pane open beside it, a session's or a run's page is fitted whole into the width that is left down to this:

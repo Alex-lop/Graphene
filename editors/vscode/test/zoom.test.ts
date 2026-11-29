@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          READ_MIN, ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -298,4 +298,31 @@ test("with its pane open a page is refitted whole into the width left, 24 px cle
     assert.ok(b.x * z.k + z.tx >= EDGE - 1e-9 && (b.x + b.w) * z.k + z.tx <= left.w - EDGE + 1e-9, `${b.x} whole across`);
     assert.ok(b.y * z.k + z.ty >= 0 && (b.y + b.h) * z.k + z.ty <= left.h - foot, `${b.x} whole down`);
   }
+});
+
+test("laid downward in a short tab, the card that matters is whole on screen, clear of the foot and never cut by the top: smaller where it must be, down to the floor asked for", () => {
+  const foot = 56, drawing = { w: 560, h: 900 };
+  // room enough: its own size, from the drawing's top while the card shows there
+  const tall = downAt({ w: 680, h: 600 }, drawing, foot, { x: 100, y: 160, w: 216, h: 104 });
+  assert.deepEqual([tall.k, tall.ty, tall.whole], [1, 0, true]);
+  assert.equal(tall.tx, 60, "centred across");
+  // further down: moved onto it, 12 px over the foot
+  const low = downAt({ w: 680, h: 600 }, drawing, foot, { x: 100, y: 600, w: 216, h: 104 });
+  assert.equal(low.k, 1);
+  assert.equal((600 + 104) * low.k + low.ty, 600 - foot - 12);
+  // a canvas of 158 px under a pane: 102 px over the foot, too short for 104 at its own size
+  const short = { w: 680, h: 158 }, b = { x: 100, y: 332, w: 216, h: 104 };
+  const z = downAt(short, drawing, foot, b, 0.7);
+  assert.ok(z.whole && z.k < 1 && z.k >= 0.7);
+  assert.ok(b.y * z.k + z.ty >= 12 - 1e-9 && (b.y + b.h) * z.k + z.ty <= short.h - foot - 12 + 1e-9, "whole, 12 px clear of the top and of the foot");
+  // under the floor asked for it says so, and its top is in view at the floor
+  const cut = downAt(short, drawing, foot, b, DOWN_FIT);
+  assert.equal(cut.whole, false);
+  assert.equal(cut.k, DOWN_FIT);
+  assert.equal(b.y * cut.k + cut.ty, 12);
+  // a compact card fits there at its own size
+  const row = downAt(short, { w: 420, h: 500 }, foot, { x: 100, y: 200, w: 168, h: 48 });
+  assert.ok(row.whole && row.k === 1 && row.k >= READ_MIN);
+  // no card that matters: the drawing's start
+  assert.deepEqual(downAt(short, drawing, foot), { k: 1, tx: 60, ty: 0, whole: true });
 });
