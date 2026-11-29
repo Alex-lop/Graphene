@@ -5,6 +5,7 @@
 // Nothing here refuses, delays or holds an agent: each step runs in the person's own permission mode, and they
 // answer its prompts in its terminal. The one wait is a step that leaves the machine: it starts on a click.
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -110,7 +111,9 @@ export class Launcher {
     for (const s of toCheck(run)) {
       if (this.checking.has(s.session)) continue;
       this.checking.add(s.session);
-      void runCheck(s.check!, s.worktree || run.folder).then((r) => this.add(id, { kind: "check", session: s.session, ok: r.ok, line: r.line }));
+      void runCheck(s.check!, s.worktree || run.folder)
+        .then((r) => note(this.files({ id }).events, { kind: "check", session: s.session, ok: r.ok, line: r.line }))
+        .finally(() => { this.checking.delete(s.session); void this.tick(id); });
     }
     for (const s of next(run)) {
       await this.launch(run, s);
@@ -179,12 +182,14 @@ export class Launcher {
     return this.tick(run.id);
   }
 
-  /** The step's own session again, in a terminal: `claude --resume`, with its hooks. */
+  /** The step's own session again, in a terminal: `claude --resume`, with its hooks. In its worktree, or in the
+   *  folder once the worktree has gone with its merge (2.1.332 finds the session from there). */
   async resume(run: Run, stepId: string): Promise<Run> {
     const { step } = await this.find(run, stepId);
     if (!step.session) return this.retry(run, stepId);
     await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: step.worktree, branch: step.branch, resume: true });
-    const t = terminalOf(this.host, step) ?? this.host.terminal({ name: step.title, cwd: step.worktree || run.folder, session: step.session });
+    const cwd = step.worktree && existsSync(step.worktree) ? step.worktree : run.folder;
+    const t = terminalOf(this.host, step) ?? this.host.terminal({ name: step.title, cwd, session: step.session });
     t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude }));
     t.show();
     return this.tick(run.id);

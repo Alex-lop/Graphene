@@ -102,6 +102,9 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: folder }).toString(), "");
   r = await l.checkGoal(r);
   assert.deepEqual([r.checked, r.checkLine], ["passed", "goal ok"]);
+  for (const t of [...host.made]) t.dispose();
+  r = await l.resume(r, "s1");
+  assert.equal((host.made.at(-1) as Fake).cwd, folder); // its worktree went with its merge: resumed from the folder
 });
 
 test("a closed terminal stops its step; Retry is a new session told the old one's last words; Resume is the same session", async () => {
@@ -182,4 +185,19 @@ test("a step's terminal is sent its id, its title, its hooks and its prompt from
 test("a session's file is known before its first line: its folder's real path, encoded, then its id", async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "gr-file-")));
   assert.equal(await sessionFile(folder, "abc", "/home/u"), join("/home/u/.claude/projects", folder.replace(/[^A-Za-z0-9]/g, "-"), "abc.jsonl"));
+});
+
+test("a step whose check failed, resumed, is checked again when its next turn ends", async () => {
+  const folder = tmp("again");
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "test -f ok.txt && echo found" }), plan("s2", ["s1"])]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.why, r.stage], ["failed", "exit 1", "review"]); // nothing else can start: Review
+  writeFileSync(join(folder, "ok.txt"), "");
+  r = await l.resume(r, "s1");
+  assert.equal(r.stage, "run");
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "working");
+  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checkLine], ["done", "found"]);
 });
