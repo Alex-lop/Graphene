@@ -36,6 +36,11 @@ export function stateMark(t: Stated): Mark {
  *  wears its dashed ring there: its border is a card's, and its status says what it covers. */
 export function cornerMark(t: Stated): Mark | "" {
   const m = stateMark(t);
+  if (t.card) { // a session's or a run's card: a tick only for a pass that was seen; a draft's dashed border says it alone
+    const c = t.card as { receipt?: { tests?: string } | null; kind?: string; says?: string };
+    if (m === "over") return c.receipt?.tests === "passed" || (c.kind === "check" && c.says === "passed") ? "landed" : "";
+    if (m === "suggested") return "";
+  }
   return m === "waiting" || m === "ready" || m === "over" ? "" : m;
 }
 

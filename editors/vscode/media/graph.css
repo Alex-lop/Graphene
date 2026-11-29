@@ -473,6 +473,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pill rect { fill: var(--tint); }
 .pill-text, .pill-mark { fill: var(--dim); font-size: 12px; font-family: var(--font); } /* the UI's font, as the check on its foot: one face on a card, and `2 files` is words */
 .pill-mark { opacity: 0.75; }
+/* a session's or a run's page, as the canvas: paths, commands and models in the editor's mono face; a card barely
+   lifted, a hairline and no shadow, its foot no lighter than its body */
+:is(body[data-source="sessions"], body[data-run]) .pill-text { font-family: var(--mono); font-size: 11px; }
+:is(body[data-source="sessions"], body[data-run]) :is(.task > .box) { filter: none; }
 .goal .mk.passed { --c: var(--done); } /* the box on the goal's own check: ticked once the goal is done, dotted until then */
 .goal .mk.unrun { --c: var(--waiting); }
 .pill.run .pill-mark { opacity: 1; }
@@ -505,6 +509,7 @@ body[data-source="sessions"] .task:hover .port:not(.wired) { opacity: 0; } /* a 
    path's length is 100, so dots and dashes meet where it closes. Only the working ring's arc moves */
 .mk path { fill: none; stroke: var(--c); stroke-width: var(--sw); stroke-linecap: round; stroke-linejoin: round; }
 .mk .solid { fill: var(--c); }
+.corner-bg { fill: var(--bg); } /* under a mark on a card's corner: the border does not run through it */
 .mk .ink { stroke: var(--bg); stroke-width: calc(var(--sw) * 1.15); }
 .mk .faint { stroke-opacity: 0.3; }
 /* waiting: twelve small dots round, a quiet outline a step under the working ring. The check not run: eight fatter

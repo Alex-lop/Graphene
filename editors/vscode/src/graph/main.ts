@@ -967,12 +967,13 @@ function pill(grp: SVGGElement, kind: string, glyph: string, words: string, x: n
   const rect = g.appendChild(el("rect", { x, y, width: max, height: 18, rx: 5 }));
   // a codicon, drawn: a font's glyph for an icon is a grey blob at 1x, and another shape in every font. `$` is a word
   if (ICONS[glyph]) g.appendChild(el("path", { class: "pill-mark", d: ICONS[glyph], transform: `translate(${x + 4} ${y + 3}) scale(0.75)` }));
-  else g.appendChild(el("text", { class: "pill-mark", x: x + 6, y: y + 13 }, glyph));
-  const text = g.appendChild(el("text", { class: "pill-text", x: x + 20, y: y + 13 }, bad));
+  else if (glyph) g.appendChild(el("text", { class: "pill-mark", x: x + 6, y: y + 13 }, glyph));
+  const lead = glyph ? 26 : 14; // no glyph (a model): its words alone, 7 px in
+  const text = g.appendChild(el("text", { class: "pill-text", x: x + lead - 6, y: y + 13 }, bad));
   grp.appendChild(g);
   const more = / \+\d+$/.exec(words)?.[0] ?? ""; // how many more files: kept whole, as the refused writes are
   text.textContent = bad + more;
-  const room = max - 26 - (bad || more ? text.getComputedTextLength() || (bad + more).length * 7.2 : 0);
+  const room = max - lead - (bad || more ? text.getComputedTextLength() || (bad + more).length * 7.2 : 0);
   words = words.slice(0, words.length - more.length);
   text.textContent = words;
   const file = words.split(" ").map(tailPath).join(" ").replace(/(^|\s)…\//g, "$1"); // a path says its file, then its name
@@ -985,7 +986,7 @@ function pill(grp: SVGGElement, kind: string, glyph: string, words: string, x: n
   if (more) text.appendChild(document.createTextNode(more));
   if (bad) text.appendChild(el("tspan", { class: "bad" }, bad));
   const w = text.getComputedTextLength() || (text.textContent ?? "").length * 7.2;
-  rect.setAttribute("width", String(Math.min(max, Math.ceil(w) + 26)));
+  rect.setAttribute("width", String(Math.min(max, Math.ceil(w) + lead)));
 }
 
 // The marks, as paths about the origin in a box of 20, each with how it is painted (graph.css `.mk`): `line` an
@@ -1204,8 +1205,8 @@ function status(grp: SVGGElement, words: (n: number) => string, right: number, b
 /** A card's title on up to two lines, set close so the second clears the files chip. One line starts where two
  *  do, so the titles in a row share a top. Its state's mark has its room at its right whether it is drawn or not
  *  (ready and waiting have none): a title wraps the same in every state, and does not jump as its task runs. */
-function cardTitle(grp: SVGGElement, title: string, x = TEXT_X) {
-  titleLines(grp, "title", title, x, 21, 16, BOX_W - x - PAD - 18, 2);
+function cardTitle(grp: SVGGElement, title: string, x = TEXT_X, max = BOX_W - x - PAD - 18) {
+  titleLines(grp, "title", title, x, 21, 16, max, 2);
 }
 
 /** The tile at a card's top left: who is working on it, by a letter (C Claude Code, X Codex, S a subagent, W a
@@ -1229,17 +1230,23 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.replaceChildren();
   grp.setAttribute("class", `task ${cls(t.state)}${t.id === selected ? " selected" : ""}${t.needs_you ? " needs-you" : ""}`);
   grp.setAttribute("data-mark", stateMark(t));
-  const goal = t.card?.kind === "check"; // a run's whole goal: its command a chip, its verdict its line and its border
-  const tests = t.card?.receipt?.tests ?? (goal && t.state === "done" ? "passed" : goal && t.state === "came back" ? "failed" : "");
-  if (tests) grp.dataset.tests = tests; else delete grp.dataset.tests; // a session's card: its border says its tests once it is over (graph.css)
+  // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
+  // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
+  const goal = t.card?.kind === "check"; // a run's whole goal: its command a chip, its verdict its foot and its border
+  const verdict = !goal ? "" : t.state === "done" || t.card!.says === "passed" ? "passed" : t.state === "came back" || t.card!.says === "failed" ? "failed" : "";
+  const ran = verdict !== "";
+  const tests = t.card?.receipt?.tests ?? verdict;
+  if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
-  // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check
-  const waits = t.card?.kind === "check" && t.note ? t.note // the whole goal's: when it runs, then what it said
-    : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : ""; // drafted too: the plan says what waits for what
-  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : cardLine(t, n, asked));
+  // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.
+  // A drafted one too: the plan says what waits for what. The whole goal's: when it runs; once it ran, what it said is in
+  // its foot, and its line has nothing to add
+  const waits = goal ? (ran ? "" : t.note) : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : "";
+  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal ? "" : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
-  const check: CheckMark = t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
+  const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
+    : t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
   if (times) grp.dataset.attempts = String(parseInt(times)); else delete grp.dataset.attempts;
   // its state in words where its line says something else (a question): only its mark says it to the eye
   const word = markWord(stateMark(t), t), said = (l: string) => (l.startsWith(word) ? l : `${word}, ${l}`);
@@ -1254,8 +1261,12 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   frame(grp, fh, t.id === selected);
   tile(grp, by);
   const corner = cornerMark(t); // its state's mark, inside the card at its title's right, as a row has it at its left
-  cardTitle(grp, t.title);
-  if (corner) mark(grp, corner, BOX_W - PAD - 7, 16, 7);
+  // a session's or a run's card: its mark on its top-right corner, as the canvas has it, and its title the card's width
+  cardTitle(grp, t.title, TEXT_X, t.card ? BOX_W - TEXT_X - PAD + 4 : undefined);
+  if (corner && t.card) {
+    grp.appendChild(el("circle", { class: "corner-bg", cx: BOX_W - 3, cy: 3, r: 9.5 }));
+    mark(grp, corner, BOX_W - 3, 3, 7.5);
+  } else if (corner) mark(grp, corner, BOX_W - PAD - 7, 16, 7);
   // a title on one line leaves its second to what the task covers past it (`Librarian service: collections, …`), dim:
   // no card in a row has an empty band where another has words, and the status row says the state
   if (what && grp.querySelector(".title")?.childElementCount === 1) {
@@ -1266,12 +1277,12 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     if (!c.textContent) c.remove();
   }
   const files = filesLine(t); // the latest fact about its files: what it may change, has written, or wrote outside them
-  if (t.command) pill(grp, "run", "$", goal ? t.command : commandChip(t.command), PAD, 48, BOX_W - 2 * PAD); // the goal's whole, as its pane says it // a command step: what runs, with no agent
+  if (t.command) pill(grp, "run", "$", goal ? t.command : commandChip(t.command), PAD, 48, BOX_W - 2 * PAD); // the whole goal's: its whole command, once // a command step: what runs, with no agent
   // an agent's card: its model as a chip, as the canvas's tile says its type; what it wrote after it
   let chipX = PAD;
   const model = agentCard(t) ? t.card?.sent?.model ?? "" : "";
   if (model) {
-    pill(grp, "model", "circle-filled", model, PAD, 48, 96);
+    pill(grp, "model", "", model, PAD, 48, 96);
     chipX += Number(grp.lastElementChild!.querySelector("rect")!.getAttribute("width")) + 6;
   }
   if (files.text) pill(grp, `files ${files.tone}`, files.mark, files.text, chipX, 48, BOX_W - PAD - chipX, files.refused && ` · ${files.refused}`);
@@ -1309,8 +1320,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     grp.appendChild(chip);
   });
   // a card's foot as the canvas's: what it says today (its tests, its flags), then files · time · cost
-  const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : t.card && t.check ? cutWhole(t.check, n) : "");
-  if (!goal) cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt)); // the goal's: its chip and its line say it, as the canvas's
+  const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "");
+  // the goal's before its check ran: its chip and its line say it, as the canvas's, and no foot repeats it with the not-run mark
+  if (!goal || ran) cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
   grp.appendChild(el("title", {}, hover));
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port
