@@ -1281,10 +1281,21 @@ function tile(grp: SVGGElement, by: { kind: string; mark: string; label: string 
 /** A page of one session: what is worth a look as chips after its header's line (words.ts `sessionChips`), its own
  *  row in a narrow tab (graph.css); `+N` opens its first card's pane, where every flag is. */
 function headChips(s: StateX) {
-  const chips = s.sessions ? sessionChips(s.sessions) : [];
+  let chips = s.sessions ? sessionChips(s.sessions) : [];
   if (!chips.length) return;
   const row = $("auto").appendChild(document.createElement("span"));
   row.className = "h-chips";
+  // a row too short (a narrow tab, where it does not wrap): fewer chips whole, the rest in +N, down to the first alone
+  for (let most = 3; ; most--) {
+    fillChips(row, chips, s);
+    if (most < 2 || !Array.from(row.children).some((c) => c.scrollWidth > c.clientWidth)) break; // none cut
+    chips = sessionChips(s.sessions!, most - 1);
+  }
+  $("auto").title = [$("auto").title, ...chips.map((c) => (c.tone === "more" ? c.title : c.text))].join(" · ");
+}
+
+function fillChips(row: HTMLElement, chips: ReturnType<typeof sessionChips>, s: StateX) {
+  row.replaceChildren();
   for (const c of chips) {
     const b = row.appendChild(document.createElement(c.tone === "more" ? "button" : "span"));
     b.className = `h-chip ${c.tone}`;
@@ -1293,7 +1304,6 @@ function headChips(s: StateX) {
     const first = s.tasks[0]?.id;
     if (c.tone === "more" && first) b.addEventListener("click", () => select(first));
   }
-  $("auto").title = [$("auto").title, ...chips.map((c) => (c.tone === "more" ? c.title : c.text))].join(" · ");
 }
 
 /** What a card on a session's or a run's page carries in a badge over it: what it asks, whole, when it needs you
