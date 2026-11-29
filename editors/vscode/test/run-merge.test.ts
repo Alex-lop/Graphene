@@ -41,6 +41,24 @@ test("a step's diff against the base, its merge into the base, and a second step
   assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
 });
 
+test("a step's files are its own work: not the base's, whether the base moved on beside it or the step merged it in", async () => {
+  const dir = repo();
+  const a = await worktreeFor(dir, "r1", "s1", "main", []);
+  commit(a.path, "own.py", "z = 1\n");
+  commit(dir, "base.py", "b = 1\n"); // the base moves on after the step began
+  const own = { files: [{ path: "own.py", status: "A" }], stat: "1 file changed, 1 insertion(+)" };
+  assert.deepEqual(await diffOf(dir, "main", a.branch, a.from), own);
+  execFileSync("git", ["merge", "-q", "--no-edit", "main"], { cwd: a.path }); // its session takes the base in
+  assert.deepEqual(await diffOf(dir, "main", a.branch, a.from), own);
+  commit(a.path, "own.py", "z = 2\n");
+  commit(a.path, "app.py", "x = 5\n"); // after the merge: its own again
+  commit(dir, "late.py", "l = 1\n");
+  execFileSync("git", ["merge", "-q", "--no-edit", "main"], { cwd: a.path }); // and the base once more
+  assert.deepEqual((await diffOf(dir, "main", a.branch, a.from)).files, [{ path: "app.py", status: "M" }, { path: "own.py", status: "A" }]);
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, "");
+  assert.equal((await git(dir, ["branch", "--list"])).out.split("\n").filter(Boolean).length, 2); // no branch of its own
+});
+
 test("a merge over the person's own changes to a file the step touched says what to do, and leaves the folder as it was", async () => {
   const dir = repo();
   const a = await worktreeFor(dir, "r1", "s1", "main", []);

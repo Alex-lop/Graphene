@@ -8,7 +8,7 @@ import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, ty
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
@@ -1018,19 +1018,18 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
     const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
-    // what it goes by (the answer, or its default) is kept at its end, the question cut to the room it leaves; each
-    // has at least half the badge, so neither is cut to a word
+    // what it goes by (the answer, or its default) is kept at its end, the question cut first (`askedRoom`)
     const tail = q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : "", words = `? ${q.text}${tail}`;
     const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
     const text = g.appendChild(el("text", { x: 9, y: 15 }, tail)), room = p.w - 18, tailW = text.getComputedTextLength();
     text.textContent = `? ${q.text}`;
-    fitText(text, Math.max(room / 2, room - tailW));
+    fitText(text, askedRoom(room, tailW));
     const asked = text.textContent ?? "", askedW = text.getComputedTextLength();
     text.textContent = tail;
     fitText(text, room - askedW);
     text.textContent = asked + text.textContent;
     box.setAttribute("width", String(Math.min(p.w, (text.getComputedTextLength() || words.length * 6.5) + 18)));
-    g.appendChild(el("title", {}, `${q.text}: ${q.options.join(", ")}. A click: its answers, in its step's pane`));
+    g.appendChild(el("title", {}, badgeHover(q)));
     const open = () => { cardTab = { id: q.about!, tab: "prompt" }; select(q.about!); };
     g.addEventListener("click", open);
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
@@ -1545,9 +1544,6 @@ const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
   if (receiptSays(t)) return receiptFoot(r, n, t.state === "running");
   return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";
 };
-/** A card whose chip is its receipt's tests: a session's card, or a run's step once its tests were seen. A step that
- *  ran none yet keeps its own check, hollow, so its card keeps its chip and its height for its whole life. */
-const receiptSays = (t: TaskX) => Boolean(t.card?.receipt && (t.card.receipt.tests !== "none" || !t.check));
 
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
@@ -1557,7 +1553,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
   // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
   const { goal, verdict, ran, check } = checkOf(t);
-  const tests = t.card?.receipt?.tests ?? verdict;
+  const tests = ownCheck(t) ?? t.card?.receipt?.tests ?? verdict; // a step's own check, where it ran, over its session's tests
   if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.

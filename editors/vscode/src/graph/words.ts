@@ -907,18 +907,20 @@ export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly 
 /** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`, `4 merged ·
  *  check passed · 1 asks you`), at
  *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
-export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "needs_you" | "card">[]): Stage[] {
+export function runStages(r: RunInfo, tasks: readonly (Pick<TaskX, "id" | "state" | "needs_you" | "card"> & Partial<Pick<TaskX, "checked">>)[]): Stage[] {
   const steps = tasks.filter((t) => t.card?.kind === "step");
   const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
   const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
-  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done" || conflicted(t));
+  // a step merged over its check that failed (Merge anyway) is done, its check still failed: counted with the failed
+  const over = (t: (typeof steps)[number]) => t.state === "done" && t.checked?.after === "failed";
+  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => (t.state === "done" && !over(t)) || conflicted(t));
   // a step whose check failed is not one the person stopped: each said as what it is (the run's step state, `says`)
-  const failed = n((t) => t.state === "came back" && !conflicted(t) && t.card?.says === "failed"), stopped = n((t) => t.state === "came back" && !conflicted(t)) - failed;
+  const failed = n((t) => (t.state === "came back" && !conflicted(t) && t.card?.says === "failed") || over(t)), stopped = n((t) => t.state === "came back" && !conflicted(t) && t.card?.says !== "failed");
   const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
     ? [working ? `${working} working` : "", done ? `${done} done` : "", failed ? `${failed} failed` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
-    : `${done} of ${steps.length} done`;
+    : [`${done} of ${steps.length} done`, n(over) ? `${n(over)} failed its check` : ""].filter(Boolean).join(" · ");
   const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
     : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ") || (asks ? `${asks} asks you` : ""); // the pill says who needs you
