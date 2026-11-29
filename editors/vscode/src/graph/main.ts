@@ -1069,6 +1069,20 @@ function actButton(grp: SVGGElement, act: Button, id: string, title: string, go 
   return x;
 }
 
+/** An agent's Open in terminal, on its card at its status line's right end: a terminal icon, a real button (Tab,
+ *  Enter, Space), posting what a click on the card posts. Its left edge, where the status line's room ends. */
+function termButton(grp: SVGGElement, t: TaskX, y: number): number {
+  const b = grp.appendChild(el("g", { class: "act term", role: "button", tabindex: 0, "aria-label": `Open in terminal: ${t.title}` }));
+  const x = BOX_W - 22;
+  b.appendChild(el("rect", { x, y: y - 13.5, width: 22, height: 19, rx: 5 }));
+  b.appendChild(el("path", { d: ICONS.terminal ?? "", transform: `translate(${x + 4} ${y - 11.5}) scale(0.875)` }));
+  b.appendChild(el("title", {}, "Open in terminal: this agent's own session, its prompt at the top"));
+  const go = () => api.postMessage({ type: "act", act: "terminal", id: t.id });
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (e.detail < 2) go(); });
+  b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); go(); } });
+  return x;
+}
+
 /** A draft's foot (a task drawn by hand, a step the planner is writing): its check as one not run yet; with
  *  none, your approval where it asks for it, else that it has no check yet, unless its status names that blank
  *  already (``named``: `check ___`). */
@@ -1212,7 +1226,8 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   else if (!chosen && asked && stateMark(t) === "you" && !replaying()) { // it wants you for its question: its answers are in its pane, the first one focused
     right = actButton(grp, { label: "Answer…", act: "answer", icon: "", main: true, title: `its answers, in its pane: ${asked}` }, t.id, t.title,
                       () => { select(t.id); document.querySelector<HTMLElement>("#details .ask-opts button")?.focus(); }, false, subY);
-  } else {
+  } else if (!chosen && agentCard(t) && !state?.replay) right = termButton(grp, t, subY); // its pane has it too, in words
+  else {
     const tail = t.card ? "" : t.state === "running" && t.model && t.forks.length < 2 ? cut(t.model, 14) : times; // a session's card: its line is what it is doing, its model is in its pane
     const end = tail ? grp.appendChild(el("text", { class: tail === times ? "times" : "model", x: right, y: subY, "text-anchor": "end" }, tail)) : null;
     if (end) right -= (end.getComputedTextLength() || tail.length * 7) + 8;

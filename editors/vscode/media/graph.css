@@ -757,3 +757,7 @@ header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 .bar .bar-reading { background: var(--proposed); }
 .bar .bar-writing { background: var(--running); }
 .bar .bar-cached { background: var(--done); }
+.act.term rect { fill: transparent; }
+.act.term:hover rect { fill: var(--fill-3); }
+.act.term path { fill: var(--dim); }
+.act.term:hover path { fill: var(--fg); }
