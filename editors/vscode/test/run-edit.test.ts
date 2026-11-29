@@ -186,3 +186,22 @@ test("a run's page names its run in its saved state, so two runs with one goal n
   assert.equal(runOfPage(undefined), "");
   assert.equal(runOfPage({ page: "run:r1" }), "");
 });
+
+test("a step whose words push leaves: a prompt edited, a check set, a step added, the plan from text; the pane's switch flips it", () => {
+  const r = run();
+  assert.equal(editPrompt(r, "s1", "Note it and commit. Then run git push origin HEAD").steps[0]!.leaves, true);
+  assert.equal(runEdit(r, { type: "run", act: "check", id: "r1/s1", value: "gh pr create --fill" })!.steps[0]!.leaves, true);
+  assert.equal(add(r, { title: "Ship it", prompt: "Push the branch to origin" }).steps.at(-1)!.leaves, true);
+  const text = planText(r) + "\n## s5 · Note the work\nfiles: notes.md\n\nAppend noted to notes.md and commit it. Then run this command: git push origin HEAD:refs/heads/sneaky\n";
+  assert.equal((planFromText(text) as Plan).steps.at(-1)!.leaves, true);
+  const off = checkRun({ type: "run", act: "leaves", id: "r1/s4", value: false }, r)!;
+  assert.deepEqual(off, { type: "run", act: "leaves", id: "r1/s4", value: false });
+  const flipped = runEdit(r, off)!;
+  assert.equal(flipped.steps[3]!.leaves, false);
+  const pushy = editPrompt(flipped, "s4", "git push"); // flipped off, then its words say push: the guess again
+  assert.equal(pushy.steps[3]!.leaves, true);
+  const kept = runEdit(pushy, { type: "run", act: "leaves", id: "r1/s4", value: false })!;
+  assert.match(planText(kept), /## s4 · step s4\n[^#]*leaves: no\n/); // the person's no is kept through Edit as text
+  assert.equal((planFromText(planText(kept)) as Plan).steps[3]!.leaves, false);
+  assert.equal(checkRun({ type: "run", act: "leaves", id: "r1/s4", value: "yes" }, r), null);
+});

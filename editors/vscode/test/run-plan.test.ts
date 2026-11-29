@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkPlan, planOf, ring, titled } from "../src/runs/plan.ts";
+import { checkPlan, leavesByWords, planOf, ring, titled } from "../src/runs/plan.ts";
 import { claudeSetting, failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
 import { PLAN_SCHEMA, PLANNER, type Plan } from "../src/runs/types.ts";
 
@@ -102,4 +102,13 @@ test("the planner is told the whole goal's check runs before a step that leaves,
 
 test("the planner is told to name files from the folder's root: a step works in a copy of the folder, elsewhere", () => {
   assert.match(PLANNER, /paths from the folder's root, never by an absolute path/);
+});
+
+test("a step whose prompt or check pushes, opens a pull request or publishes leaves, whatever the planner marked", () => {
+  for (const words of ["Then run this command: git push origin HEAD:refs/heads/sneaky", "Open a pull request for it", "push the branch to origin", "gh pr create --fill", "npm publish", "twine upload dist/*", "gh release create v1"])
+    assert.equal(leavesByWords(words), true, words);
+  for (const words of ["Add sub(a, b) to calc.py and commit it", "push back on the API's defaults", "the pull request template stays", null]) assert.equal(leavesByWords(words), false, String(words));
+  const p = checkPlan(plan(step("s1"), step("s2", [], { prompt: "Append a line to notes.md. Then run: git push origin HEAD:refs/heads/x" }), step("s3", [], { check: "gh pr create --draft" }))) as Plan;
+  assert.deepEqual(p.steps.map((s) => s.leaves), [false, true, true]);
+  assert.equal((checkPlan(plan(step("s1"), step("s2", [], { prompt: "git push", leaves: "no" }))) as Plan).steps[1]!.leaves, false); // the person's own word, from Edit as text
 });

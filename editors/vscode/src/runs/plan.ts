@@ -10,6 +10,12 @@ const strs = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) =
 /** A title cut to its first five words: a title is a name, and the prompt keeps the whole of what was meant. */
 export const titled = (t: string): string => t.trim().split(/\s+/).slice(0, TITLE_WORDS).join(" ");
 
+/** Whether a step's own words say it leaves the machine: its prompt or its check pushes, opens a pull request or
+ *  publishes. A guess from words, so a step the planner did not mark still waits for its click; an agent that
+ *  decides by itself to push is not stopped (nothing here holds an agent), and its receipt flags it. */
+export const leavesByWords = (...words: (string | null | undefined)[]): boolean =>
+  /\bgit\s+push\b|\bgh\s+(?:pr\s+create|release)\b|\bopen\s+a\s+pull\s+request\b|\bpush\s+the\s+branch\b|\bnpm\s+publish\b|\btwine\s+upload\b/i.test(words.filter(Boolean).join("\n"));
+
 /** Steps that wait in a ring, as `a → b → a`; "" when nothing does. */
 export function ring(steps: readonly Pick<PlanStep, "id" | "waits_for">[]): string {
   const by = new Map(steps.map((s) => [s.id, s.waits_for])), state = new Map<string, 1 | 2>(), path: string[] = [];
@@ -52,8 +58,10 @@ export function checkPlan(v: unknown): Plan | string {
     if (!waits) return `step ${id}'s waits_for is not a list of step ids`;
     const questions = Array.isArray(s.questions) ? s.questions.map(question) : [];
     if (questions.includes(null)) return `step ${id} asks a question without two options and a default`;
-    steps.push({ id, title, prompt: s.prompt.trim(), files, waits_for: [...new Set(waits)], check: typeof s.check === "string" && s.check.trim() ? s.check.trim() : null,
-                 questions: questions as PlanQuestion[], leaves: s.leaves === true });
+    const check = typeof s.check === "string" && s.check.trim() ? s.check.trim() : null;
+    // `leaves: "no"` is a person's own word on it (Edit as text), and outweighs the guess
+    steps.push({ id, title, prompt: s.prompt.trim(), files, waits_for: [...new Set(waits)], check,
+                 questions: questions as PlanQuestion[], leaves: s.leaves === true || (s.leaves !== "no" && leavesByWords(s.prompt, check)) });
   }
   const ids = new Set(steps.map((s) => s.id));
   for (const s of steps) for (const w of s.waits_for) if (!ids.has(w)) return `step ${s.id} waits for ${w}, which is not in the plan`;

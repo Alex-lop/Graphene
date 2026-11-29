@@ -3,7 +3,7 @@
 // that has started is not changed (its prompt was sent); an edit that would not hold (a link that closes a ring,
 // a step that is not there) gives back the same run, so the host can tell by `===` and say so.
 // Pure: no VS Code, no file system.
-import { checkPlan, ring, titled } from "./plan.ts";
+import { checkPlan, leavesByWords, ring, titled } from "./plan.ts";
 import type { Launcher } from "./launch.ts";
 import { drafted, type Plan, type PlanQuestion, type Run, type Step } from "./types.ts";
 
@@ -19,7 +19,7 @@ export function rename(run: Run, id: string, title: string): Run {
 }
 
 export function editPrompt(run: Run, id: string, prompt: string): Run {
-  return prompt.trim() && prompt !== open(run, id)?.prompt ? change(run, id, () => ({ prompt })) : run;
+  return prompt.trim() && prompt !== open(run, id)?.prompt ? change(run, id, (s) => ({ prompt, leaves: s.leaves || leavesByWords(prompt) })) : run;
 }
 
 /** A step dropped: the steps that waited for it wait for what it waited for, so the order around it holds. */
@@ -38,7 +38,7 @@ export function add(run: Run, step: { title: string; prompt: string; files?: str
   let n = run.steps.length + 1;
   while (run.steps.some((s) => s.id === `s${n}`)) n++;
   const waits = (step.waits_for ?? []).filter((w) => run.steps.some((s) => s.id === w));
-  return { ...run, steps: [...run.steps, drafted({ id: `s${n}`, title, prompt: step.prompt, files: step.files ?? [], waits_for: waits, check: step.check ?? null, questions: [], leaves: false })] };
+  return { ...run, steps: [...run.steps, drafted({ id: `s${n}`, title, prompt: step.prompt, files: step.files ?? [], waits_for: waits, check: step.check ?? null, questions: [], leaves: leavesByWords(step.prompt, step.check) })] };
 }
 
 /** `to` waits for `from`; not when it would close a ring. */
@@ -73,7 +73,7 @@ export function planText(run: Run): string {
     if (s.waits_for.length) out.push(`waits for: ${s.waits_for.join(", ")}`);
     if (s.files.length) out.push(`files: ${s.files.join(", ")}`);
     if (s.check) out.push(`check: ${s.check}`);
-    if (s.leaves) out.push("leaves: yes");
+    if (s.leaves || leavesByWords(s.prompt, s.check)) out.push(`leaves: ${s.leaves ? "yes" : "no"}`);
     for (const q of s.questions) out.push(`question: ${q.text}`, ...q.options.map((o) => `option: ${o}`), `default: ${q.default}`, ...(q.answer ? [`answer: ${q.answer}`] : []));
     out.push("", s.prompt.trim(), "");
   }
@@ -102,7 +102,7 @@ export function planFromText(text: string): Plan | string {
     }
     answers[i] = qs.map((q) => q.answer);
     return { id: m?.[1] ?? first.trim(), title: m?.[2] ?? "", prompt, files: list("files"), waits_for: list("waits for"), check: field("check") || null,
-             questions: qs.map(({ text, options, default: d }) => ({ text, options, default: d })), leaves: /^yes$/i.test(field("leaves")) };
+             questions: qs.map(({ text, options, default: d }) => ({ text, options, default: d })), leaves: /^yes$/i.test(field("leaves")) || (/^no$/i.test(field("leaves")) ? "no" : undefined) };
   });
   const plan = checkPlan({ steps, check });
   if (typeof plan === "string") return plan;
@@ -122,12 +122,12 @@ export function withPlan(run: Run, plan: Plan): Run {
  *  page was sent), and a run's own, `{ type: "run", act, id?, value? }`: the plan's edits from the pane (prompt,
  *  title, files, check, wait and unwait a step by its task id, drop, add a step by its title, answer a question by
  *  its id `<run>/<step>/q<n>`), the host's own (Edit as text, Try again, Cancel, the switch), and the launcher's. */
-export const RUN_ACTS = ["prompt", "title", "files", "check", "wait", "unwait", "drop", "add", "answer", "text", "replan", "cancel", "stopAfterPlan",
+export const RUN_ACTS = ["prompt", "title", "files", "check", "wait", "unwait", "drop", "add", "answer", "text", "replan", "cancel", "stopAfterPlan", "leaves",
                          "run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal"] as const;
 export type RunAct = (typeof RUN_ACTS)[number];
 export type FromRunPage = { type: "run"; act: RunAct; id: string; value: string | boolean | null };
 /** The acts on one step: their `id` is a step's task id the run has. */
-const ON_STEP: readonly RunAct[] = ["prompt", "title", "files", "check", "wait", "unwait", "drop", "retry", "resume", "approve", "merge"];
+const ON_STEP: readonly RunAct[] = ["leaves", "prompt", "title", "files", "check", "wait", "unwait", "drop", "retry", "resume", "approve", "merge"];
 const WORDS: readonly RunAct[] = ["prompt", "title", "files", "check", "wait", "unwait", "add"];
 
 /** A run's own message, or null. `id` a task id the page was sent (`<run>/<step>`), where the act takes one. */
@@ -136,6 +136,7 @@ export function checkRun(m: unknown, run: Run): FromRunPage | null {
   if (r?.type !== "run" || !(RUN_ACTS as readonly unknown[]).includes(r.act)) return null;
   const act = r.act as RunAct, id = typeof r.id === "string" ? r.id : "";
   if (act === "stopAfterPlan") return typeof r.value === "boolean" ? { type: "run", act, id: "", value: r.value } : null;
+  if (act === "leaves") return typeof r.value === "boolean" && stepOf(run, id) ? { type: "run", act, id, value: r.value } : null;
   if (act === "answer") {
     const q = /^(.+)\/q\d+$/.exec(id);
     return q && stepOf(run, q[1]!) && (r.value === null || (typeof r.value === "string" && r.value.length <= 2000)) ? { type: "run", act, id, value: r.value as string | null } : null;
@@ -157,7 +158,8 @@ export function runEdit(run: Run, m: FromRunPage): Run | null {
     case "prompt": return editPrompt(run, id, v);
     case "title": return rename(run, id, v);
     case "files": { const files = v.split(/[\s,]+/).filter(Boolean); return open(run, id) && files.join() !== open(run, id)!.files.join() ? change(run, id, () => ({ files })) : run; }
-    case "check": return open(run, id) && (v.trim() || null) !== open(run, id)!.check ? change(run, id, () => ({ check: v.trim() || null })) : run;
+    case "check": return open(run, id) && (v.trim() || null) !== open(run, id)!.check ? change(run, id, (s) => ({ check: v.trim() || null, leaves: s.leaves || leavesByWords(v) })) : run;
+    case "leaves": return open(run, id) && typeof m.value === "boolean" && m.value !== open(run, id)!.leaves ? change(run, id, () => ({ leaves: m.value === true })) : run;
     case "wait": return link(run, stepOf(run, v) ?? "", id);
     case "unwait": return unlink(run, stepOf(run, v) ?? "", id);
     case "drop": return drop(run, id);
@@ -230,7 +232,7 @@ export function pageEdit(run: Run, m: { act: string; id: string; target?: string
       if (!id || typeof m.value !== "string") return run;
       if (m.field === "title") return rename(run, id, m.value);
       if (m.field === "scope") return change(run, id, () => ({ files: m.value === "" ? [] : String(m.value).split(/[\s,]+/).filter(Boolean) }));
-      if (m.field === "check") return change(run, id, () => ({ check: String(m.value).trim() || null }));
+      if (m.field === "check") return change(run, id, (s) => ({ check: String(m.value).trim() || null, leaves: s.leaves || leavesByWords(String(m.value)) }));
       return run;
     }
   }

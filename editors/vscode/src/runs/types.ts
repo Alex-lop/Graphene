@@ -55,7 +55,7 @@ export const PLAN_SCHEMA = {
             },
             description: "Only what the folder cannot answer and a person would want to choose. Each with the default you will go by.",
           },
-          leaves: { type: "boolean", description: "True only for a step that pushes or opens a pull request." },
+          leaves: { type: "boolean", description: "True only for a step that pushes, opens a pull request or publishes. A step whose prompt or check says so leaves whatever this says." },
         },
       },
     },

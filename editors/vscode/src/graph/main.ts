@@ -2684,6 +2684,14 @@ function planStep(body: HTMLElement, t: TaskX) {
   const more = div("pr-form", undefined, body);
   field(more, "step-files", "Files", t.scope.join(", "), "src/export/**, tests/test_export.py", "the files it will likely touch, a comma between", (v) => post("files", v));
   field(more, "step-check", "Check", t.check ?? "", "pytest -k export", "one command that shows it worked: empty, none", (v) => post("check", v));
+  const away = more.appendChild(document.createElement("label")); // a guess from its words (runs/plan.ts leavesByWords), the person's to flip
+  away.className = "pr-leaves";
+  away.title = "a step that leaves your machine (a push, a pull request) starts on your click, and not before";
+  const flip = away.appendChild(document.createElement("input"));
+  flip.type = "checkbox";
+  flip.checked = t.leaves;
+  flip.addEventListener("change", () => api.postMessage({ type: "run", act: "leaves", id: t.id, value: flip.checked }));
+  away.append(" leaves your machine");
   const acts = div("pr-remove", undefined, body); // quiet, right under Check: not the pane's act
   button({ label: "Remove step", act: "drop", icon: "trash", main: false, title: "the steps that waited for it wait for what it waited for" }, t.id, acts);
 }
