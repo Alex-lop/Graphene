@@ -82,6 +82,18 @@ export function fitView(canvas: Size, drawing: Size, foot = 0, most = 1, least =
   return { k, tx: Math.max(0, (canvas.w - drawing.w * k) / 2), ty: Math.max(0, (h - drawing.h * k) / 2), whole: want >= least };
 }
 
+/** A session's or a run's page laid downward: whole cards fitted where they hold at DOWN_FIT or more; else the
+ *  compact cards (mark and title, no chips, no line under them) fitted whole in one screen where they read
+ *  (ROWS_FROM or more, never past their own size); else whole cards at their own size from the top (``whole`` false:
+ *  the page then opens on the card that matters). */
+export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Zoom & { level: Level; whole: boolean } {
+  const z = fitView(canvas, full, foot, 1, DOWN_FIT);
+  if (z.whole) return { level: "full", ...z };
+  const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
+  if (r.whole) return { level: "compact", ...r };
+  return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
+}
+
 /** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
  *  at (FULL_FROM), else the last: a session's or a run's page takes the canvas's room between its columns where it
  *  can, and less of it before its cards fall to rows. */

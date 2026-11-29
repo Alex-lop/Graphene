@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -77,6 +77,7 @@ function useCard(on: boolean) {
 }
 /** A sub-goal's loose tasks (no line in or out but to the goal) stand at most this many high, then side by side. */
 const STACK = 3;
+const PAGE_FOOT = 56; // a session's or a run's page: its legend and zoom on plates, the plan 56 px clear of the window's foot
 const FOOT = 46; // the canvas's foot, where the zoom's buttons and the legend sit: the plan can always be clear of it
 const AWAY_W = 264, AWAY_GAP = 20; // the region for what leaves this machine, right of the plan: never narrower than its label, the longest of which is "asks you first"
 const AWAY_PAD = 44; // a step past the line sits this far inside the region, so the gate on the line is clear of it
@@ -592,7 +593,7 @@ type Placed = { lay: Layout; g: ReturnType<typeof boxes>; here: number; awayW: n
 function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
   if (down || !(s.sessions || s.runInfo)) return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: AWAY_GAP });
   if (lv === "compact") return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: ROOMY.at(-1)!.gate });
-  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), tabSize(), FOOT);
+  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), tabSize(), PAGE_FOOT);
 }
 
 function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: number; gate: number }): Placed {
@@ -643,7 +644,7 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
 
 const paneSize = (): Size => ({ w: $("canvas").clientWidth || 800, h: $("canvas").clientHeight || 600 });
 /** The canvas's foot, while the zoom's buttons are there (the side bar's canvas has none). */
-const foot = () => ($("zoom").offsetHeight ? FOOT : 0);
+const foot = () => ($("zoom").offsetHeight ? (canvasCard ? PAGE_FOOT : FOOT) : 0);
 const sizeOf = (l: Layout): Size => ({ w: l.width, h: l.height });
 /** A plan wider than its canvas, its sides cutting no card to a sliver, ``id``'s card whole, the goal whole where it
  *  can be (zoom.ts `settle`). */
@@ -678,6 +679,9 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
     const id = page ? (selected && full.lay.boxes[selected] ? selected : undefined) : matters(full.lay);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
+    // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
+    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
+    if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
     const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, p = id ? full.lay.boxes[id] : undefined, at = p ? onto(start, room, size, p) : hold(start, room, size);
     // from its top, the rest a scroll down; scrolled to the card that matters, so that the canvas's top and foot
     // cut no card through its words, as a plan wider than its canvas is moved across (zoom.ts `settle`, turned)
@@ -702,7 +706,7 @@ function graph(s: StateX, dir: "across" | "down") {
   const svg = $("svg") as unknown as SVGSVGElement;
   const down = dir === "down";
   const was = svg.dataset.level ?? level; // the level of the drawing on screen
-  if (down) level = "full"; // the narrow drawing keeps whole cards
+  if (down && !(s.sessions || s.runInfo)) level = "full"; // the narrow drawing keeps whole cards; a session's or a run's opens as `downFit` says
   // Until the person pans or zooms, the whole plan is in the pane: fitted when the page opens, when the window
   // is resized, when the plan grows or shrinks, when the pane closes and the plan then fits whole (a plan fitted
   // beside it, in a narrow tab, would stay at half its size), and when asked (`f`, a select from outside the page).
@@ -1240,8 +1244,9 @@ function drawCompact(grp: SVGGElement, c: { title: string; hover: string; mark: 
     grp.appendChild(fo);
   } else rowTitle(grp, c.title, ROW_W - ROW_X - 8 - news);
   grp.appendChild(el("title", {}, c.hover));
-  grp.appendChild(el("circle", { class: "port in", cx: 0, cy: ROW_H / 2, r: 5 }));
-  const port = grp.appendChild(el("circle", { class: "port", cx: ROW_W, cy: ROW_H / 2, r: 5 }));
+  const down = Boolean(lay?.down); // laid downward (a session's or a run's page at 680): in at its top, out at its foot
+  grp.appendChild(el("circle", { class: "port in", cx: down ? ROW_W / 2 : 0, cy: down ? 0 : ROW_H / 2, r: 5 }));
+  const port = grp.appendChild(el("circle", { class: "port", cx: down ? ROW_W / 2 : ROW_W, cy: down ? ROW_H : ROW_H / 2, r: 5 }));
   if (!c.port) return;
   port.setAttribute("data-port", c.port); // a link is dragged from a row's dot as from a card's
   port.appendChild(el("title", {}, "drag onto another task: it then waits on this one"));
@@ -1412,7 +1417,7 @@ function underLine(grp: SVGGElement, words: (n: number) => string, facts: string
   const text = grp.appendChild(el("text", { class: `sub under${bad ? " bad" : ""}`, x: SUB_X, y }));
   const width = (s: string) => { text.textContent = s; return text.getComputedTextLength() || s.length * 6.2; };
   const lines = lineUnder(words, facts, max, width);
-  text.replaceChildren(...lines.slice(0, 2).map((l, i) => el("tspan", { x: SUB_X, y: y + i * 14 }, i < lines.length - 1 ? `${l} ` : l))); // read whole, a space between its lines
+  text.replaceChildren(...lines.map((l, i) => el("tspan", { x: SUB_X, y: y + i * 14 }, i < lines.length - 1 ? `${l} ` : l))); // read whole, a space between its lines
   for (const span of Array.from(text.querySelectorAll("tspan"))) { // its numbers at full strength
     const parts = (span.textContent ?? "").split(/(?<![\w.])(≈?\$[\d.,]*\d|\d[\d:.,]*\d|\d)(?![\w])/); // a number alone, not a hash's digits
     if (parts.length > 1) span.replaceChildren(...parts.filter(Boolean).map((p: string) => (/^(≈?\$|\d)/.test(p) ? el("tspan", { class: "num" }, p) : document.createTextNode(p))));
@@ -1443,7 +1448,8 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
   }
   // the capsule's count (`5 steps · 1 question`) is its line's, before its time
   const facts = [capsule(t) ? t.note ?? "" : "", t.card ? footLine(t, () => "", 1000) : ""].filter(Boolean).join(" · ");
-  underLine(grp, c.lineIn, facts, y, right ? right - SUB_X - 8 : down ? BOX_W - 4 : BOX_W + 24);
+  // laid downward, left of its outgoing line, which leaves its frame's foot at the middle: never struck through
+  underLine(grp, c.lineIn, facts, y, right ? right - SUB_X - 8 : down ? (wired.out.has(t.id) ? BOX_W / 2 - 10 : BOX_W - 4) : BOX_W + 24);
   if (term) termButton(grp, t, fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
   // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)

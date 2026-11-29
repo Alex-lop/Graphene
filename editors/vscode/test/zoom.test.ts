@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, cardDims, DOWN_FIT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -264,4 +264,17 @@ test("a card's measures by its page: strict mode keeps today's, a session's or a
   assert.equal(c.h, c.frame + c.sub);
   assert.ok(c.sub >= 6 + 2 * 14, "room for the line under it on two lines");
   assert.ok(c.textX >= 10 + c.tile + 10, "the chips and the title indented past the tile");
+});
+
+test("laid downward at 680, a page whose whole cards would fit only under 80% opens as its compact cards in one screen", () => {
+  const tab = { w: 680, h: 790 }, foot = 56;
+  const small = downFit(tab, { w: 400, h: 600 }, () => { throw new Error("rows not asked for"); }, foot);
+  assert.equal(small.level, "full");
+  assert.ok(small.whole && small.k === 1);
+  const run = downFit(tab, { w: 600, h: 1300 }, () => ({ w: 420, h: 640 }), foot); // 734 / 1300 is about 56%: rows
+  assert.equal(run.level, "compact");
+  assert.ok(run.whole && run.k <= 1 && run.k >= ROWS_FROM);
+  assert.ok(run.ty + 640 * run.k <= tab.h - foot, "the whole page clear of the legend's plate");
+  const huge = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot); // too many even as rows: whole cards from the top
+  assert.deepEqual([huge.level, huge.k, huge.ty, huge.whole], ["full", 1, 0, false]);
 });

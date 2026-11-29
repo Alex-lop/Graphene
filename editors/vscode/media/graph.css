@@ -895,3 +895,7 @@ body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
 .pill.check :is(.chk-tick, .chk-cross) { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pill.check .chk-tick { stroke: var(--done); }
 .pill.check .chk-cross { stroke: var(--came-back); }
+/* a session's or a run's page: its zoom and its legend on plates of the page's colour, so no card or line shows through */
+:is(body[data-source="sessions"], body[data-run]) :is(#zoom, #legend.dots) { background: var(--bg); border: 1px solid var(--card-border); box-shadow: none; }
+:is(body[data-source="sessions"], body[data-run]) #zoom { padding: 2px; }
+:is(body[data-source="sessions"], body[data-run]) #legend.dots { padding: 0 12px; }
