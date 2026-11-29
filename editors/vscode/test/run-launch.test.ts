@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { goalDue } from "../src/runs/edit.ts";
-import { EXITED, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
+import { EXITED, EXITED_AT_TRUST, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
@@ -321,6 +321,15 @@ test("a step whose Claude Code exited before its turn ended is stopped with Retr
   host.exit(t2!); // its turn ended first: the person left it after, nothing changes
   r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "done");
   assert.equal(r.steps[1]!.state, "done");
+});
+
+test("No to the trust question: the step is stopped, its line says where it exited and how to get on, and it offers Retry alone", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")], []);
+  let r = await l.start(run);
+  host.exit(host.made[0] as Fake); // "No, exit", its highlighted answer: Claude Code exits before any hook ran
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.deepEqual([states(r), r.steps[0]!.why, r.steps[0]!.began, r.stage], [{ s1: "stopped", s2: "needs you" }, EXITED_AT_TRUST, false, "run"]);
 });
 
 test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {

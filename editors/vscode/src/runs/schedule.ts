@@ -9,6 +9,8 @@ const ANSWERED = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "Post
 
 /** A step's one line when its Claude Code ended before its turn did, and when it has said nothing at all. */
 export const EXITED = "Claude Code exited before its turn ended";
+/** The same, when it had said nothing in a folder it was not told to trust: it exited at that question (No, or Esc). */
+export const EXITED_AT_TRUST = "Claude Code exited at its question whether to trust this folder: Retry, then in its terminal arrow down to Yes, then Enter";
 export const SILENT = "Claude Code has written nothing since it was started: look at its terminal";
 
 /** What a step whose session has said nothing yet waits on, in a folder Claude Code was not told to trust: its own
@@ -67,7 +69,7 @@ export function fold(run: Run, events: Ev[]): Run {
         if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, "its terminal closed before its turn ended");
         break;
       case "exited":
-        if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, EXITED);
+        if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, run.untrusted && !said.has(e.session) ? EXITED_AT_TRUST : EXITED);
         break;
       case "silent": if (s && s.session === e.session) silent.add(e.session); break;
       case "check":
