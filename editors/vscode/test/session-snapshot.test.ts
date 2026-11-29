@@ -345,3 +345,13 @@ test("a page's totals count its cards by what they say, and every token once, a 
   fold(m, use("g2", "b", "a-model-with-no-row", 1));
   assert.equal(snapshot([m], late).totals!.usd, null); // one reply with no price: no figure for the page, never a guess
 });
+
+test("agents whose notes name each other as parent are drawn, under their request, and the page still draws", () => {
+  const m = launch(0);
+  for (const [id, parent] of [["p", "q"], ["q", "p"], ["r", "r"]] as const) {
+    fold(m, { k: "ask", at: "2026-11-24T10:00:03.000Z", text: `agent ${id}`, side: id });
+    m.sides.get(id)!.meta = meta({ parent, finished: true });
+  }
+  const s = snapshot([m], late);
+  assert.deepEqual(s.tasks.slice(1).map((t) => [t.title, t.card!.sent!.by]), [["agent p", s.tasks[0]!.id], ["agent q", s.tasks[0]!.id], ["agent r", s.tasks[0]!.id]]);
+});

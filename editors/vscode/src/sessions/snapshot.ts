@@ -142,9 +142,17 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
   const claimed = new Set(m.subs.flatMap((s) => sidesOf(m, s)).map((x) => x.id));
   const nested = new Map<string, Side[]>(), loose = new Map<number, Side[]>();
   const push = <K, V>(map: Map<K, V[]>, k: K, v: V) => { const l = map.get(k); if (l) l.push(v); else map.set(k, [v]); };
+  // an agent's parent, where its note names one that is here and the line of parents ends (notes that name each
+  // other would draw nothing, and never end)
+  const parentOf = (x: Side): string => {
+    const p = x.meta?.parent ?? "";
+    if (!p || !m.sides.has(p)) return "";
+    for (let y = m.sides.get(p), n = 0; y; y = m.sides.get(y.meta?.parent ?? ""), n++) if (y === x || n > 16) return "";
+    return p;
+  };
   for (const x of [...m.sides.values()].filter((x) => !claimed.has(x.id)).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))) {
-    const parent = x.meta?.parent;
-    if (parent && parent !== x.id && m.sides.has(parent)) push(nested, parent, x);
+    const parent = parentOf(x);
+    if (parent) push(nested, parent, x);
     else push(loose, (turns.filter((t) => !x.first || t.at <= x.first).at(-1) ?? turns[0])?.n ?? 0, x);
   }
   const writing = (x: Side) => { const q = now - Math.max(ms(x.last), x.touched); return q < QUIET || (q < OUT && x.calls.some((c) => !c.done)); };
