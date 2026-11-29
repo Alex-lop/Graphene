@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { cwdOf, encoded, findAll, findCodex, GAP, glance, GLANCE, inside, NEWEST, procs, Scan } from "../src/sessions/find.ts";
 import { Follow } from "../src/sessions/follow.ts";
 import { empty, fold, sidesOf, subOver } from "../src/sessions/model.ts";
+import { snapshot } from "../src/sessions/snapshot.ts";
 import { FIX, read, ROLLOUT, scratch } from "./sessions.ts";
 
 test("Claude Code: a request is the person's own words, not what Claude Code wrote into their turn", async () => {
@@ -181,4 +182,116 @@ test("a session at a glance: its start and its end, and never the megabytes betw
     assert.ok(got.length < (GLANCE.head + GLANCE.tail) / 2000, "only the two ends are read"); // and every line read is whole: JSON.parse did not throw
     assert.deepEqual(await glance({ agent: "claude", file: path.join(dir, "none"), id: "x", cwd: "/w", mtime: 0, size: 9 }), []);
   } finally { rmSync(dir, { recursive: true }); }
+});
+
+test("a reply's tokens are counted once, on the thread that spent them, with what they would cost", () => {
+  const m = empty("claude", "x", "s1"), u = { input: 10, cacheWrite: 0, cacheRead: 1_000_000, output: 1000 };
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  for (let i = 0; i < 3; i++) fold(m, { k: "use", at: "2026-11-24T10:00:01.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", usage: u, hour: 0, fast: false }); // a line a block
+  fold(m, { k: "use", at: "2026-11-24T10:00:02.000Z", side: "a1", msg: "msg_1", model: "claude-sonnet-5-5", usage: u, hour: 0, fast: false }); // an agent's own reply
+  assert.deepEqual(m.turns[0]!.spend.usage, u);
+  assert.equal(m.turns[0]!.spend.n, 1);
+  assert.ok(Math.abs(m.turns[0]!.spend.usd! - 0.22004) < 1e-9);
+  assert.deepEqual([m.sides.get("a1")!.spend.n, m.sides.get("a1")!.model], [1, "claude-sonnet-5-5"]);
+  fold(m, { k: "use", at: "2026-11-24T10:00:03.000Z", side: "", msg: "msg_2", model: "a-model-with-no-price", usage: u, hour: 0, fast: false });
+  assert.deepEqual([m.turns[0]!.spend.n, m.turns[0]!.spend.usd], [2, null]); // no row: no figure, never a guess
+});
+
+test("a reply whose lines say a growing usage (an older Claude Code) counts once, by its last line", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  for (const output of [8, 8, 269]) fold(m, { k: "use", at: "2026-11-24T10:00:01.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", usage: { input: 10, cacheWrite: 0, cacheRead: 0, output }, hour: 0, fast: false });
+  assert.deepEqual([m.turns[0]!.spend.n, m.turns[0]!.spend.usage.output, m.turns[0]!.spend.usage.input], [1, 269, 10]);
+});
+
+test("an agent that hands back is over, and what it handed back is kept; its replies do not change the session's model", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  fold(m, { k: "say", at: "2026-11-24T10:00:00.500Z", text: "On it.", side: "", model: "claude-fable-5-2" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "a", name: "Agent", input: { description: "Count", prompt: "wc -l" }, side: "" });
+  fold(m, { k: "result", at: "2026-11-24T10:00:01.500Z", id: "a", error: false, out: "", err: "", interrupted: false, exit: 0, more: { isAsync: true, status: "async_launched", agentId: "z" } });
+  fold(m, { k: "say", at: "2026-11-24T10:00:02.000Z", text: "Counting.", side: "z", model: "claude-haiku-5-5" });
+  const s = m.subs[0]!;
+  assert.equal(subOver(m, s), false);
+  fold(m, { k: "tool", at: "2026-11-24T10:00:03.000Z", id: "h", name: "SubagentHandback", input: { message: "## 12 lines\n\nin all." }, side: "z" });
+  assert.equal(subOver(m, s), true);
+  assert.deepEqual([m.sides.get("z")!.returned, m.sides.get("z")!.first, m.model], ["## 12 lines\n\nin all.", "2026-11-24T10:00:02.000Z", "claude-fable-5-2"]);
+});
+
+test("an agent its note says finished is over, though its last line says nothing of it", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "a", name: "Agent", input: { prompt: "p" }, side: "" });
+  fold(m, { k: "result", at: "2026-11-24T10:00:01.500Z", id: "a", error: false, out: "", err: "", interrupted: false, exit: 0, more: { isAsync: true, agentId: "z" } });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:02.000Z", id: "b", name: "Bash", input: { command: "ls" }, side: "z" });
+  assert.equal(subOver(m, m.subs[0]!), false);
+  m.sides.get("z")!.meta = { type: "general-purpose", description: "", model: "", effort: "", background: true, finished: true, parent: "", call: "a" };
+  assert.equal(subOver(m, m.subs[0]!), true);
+});
+
+test("an agent's note is read until it says finished; with none, its transcript alone says what it did", async () => {
+  const dir = scratch(), file = path.join(dir, "s9.jsonl"), sub = path.join(dir, "s9", "subagents");
+  mkdirSync(sub, { recursive: true });
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s9", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } })
+    + line({ type: "assistant", message: { id: "m1", stop_reason: "tool_use", content: [{ type: "tool_use", id: "c1", name: "Agent", input: { description: "Look", prompt: "look around" } }] } })
+    + line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "launched" }] }, toolUseResult: { isAsync: true, status: "async_launched", agentId: "q1" } }));
+  writeFileSync(path.join(sub, "agent-q1.jsonl"), line({ type: "user", isSidechain: true, agentId: "q1", message: { role: "user", content: "look around" } })
+    + line({ type: "assistant", isSidechain: true, agentId: "q1", message: { id: "m2", stop_reason: "tool_use", content: [{ type: "tool_use", id: "b1", name: "Bash", input: { command: "ls" } }] } }));
+  const f = new Follow({ agent: "claude", file, id: "s9", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const side = f.model.sides.get("q1")!;
+  assert.deepEqual([side.meta, side.prompt, side.touched > 0, subOver(f.model, f.model.subs[0]!)], [null, "look around", true, false]); // a missing note: not finished, not lost
+  writeFileSync(path.join(sub, "agent-q1.meta.json"), JSON.stringify({ agentType: "Explore", description: "Look", toolUseId: "c1", requestShape: "background", model: "haiku", effort: "low", finished: false }));
+  assert.ok(await f.read());
+  assert.deepEqual([side.meta?.type, side.meta?.effort, side.meta?.background, side.call, subOver(f.model, f.model.subs[0]!)], ["Explore", "low", true, "c1", false]);
+  writeFileSync(path.join(sub, "agent-q1.meta.json"), JSON.stringify({ agentType: "Explore", toolUseId: "c1", finished: true }));
+  assert.ok(await f.read());
+  assert.equal(subOver(f.model, f.model.subs[0]!), true);
+  rmSync(dir, { recursive: true });
+});
+
+test("a workflow whose agent was cut off is over once its run's record says so: completed, or killed and stopped", async () => {
+  const dir = scratch(), file = path.join(dir, "s8.jsonl"), runs = path.join(dir, "s8", "workflows");
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s8", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  const launch = (id: string, run: string) => line({ type: "assistant", message: { id: `m${id}`, stop_reason: "tool_use", content: [{ type: "tool_use", id, name: "Workflow", input: { name: `flow ${id}` } }] } })
+    + line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "launched" }] }, toolUseResult: { isAsync: true, status: "async_launched", runId: run } });
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } }) + launch("c1", "wf_a-1") + launch("c2", "wf_b-2") + line({ type: "system", subtype: "turn_duration" }));
+  for (const [run, agent] of [["wf_a-1", "w1"], ["wf_b-2", "w2"]]) {
+    mkdirSync(path.join(dir, "s8", "subagents", "workflows", run!), { recursive: true });
+    writeFileSync(path.join(dir, "s8", "subagents", "workflows", run!, `agent-${agent}.jsonl`), line({ type: "user", isSidechain: true, agentId: agent, message: { role: "user", content: "check" } })
+      + line({ type: "assistant", isSidechain: true, agentId: agent, message: { id: `m${agent}`, stop_reason: "tool_use", content: [{ type: "tool_use", id: `b${agent}`, name: "Bash", input: { command: "ls" } }] } }));
+  }
+  const f = new Follow({ agent: "claude", file, id: "s8", cwd: "/work/app", mtime: 0, size: 1 }), later = Date.parse("2026-11-25T10:00:00.000Z");
+  // a scratch file is one just written: its time says nothing here, the run's record does
+  const says = () => { f.model.touched = 0; for (const x of f.model.sides.values()) x.touched = 0; return snapshot([f.model], later).tasks.map((t) => [t.title, t.card!.says]); };
+  await f.read();
+  assert.deepEqual(says(), [["go", "done"], ["flow c1", "not finished, quiet"], ["check", "not finished, quiet"], ["flow c2", "not finished, quiet"], ["check", "not finished, quiet"]]);
+  mkdirSync(runs);
+  writeFileSync(path.join(runs, "wf_a-1.json"), JSON.stringify({ runId: "wf_a-1", status: "completed" }));
+  writeFileSync(path.join(runs, "wf_b-2.json"), JSON.stringify({ runId: "wf_b-2", status: "killed" }));
+  assert.ok(await f.read());
+  assert.deepEqual(f.model.subs.map((s) => [s.status, subOver(f.model, s)]), [["completed", true], ["killed", true]]);
+  assert.deepEqual(says(), [["go", "done"], ["flow c1", "done"], ["check", "done"], ["flow c2", "stopped"], ["check", "stopped"]]);
+  rmSync(dir, { recursive: true });
+});
+
+test("an agent's file read again from its start keeps its tokens, its calls and its note", async () => {
+  const dir = scratch(), file = path.join(dir, "s7.jsonl"), sub = path.join(dir, "s7", "subagents"), agent = path.join(sub, "agent-q2.jsonl");
+  mkdirSync(sub, { recursive: true });
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s7", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  const reply = (id: string) => line({ type: "assistant", isSidechain: true, agentId: "q2", message: { id, model: "claude-opus-5-5", stop_reason: "tool_use",
+    content: [{ type: "tool_use", id: `b${id}`, name: "Bash", input: { command: "ls" } }], usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 } } });
+  const first = line({ type: "user", isSidechain: true, agentId: "q2", message: { role: "user", content: "look" } });
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } }));
+  writeFileSync(agent, first + reply("m1") + reply("m2"));
+  writeFileSync(path.join(sub, "agent-q2.meta.json"), JSON.stringify({ agentType: "Explore", finished: true }));
+  const f = new Follow({ agent: "claude", file, id: "s7", cwd: "/work/app", mtime: 0, size: 1 });
+  const side = () => f.model.sides.get("q2")!, now = () => [side().spend.usage.output, side().calls.length, side().meta?.type, side().file === agent];
+  await f.read();
+  assert.deepEqual(now(), [200, 2, "Explore", true]);
+  writeFileSync(agent, first + reply("m1")); // shorter: read from its start
+  await f.read();
+  assert.deepEqual(now(), [100, 1, "Explore", true]);
+  rmSync(dir, { recursive: true });
 });

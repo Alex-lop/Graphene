@@ -5,11 +5,12 @@
 // exit code of 0, and never against an exit code that says otherwise. A flag is a fact with the line that
 // shows it (what was run, never what it did), and a guess is labelled as a guess. Pure: calls in, a receipt out.
 import * as path from "node:path";
-import type { Changed, Check, Flag, FlagKind, Receipt } from "../state.ts";
+import { ranked, type Changed, type Check, type Flag, type FlagKind, type Receipt } from "../state.ts";
 import { COMMAND, str, WRITES } from "./events.ts";
 import type { Call } from "./model.ts";
 
 export type { Changed, Check, Flag, FlagKind, Receipt, Tests } from "../state.ts";
+export { FLAGS as RANK, ranked } from "../state.ts"; // the order a receipt's flags are said in: the most worth a look first
 
 /** A path as a person reads it, and whether it is outside the session's folder. */
 function place(file: string, cwd: string): { file: string; outside: boolean } {
@@ -25,11 +26,34 @@ function place(file: string, cwd: string): { file: string; outside: boolean } {
  *  last). `loose`: it runs inside a `sh -c`, whose exit code is not its own. */
 export interface Part { text: string; then: string; loose?: boolean }
 
-/** A command line as its simple commands. Quotes are respected, and a `sh -c '…'` is read for what it runs. A
- *  subshell or a here-document is read as words, which is enough to find a tool's name and never enough to prove
- *  an exit code. */
-export function commands(line: string): Part[] {
-  const out: Part[] = [];
+/** A line with its here-documents' bodies taken out: what `python3 - <<'EOF'` feeds its program is text, and a quote
+ *  in it is no shell's, so the commands after its `EOF` are read as commands. What it feeds a shell (`bash <<EOF`) is
+ *  commands, and kept. */
+function unfed(line: string): string {
+  const out: string[] = [], ends: string[] = [];
+  let shell = false, quote = "";
+  for (const l of line.split("\n")) {
+    if (ends.length) { if (l.replace(/^\t+/, "") === ends[0]) ends.shift(); else if (shell) out.push(l); continue; }
+    out.push(l);
+    // a `<<` inside quotes (`python3 -c 'print(1 << n)'`) is no here-document: quotes are followed across lines
+    for (let i = 0; i < l.length; i++) {
+      const c = l[i]!;
+      if (quote) { if (c === quote) quote = ""; else if (c === "\\" && quote === '"') i++; continue; }
+      if (c === "'" || c === '"') { quote = c; continue; }
+      if (c === "\\") { i++; continue; }
+      const m = c === "<" && l[i - 1] !== "<" ? /^<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/.exec(l.slice(i)) : null;
+      if (m) { ends.push(m[2]!); i += m[0].length - 1; }
+    }
+    shell = /(^|[;&|(]\s*)(\S*\/)?(ba|z|da)?sh(\s+-[a-bd-z]+)*\s*<</.test(l);
+  }
+  return out.join("\n");
+}
+
+/** A command line as its simple commands. Quotes are respected, a here-document's body is not read as commands, and
+ *  a `sh -c '…'` is read for what it runs. A subshell is read as words, which is enough to find a tool's name and
+ *  never enough to prove an exit code. */
+export function commands(whole: string): Part[] {
+  const out: Part[] = [], line = unfed(whole);
   let text = "", quote = "";
   const push = (t: string, then: string) => {
     const inner = /^(?:ba|z|da)?sh\s+-[a-z]*c\s+(['"])([\s\S]*)\1$/.exec(t.trim()); // `bash -lc "pytest -q"`: what it runs
@@ -108,7 +132,9 @@ function unittest(out: string): Said {
   const ran = last(out, /^Ran \d+ tests? in [\d.]+s$/gm);
   if (/^FAILED \(/m.test(out)) return { failed: first(out, /^FAILED \([^)]*\)/m) };
   if (/^NO TESTS RAN\b/m.test(out) || ran.startsWith("Ran 0 tests")) return { none: "its output says it ran 0 tests" };
-  return ran && /^OK\b/m.test(out) ? { passed: `${ran}, OK` } : {};
+  // each run that passed ends in its own `Ran N tests` and `OK`: two runs on a line are seen by two of them
+  const n = Math.min(out.match(/^Ran \d+ tests? in [\d.]+s$/gm)?.length ?? 0, out.match(/^OK\b/gm)?.length ?? 0);
+  return ran && n ? { passed: `${ran}, OK`, n } : {};
 }
 /** Node's test runner counts: `ℹ pass 4`, `ℹ fail 0` (as TAP, `# pass 4`). */
 function nodeTest(out: string): Said {
@@ -208,10 +234,14 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
     return { verdict: "unseen", why: `the line exited ${c.exit}, and its output does not say this ran` };
   }
   if (said.none) return { verdict: "none", why: said.none };
+  // its output went to a file (`> out.txt 2>&1`, `&> /dev/null`): an exit code of 0 with no result in what came back
+  // is a pass nobody saw. `2>&1` and `>&2` send it to the call's own output and hide nothing
+  const to = /(?:^|\s)(?:\d?>>?|&>>?|>&)(?!&?\d)\s*(\S+)/.exec(unquoted(parts[at]!.text))?.[1];
+  if (to && !said.passed) return { verdict: "unseen", why: `its output went to ${to}, and what came back does not say how it ended` };
   if (said.passed && !own) {
     // a pass read from the output alone needs the output to be all of it, and to be this run's
     if (t.whole && (clipped(c) || parts[at]!.then === "|")) return { verdict: "unseen", why: "its output was cut (a pipe, or its length), and no last line sums it up" };
-    if (times > 1 && (said.n ?? 1) < times) return { verdict: "unseen", why: `the line ran it ${times} times, and its output sums up fewer` };
+    if (times > 1 && (said.n ?? 1) < times) return { verdict: "unseen", why: `the line ran it ${times} times, and its output says how only ${said.n ?? 1} of them ended` };
   }
   if (said.passed && !said.failed) return { verdict: "passed", why: `its output says ${said.passed}` };
   if (own) return { verdict: "passed", why: "it exited 0" };
@@ -225,6 +255,8 @@ export const isTest = (file: string): boolean =>
 /** git's own options before its subcommand (`-C dir`, `-c k=v`, `--git-dir=…`) taken off: `git -C sub push` is a push. */
 const git = (t: string): string => t.replace(/^git\s+((-C|-c|--git-dir|--work-tree|--namespace)(=\S+|\s+\S+)\s+|--\S+\s+|-[pP]\s+)*/, "git ");
 const FORCE = /\s(--force(-with-lease)?(=\S+)?|-f|--no-verify)(\s|$)/, DRY = /\s(--dry-run|-n)(\s|$)/;
+/** A command that changes files with no tool call to say which: work landed by git, a patch, an edit in place. */
+const WRITER = /^(git (cherry-pick|am|apply|merge|rebase|pull|revert|stash (pop|apply))\b|patch(\s|$)|(sed|perl)\s+(.*\s)?(-[a-zA-Z]*i|--in-place)\b)/;
 
 /** What of a simple command is worth a second look, named as what was run: `git push`, never "it pushed". */
 function flagsOf(text: string): { kind: FlagKind; ran: string }[] {
@@ -245,15 +277,67 @@ function flagsOf(text: string): { kind: FlagKind; ran: string }[] {
 const same = (text: string): string => bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, "")
   .replace(/\s(-q+|-v+|-s|--quiet|--verbose|--no-header|--tb=\S+|--color(=\S+)?|-p\s+no:\S+|-n\s+\S+)(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
 
+/** Options that change only how a run reports, when it stops on a failure, or how many workers run it: they name
+ *  nothing it runs. `QUIET_WITH` take their value as the next word. Every other option picks what runs. */
+const QUIET = /^(-[qvsx]+|-r\w+|-n(\d+|auto|logical)|-j\d+|-p=?no:\S+|-(count|timeout|v)=\S+|--(quiet|verbose|no-header|no-summary|silent|ci|color|colors|tb|durations|junitxml|junit-xml|basetemp|cov|cov-report|coverage|maxfail|exitfirst|bail|timeout|reporters?|test-reporter|test-reporter-destination|test-concurrency|workers|parallel|jobs|run|runInBand)(=\S*)?)$/;
+const QUIET_WITH = /^(-n|-j|-count|-timeout|--(tb|color|durations|junitxml|basetemp|cov-report|maxfail|timeout|reporters?|test-reporter|test-reporter-destination|test-concurrency|workers|jobs))$/;
+/** Options that pick by the next word: `-k slow` is one pick. */
+const PICK_WITH = /^(-[kmtcoWp]|-run|--(test-name-pattern|testNamePattern|grep|ignore|ignore-glob|deselect|rootdir|config|import|require))$/;
+/** Picks that only ever run less: a run without them covers a run with them. `--runslow` may run more, so it is not one. */
+const NARROW = /^(-[kmt]|-run|--(test-name-pattern|testNamePattern|grep|ignore|ignore-glob|deselect|lf|last-failed|sw|stepwise|test-skip-pattern))(\s|=|$)/;
+
+/** What a run of a tool runs, as far as its words say: the paths and test ids it names after the tool's own words
+ *  (`tests/a.py`, `tests/a.py::test_x`, `"test/*.test.ts"`), and every option that is not merely how it reports
+ *  (`-k slow`, `--lf`, `--ignore=x`), with the script a package manager runs (`npm run test:unit`). */
+function scope(text: string, t: Tool): { paths: string[]; picks: string[] } {
+  const b = bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, ""), head = t.is.exec(b)?.[0] ?? "", rest = b.slice(head.length);
+  const words = [...rest.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
+  const paths: string[] = [], picks: string[] = [];
+  const script = /^(npm|pnpm|yarn|bun)\s+(?:run\s+)?(\S+)/.exec(head);
+  if (script) picks.push(`script ${script[2] === "t" ? "test" : script[2]}`);
+  if (t.tool === "vitest" && words[0] === "run") words.shift(); // `vitest run` is vitest run once, not a path
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!, attached = /^(-[kmt])([^-=].*)$/.exec(w); // `-kslow` is `-k slow`
+    if (w === "--" || QUIET.test(w)) continue;
+    if (QUIET_WITH.test(w)) i++;
+    else if (w === "-p" && words[i + 1]?.startsWith("no:")) i++; // a plugin turned off
+    else if (attached) picks.push(`${attached[1]} ${attached[2]}`);
+    else if (PICK_WITH.test(w)) picks.push(`${w} ${words[++i] ?? ""}`);
+    else if (w.startsWith("-")) picks.push(w.replace(/^(-[kmt]|-run|--[\w-]+)=/, "$1 "));
+    else paths.push(w.replace(/^\.\//, "").replace(/\/$/, "") || ".");
+  }
+  return { paths: paths.includes(".") ? [] : paths, picks };
+}
+
+/** A later run covers an earlier one when it runs at least all of it: the same tool, in the same folder, picking
+ *  by nothing the earlier one did not (and leaving off only picks that run less), on every path the earlier one
+ *  named or on all of them. `pytest` covers `pytest -q tests/a.py` and `pytest -k slow`; `pytest tests/a.py`,
+ *  `pytest -k slow`, `pytest --lf` and `npm run test:unit` do not cover `pytest` or `npm run test:e2e`. */
+function covers(later: { paths: string[]; picks: string[] }, earlier: { paths: string[]; picks: string[] }): boolean {
+  if (!later.picks.every((p) => earlier.picks.includes(p))) return false;
+  if (!earlier.picks.every((p) => later.picks.includes(p) || NARROW.test(p))) return false;
+  if (!later.paths.length) return true;
+  if (!earlier.paths.length) return false;
+  const glob = (g: string, f: string) => { try { return g.includes("*") && path.matchesGlob(f, g); } catch { return false; } };
+  return earlier.paths.every((f) => later.paths.some((g) => g === f || g === "." || f.startsWith(`${g}/`) || f.startsWith(`${g}::`) || glob(g, f)));
+}
+
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The receipt of a card's calls, in the order they were made: by their time, since a subagent's file is read
  *  after its session's and its calls are not later for that. */
 export function receipt(calls: readonly Call[], cwd: string): Receipt {
-  const changed = new Map<string, Changed>(), runs = new Map<string, Check>(), flags: Flag[] = [];
+  const changed = new Map<string, Changed>(), runs = new Map<string, Check & { dir: string; scope: ReturnType<typeof scope> }>(), flags: Flag[] = [], wrote = new Set<string>();
   const flag = (f: Flag) => { if (!flags.some((x) => x.kind === f.kind && x.line === f.line)) flags.push(f); };
   const failing = new Map<string, string>(); // a test tool whose last run failed -> that run's output, until that tool passes
-  let dir = ""; // where its commands run, as far as its own `cd`s say: the same command in another folder is another run
+  // where the session's commands run, as far as its own `cd`s say: the same command in another folder is another run.
+  // A folder is said from the session's own. A subagent's shell starts in that folder again at each call, so its
+  // `cd` moves only the rest of its own line
+  let home = "";
+  const at = (to: string, from: string) => {
+    const d = path.isAbsolute(to) ? (cwd && !path.relative(cwd, to).startsWith("..") ? path.relative(cwd, to) : to) : to.startsWith("~") ? to : path.posix.join(from || ".", to);
+    return d === "." ? "" : d;
+  };
   const ordered = calls.map((c, i) => ({ c, i })).sort((a, b) => (a.c.at && b.c.at && a.c.at !== b.c.at ? (a.c.at < b.c.at ? -1 : 1) : a.i - b.i)).map((x) => x.c);
   for (const c of ordered) {
     if (WRITES.includes(c.name) && c.done && !c.error) {
@@ -276,12 +360,15 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
     }
     if (c.name !== COMMAND) continue;
     const parts = commands(str(c.input.command));
+    let dir = c.side ? "" : home;
     // a command that was refused did not run: it changed nothing and tested nothing
     const ran = c.done && !(c.error && c.exit === null);
     parts.forEach((p, i) => {
       const b = bare(p.text), loose = Boolean(p.loose) || b.loose;
       const to = /^cd\s+("[^"]*"|'[^']*'|\S+)\s*$/.exec(b.text)?.[1]?.replace(/^["']|["']$/g, "");
-      if (to !== undefined && ran) dir = to === "-" ? `${dir}/-` : path.isAbsolute(to) || to.startsWith("~") ? to : path.posix.join(dir || ".", to);
+      if (to !== undefined && ran) dir = to === "-" ? `${dir}/-` : at(to, dir);
+      if (!c.side) home = dir;
+      if (ran && WRITER.test(git(unquoted(b.text))) && !DRY.test(b.text) && !/\s--(check|abort)\b/.test(b.text)) wrote.add(p.text);
       if (ran) {
         // the line exited 0 and this command had to succeed for it to: it is not after an `||`, and from it to the
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran
@@ -297,7 +384,10 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
       const tool = TOOLS.find((x) => x.is.test(b.text));
       if (!tool || !ran || tool.dry?.test(unquoted(b.text))) return; // a run that lists, compiles or prints help runs no test
       const v = verdict(tool, c, parts, i, loose);
-      runs.set(`${tool.tool}\n${same(p.text)}\n${dir}`, { tool: tool.tool, kind: tool.kind, command: p.text, ...v, at: c.endAt || c.at });
+      // the last run of a suite decides: a run replaces every earlier one it covers, whatever their spelling
+      const run = { tool: tool.tool, kind: tool.kind, command: p.text, ...v, at: c.endAt || c.at, dir, scope: scope(p.text, tool) };
+      for (const [k, x] of runs) if (x.tool === run.tool && x.dir === dir && covers(run.scope, x.scope)) runs.delete(k);
+      runs.set(`${tool.tool}\n${same(p.text)}\n${dir}`, run);
       if (tool.kind !== "test") return;
       if (v.verdict === "failed") failing.set(tool.tool, `${c.out}\n${c.err}`);
       else if (v.verdict === "passed") failing.delete(tool.tool);
@@ -305,8 +395,8 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
   }
   // every command's last run has its say: a pass of one does not clear another's failure, and a run that ran no
   // test is not a test that ran
-  const checks = [...runs.values()], tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
-  return { changed: [...changed.values()], checks, flags,
+  const checks = [...runs.values()].map(({ dir: _, scope: __, ...x }): Check => x), tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
+  return { changed: [...changed.values()], checks, flags: ranked(flags), ...(wrote.size ? { wrote: [...wrote] } : {}),
            tests: !tests.length ? "none" : tests.some((x) => x.verdict === "failed") ? "failed" : tests.every((x) => x.verdict === "passed") ? "passed" : "unseen" };
 }
 

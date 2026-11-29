@@ -198,17 +198,17 @@ test("Home's commands: a send-back with its note, a set-up that asks nothing", (
   assert.throws(() => C.dropAll(["hello", "--all"]));
 });
 
-test("the palette shows three commands in any folder and seven in strict mode; the rest, and the advanced views, only with graphene.advanced", () => {
+test("the palette shows four commands in any folder and eight in strict mode; the rest, and the advanced views, only with graphene.advanced", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const c = pkg.contributes;
-  const STRICT = "graphene.mode == strict", ADVANCED = `config.graphene.advanced && ${STRICT}`;
+  const STRICT = "graphene.mode == strict", ADVANCED = `config.graphene.advanced && ${STRICT}`, SESSIONS = "graphene.mode == sessions";
   const when = new Map<string, string>(c.menus.commandPalette.map((m: { command: string; when: string }) => [m.command, m.when]));
   const every: string[] = c.commands.map((x: { command: string }) => x.command);
-  // a folder with no plan: Home, the graph, and the way into strict mode
-  assert.deepEqual(every.filter((x) => !when.has(x)).sort(), ["graphene.home", "graphene.init", "graphene.showGraph"]);
-  assert.deepEqual(every.filter((x) => when.get(x) !== ADVANCED).sort(), ["graphene.home", "graphene.init", "graphene.install", "graphene.setKey", "graphene.showGraph",
-                                                                         "graphene.stop", "graphene.watchDemo"]);
-  assert.deepEqual([...new Set(when.values())].sort(), [ADVANCED, STRICT].sort());
+  // a folder with no plan: Home, the graph, New run, and the way into strict mode
+  assert.deepEqual(every.filter((x) => !when.has(x)).sort(), ["graphene.home", "graphene.init", "graphene.newRun", "graphene.showGraph"]);
+  assert.deepEqual(every.filter((x) => when.get(x) !== ADVANCED).sort(), ["graphene.home", "graphene.init", "graphene.install", "graphene.newRun", "graphene.setKey", "graphene.showGraph",
+                                                                         "graphene.stop", "graphene.talkToAgent", "graphene.watchDemo"]);
+  assert.deepEqual([...new Set(when.values())].sort(), [ADVANCED, SESSIONS, STRICT].sort()); // Talk to an Agent…: a page of sessions
   for (const x of c.commands) assert.match(x.title, /^Graphene: /);
   const views = c.views.graphene;
   assert.equal(views[0].id, "graphene.home", "the side bar is Home: the graph is a tab of the editor, opened with it");
@@ -217,6 +217,8 @@ test("the palette shows three commands in any folder and seven in strict mode; t
   // the Extensions view and the walkthrough lead with what needs no setup; strict mode's sentence is Set Up's, and its steps come after
   assert.match(pkg.description, /^Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: .* Nothing to set up\.$/);
   assert.equal(`${c.walkthroughs[0].description} Nothing to set up.`, pkg.description, "the walkthrough's header is the same sentence");
+  assert.match(pkg.description, / New run… has Claude Code plan it/, "the listing names New run, as the READMEs lead with it");
+  assert.match(c.walkthroughs[0].steps[0].description, / Or choose New run… on Home/);
   const steps: { id: string; title: string }[] = c.walkthroughs[0].steps;
   assert.equal(steps[0]!.id, "session", "the first step needs nothing installed");
   for (const s of steps.slice(1)) assert.match(s.title, /^Strict mode: /, s.id);
@@ -387,4 +389,11 @@ test("a folder with no plan: Home may ask for a session's page by its file, and 
   assert.deepEqual(checkHome({ type: "act", act: "strict", flag: true }, null), { type: "act", act: "strict", id: "", flag: true });
   assert.deepEqual(checkHome({ type: "act", act: "strict", flag: false }, null), { type: "act", act: "strict", id: "", flag: false });
   assert.equal(checkHome({ type: "act", act: "strict" }, null), null); // on or off, said
+});
+
+test("New run… and a run Home lists: any folder, and a run's id, never a path", () => {
+  assert.deepEqual(checkHome({ type: "act", act: "newRun" }, null), { type: "act", act: "newRun", id: "" });
+  assert.deepEqual(checkHome({ type: "act", act: "showRun", arg: "rmikx2a1b2" }, null), { type: "act", act: "showRun", id: "", arg: "rmikx2a1b2" });
+  assert.equal(checkHome({ type: "act", act: "showRun", arg: "../x" }, null), null);
+  assert.equal(checkHome({ type: "act", act: "showRun" }, null), null);
 });

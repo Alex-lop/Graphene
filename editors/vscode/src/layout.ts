@@ -7,6 +7,8 @@ export interface Box {
   band: string; // the sub-goal the box sits under; "" for none
   w?: number;
   h?: number;
+  /** Room over the box for a badge (what a card asks, its flag): kept clear of every other box and line. */
+  above?: number;
 }
 
 export type Edge = [string, string]; // a must land before b
@@ -35,6 +37,8 @@ export interface Layout {
   height: number;
   ranks: number;
   down: boolean; // ranks go top to bottom, as rows, instead of left to right
+  /** Laid with ``centre``: the height of the main row's ports, the line every column is centred on. */
+  axis?: number;
 }
 
 export interface Options {
@@ -59,6 +63,14 @@ export interface Options {
    *  (the canvas's width): the narrow drawing, with no bands. */
   down?: boolean;
   width?: number;
+  /** A session's or a run's page: each column centred on one axis, as the canvas draws it (a pair of parallel steps
+   *  one above it and one below, three with the middle on it, a parent on its children's middle), its boxes'
+   *  ports (``port`` px under a box's top, half a ``boxH`` unset) on it. Nameless bands only; strict mode never. */
+  centre?: boolean;
+  port?: number;
+  /** A rank of more than this many stands in columns of this many, side by side, filled top to bottom: a fan of
+   *  eight agents is two columns of four, not a tower that fits only as rows. Unset, a rank is one column. */
+  fan?: number;
 }
 
 const D = { boxW: 180, boxH: 46, gapX: 70, gapY: 12, bandGap: 28, padX: 16, padY: 16, labelH: 0, sweeps: 4 };
@@ -135,6 +147,10 @@ export function order(ids: string[], edges: Edge[], rank: Record<string, number>
 
 export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout {
   const o = { ...D, ...opts };
+  // a box with room over it is laid out as tall as both, then stands at the foot of them
+  const lift = new Map(boxes.filter((b) => b.above).map((b) => [b.id, b.above!]));
+  if (lift.size) boxes = boxes.map((b) => (lift.has(b.id) ? { ...b, h: (b.h ?? o.boxH) + lift.get(b.id)! } : b));
+  const lifted = (l: Layout) => { for (const [id, a] of lift) { const p = l.boxes[id]; if (p) { p.y += a; p.h -= a; } } return l; };
   const ids = boxes.map((b) => b.id);
   const by = new Map(boxes.map((b) => [b.id, b]));
   const goal = o.goal && by.has(o.goal) ? o.goal : null;
@@ -144,7 +160,7 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
   if (goal) rank[goal] = last;
   const cols = order(tasks, edges, rank);
   if (goal) cols.push([goal]);
-  if (o.down) return downward(cols, by, goal, o);
+  if (o.down) return lifted(downward(cols, by, goal, o));
   // bands in the order the boxes name them; the goal sits in its own band at the bottom-right? No: the
   // goal spans every band, so it is placed last, centred on the whole height
   const bandIds: string[] = [];
@@ -163,6 +179,12 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
     const groups = new Map<string, string[]>();
     for (const id of col) if (id !== goal) groups.set(by.get(id)!.band, [...(groups.get(by.get(id)!.band) ?? []), id]);
     for (const [band, g] of groups) {
+      if (!band && o.fan && g.length > o.fan) { // columns of `fan`, top to bottom
+        wide[k] = Math.max(wide[k]!, Math.ceil(g.length / o.fan));
+        g.forEach((id, i) => { rowOf.set(id, i % o.fan!); sideOf.set(id, Math.floor(i / o.fan!)); });
+        bandRows.set(band, Math.max(bandRows.get(band) ?? 0, o.fan));
+        continue;
+      }
       const n = (band || o.stackAll) && o.stack && g.length > o.stack && g.every(loose) ? Math.ceil(g.length / o.stack) : 1;
       if (n > 1 && lastOf.get(band) === k && k + n - 1 < last) g.forEach((id) => spread.add(id));
       else wide[k] = Math.max(wide[k]!, n);
@@ -176,13 +198,20 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
   colW.forEach((w, k) => { columns.push(x); x += (w + o.gapX) * wide[k]!; });
   const width = Math.max(x - o.gapX + o.padX, o.padX * 2);
   // row heights per band: a row is as tall as its tallest box
-  const rowH = new Map<string, number[]>();
+  // and its cards' tops in line: a card with a badge over it and one without, side by side, share their top, the row
+  // as tall as its tallest card and its tallest badge (`above`)
+  const rowH = new Map<string, number[]>(), rowLift = new Map<string, number[]>();
   for (const band of bandIds) rowH.set(band, Array.from({ length: bandRows.get(band) ?? 0 }, () => o.boxH));
+  for (const band of bandIds) rowLift.set(band, Array.from({ length: bandRows.get(band) ?? 0 }, () => 0));
+  for (const id of tasks) {
+    const r = rowOf.get(id) ?? 0, ls = rowLift.get(by.get(id)!.band)!;
+    ls[r] = Math.max(ls[r] ?? 0, lift.get(id) ?? 0);
+  }
   for (const id of tasks) {
     const b = by.get(id)!;
     const hs = rowH.get(b.band)!;
     const r = rowOf.get(id) ?? 0;
-    hs[r] = Math.max(hs[r] ?? o.boxH, b.h ?? o.boxH);
+    hs[r] = Math.max(hs[r] ?? o.boxH, (b.h ?? o.boxH) - (lift.get(id) ?? 0) + rowLift.get(b.band)![r]!);
   }
   // a line inside a sub-goal past a card on its last row: it goes round the card, under it, and the band has the room
   // for it at its foot, so the line stays inside it and is not drawn along its edge
@@ -215,12 +244,35 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
       }
       const hs = rowH.get(b.band)!;
       const r = rowOf.get(id) ?? 0;
-      const top = (bandTop.get(b.band) ?? o.padY) + hs.slice(0, r).reduce((s, hh) => s + hh + o.gapY, 0);
+      const top = (bandTop.get(b.band) ?? o.padY) + hs.slice(0, r).reduce((s, hh) => s + hh + o.gapY, 0) + rowLift.get(b.band)![r]! - (lift.get(id) ?? 0);
       const side = sideOf.get(id) ?? 0;
       placed[id] = { id, x: spread.has(id) ? columns[k + side]! : columns[k]! + side * (colW[k]! + o.gapX), y: top, w, h, rank: k, band: b.band };
     }
   }
-  return { boxes: placed, bands, columns, width, height, ranks: cols.length, down: false };
+  const lay = lifted({ boxes: placed, bands, columns, width, height, ranks: cols.length, down: false });
+  return o.centre && bandIds.every((b) => !b) ? centred(lay, goal, o, lift) : lay;
+}
+
+/** Each column (each side of a rank's columns) moved up or down so its first and last boxes' ports are either side
+ *  of one axis, then the whole moved to the top pad; the goal's middle on the axis, the band round all of it. */
+function centred(lay: Layout, goal: string | null, o: typeof D & Options, lift: Map<string, number>): Layout {
+  const port = o.port ?? o.boxH / 2;
+  const tasks = Object.values(lay.boxes).filter((p) => p.id !== goal);
+  if (!tasks.length) return lay;
+  const cols = new Map<number, Placed[]>();
+  for (const p of tasks) cols.set(p.x, [...(cols.get(p.x) ?? []), p]);
+  for (const col of cols.values()) {
+    const tops = col.map((p) => p.y), mid = (Math.min(...tops) + Math.max(...tops)) / 2;
+    for (const p of col) p.y -= mid;
+  }
+  const top = Math.min(...tasks.map((p) => p.y - (lift.get(p.id) ?? 0))), shift = o.padY - top;
+  for (const p of tasks) p.y += shift;
+  const axis = shift + port;
+  const g = goal ? lay.boxes[goal] : undefined;
+  if (g) g.y = Math.max(o.padY, axis - g.h / 2);
+  const all = Object.values(lay.boxes), y0 = Math.min(...all.map((p) => p.y - (lift.get(p.id) ?? 0))), y1 = Math.max(...all.map((p) => p.y + p.h));
+  const bands = lay.bands.map((b) => ({ ...b, y0: y0 - o.gapY / 2, y1: y1 + o.gapY / 2 }));
+  return { ...lay, bands, height: Math.max(y1 + o.padY, o.padY * 2 + o.boxH), axis };
 }
 
 /** Laid downward, the room between two boxes in a row (a card's + and the next one's selection ring) and between
@@ -303,6 +355,15 @@ function handles(x1: number, y1: number, x2: number, y2: number, down: boolean):
   }
   const d = Math.max(24, Math.abs(x2 - x1) / 2);
   return [[x1, y1], [x1 + d, y1], [x2 - d, y2], [x2, y2]];
+}
+
+/** A line of a fan wrapped into columns (`fan`): out of the parent's port (x1, y1) along to one trunk ``lead`` px
+ *  before the fan's first column (at ``first``), down or up it and into a card there with a short elbow; into a card
+ *  of a later column, over the fan's top (``top``) to that column's own trunk and down it. One trunk a column, the
+ *  same for every card in it, where one curve each was a rope. */
+export function trunk(x1: number, y1: number, x2: number, y2: number, first: number, top: number, lead = 24): Point[] {
+  const a = first - lead, b = x2 - lead;
+  return x2 <= first ? [[x1, y1], [a, y1], [a, y2], [x2, y2]] : [[x1, y1], [a, y1], [a, top], [b, top], [b, y2], [x2, y2]];
 }
 
 /** Whether that curve would pass through one of ``blocks`` (the cards that are neither of its ends), found along
@@ -416,4 +477,27 @@ export function step(lay: Layout, from: string, key: "left" | "right" | "up" | "
   const col = all.filter((p) => p.rank === here.rank && p.id !== from);
   const next = col.filter((p) => (forward ? along(p) > along(here) : along(p) < along(here)));
   return next.length ? nearest(next) : null;
+}
+
+/** Words wrapped onto lines of ``max`` px, a line broken only between words. */
+export function wrapWords(s: string, max: number, width: (t: string) => number, by = /\s+/, glue = " "): string[] {
+  const out: string[] = [];
+  for (const w of s.split(by).filter(Boolean)) {
+    const last = out.at(-1);
+    if (last !== undefined && width(`${last}${glue}${w}`) <= max) out[out.length - 1] = `${last}${glue}${w}`;
+    else out.push(w);
+  }
+  return out;
+}
+
+/** The line under a canvas card, a block no wider than ``max`` px in two slots: what it is doing or waits for
+ *  (``head``, in as many characters as it is given) on one line ending on a word, then its ``facts`` (files · time ·
+ *  cost) as one group on the next, never broken, so no dot starts or ends a line. Facts wider than the block (a card
+ *  laid downward, beside its outgoing line) break only at their dots. What it is doing goes before a fact does. */
+export function lineUnder(head: (n: number) => string, facts: string, max: number, width: (t: string) => number): string[] {
+  let h = "";
+  for (let n = 80; n > 0; n -= 2) if (!(h = head(n)) || width(h) <= max) break;
+  if (h && width(h) > max) h = "";
+  const f = !facts || width(facts) <= max ? [facts] : wrapWords(facts, max, width, / · /, " · ");
+  return [h, ...f].filter(Boolean);
 }

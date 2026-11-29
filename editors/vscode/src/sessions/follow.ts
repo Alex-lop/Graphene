@@ -4,13 +4,21 @@
 // never throws: a file that cannot be read says so in the model's `error`. Node's file system only.
 import { readdir, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
-import type { Ev } from "./events.ts";
+import { obj, str, type Ev } from "./events.ts";
 import { readerOf, type Found, type Reader } from "./find.ts";
-import { empty, fold, reset, sideOf, type Model } from "./model.ts";
+import { empty, fold, reset, RUN_OVER, sideOf, type AgentMeta, type Model } from "./model.ts";
 import { Tail } from "./tail.ts";
 
-/** A subagent's transcript beside its session: its id, the workflow run it belongs to, the call that launched it. */
-interface SideFile { id: string; file: string; run: string; tail: Tail; named: boolean; tries: number }
+/** A subagent's transcript beside its session: its id, the workflow run it belongs to. `done`: its note need not be
+ *  read again (it says the agent finished, the agent ended, or there is none). */
+interface SideFile { id: string; file: string; run: string; tail: Tail; done: boolean; tries: number }
+
+/** An agent's note (agent-<id>.meta.json), as written by Claude Code 2.1.332: every field optional. */
+export function metaOf(raw: unknown): AgentMeta {
+  const o = obj(raw);
+  return { type: str(o.agentType), description: str(o.description), model: str(o.model), effort: str(o.effort), background: o.requestShape === "background",
+           finished: o.finished === true, parent: str(o.parentAgentId), call: str(o.toolUseId) };
+}
 
 export class Follow {
   readonly found: Found;
@@ -18,6 +26,8 @@ export class Follow {
   private readonly reader: Reader;
   private readonly tail: Tail;
   private readonly sides = new Map<string, SideFile>();
+  /** A workflow run's own record (<session>/workflows/<run>.json), read again only when it is written again. */
+  private readonly runs = new Map<string, { mtime: number; status: string }>();
   private reading: Promise<boolean> | null = null;
 
   constructor(found: Found) {
@@ -39,29 +49,52 @@ export class Follow {
     try { m.touched = (await stat(this.found.file)).mtimeMs; } catch { /* gone: its read says so */ }
     if (this.found.agent !== "claude") return changed;
     for (const s of await this.subagents()) {
-      if (!s.named) { // its own note beside it: the call that launched it, where Claude Code says so
-        const side = sideOf(m, s.id);
-        if (!side.file) { side.run = s.run; side.file = s.file; changed = true; }
-        try {
-          side.call = String((JSON.parse(await readFile(s.file.replace(/\.jsonl$/, ".meta.json"), "utf8")) as { toolUseId?: unknown }).toolUseId ?? "");
-          s.named = true;
-          if (side.call) changed = true;
-        } catch { s.named = ++s.tries >= 5; } // not written yet, or an older version that writes none: asked a few times, then not again
-      }
-      if (await this.take(s.tail, s.id)) changed = true;
+      if (await this.take(s.tail, s.id, s)) changed = true;
+      const side = sideOf(m, s.id); // after the read: a file read again from its start has a thread made anew
+      if (!side.file) { side.run = s.run; side.file = s.file; changed = true; }
+      if (s.done) continue;
+      // while it may still be at work: when its file was last written, and its own note beside it, which says the
+      // call that launched it and, once it is over, that it finished
+      try { const t = (await stat(s.file)).mtimeMs; if (t !== side.touched) { side.touched = t; changed = true; } } catch { /* gone */ }
+      try {
+        const meta = metaOf(JSON.parse(await readFile(s.file.replace(/\.jsonl$/, ".meta.json"), "utf8")));
+        if (JSON.stringify(meta) !== JSON.stringify(side.meta)) { side.meta = meta; side.call ||= meta.call; changed = true; }
+      } catch { s.tries++; } // not written yet, or an older version that writes none
+      // ponytail: an agent that never ends nor finishes (killed) has its note read each time; cheap, it is a few hundred bytes
+      s.done = side.meta?.finished === true || side.ended || (!side.meta && s.tries >= 5);
+    }
+    // a workflow's run, until its record says it is over: completed, or killed or failed with an agent cut off
+    for (const w of m.subs) {
+      const run = str(w.call.more.runId);
+      if (w.kind !== "workflow" || !/^[\w-]+$/.test(run) || RUN_OVER.includes(w.status)) continue;
+      const file = path.join(this.found.file.replace(/\.jsonl$/, ""), "workflows", `${run}.json`);
+      try {
+        const t = (await stat(file)).mtimeMs;
+        // ponytail: the record is 120 to 150 KB and parsed whole for its status, once a write while the run is on
+        if (t !== this.runs.get(run)?.mtime) this.runs.set(run, { mtime: t, status: str(obj(JSON.parse(await readFile(file, "utf8"))).status) });
+      } catch { continue; } // not written yet, or caught mid-write: read again next time
+      const status = this.runs.get(run)?.status ?? "";
+      if (status !== w.status) { w.status = status; changed = true; }
     }
     return changed;
   }
 
   /** A file's new lines into the model. A subagent's lines are its thread's whatever they say of themselves. */
-  private async take(tail: Tail, side: string): Promise<boolean> {
+  private async take(tail: Tail, side: string, file?: SideFile): Promise<boolean> {
     const m = this.model;
     let resets = tail.resets;
     // a file that was rewritten is read from its start: what was read of it before is forgotten first, or its
     // requests would be drawn twice. The session's own file takes its subagents' with it: they are read again too
     const again = () => {
       resets = tail.resets;
-      if (side) return void m.sides.delete(side);
+      if (side) {
+        // its thread, its calls and its counted replies go, and its note is read again
+        m.sides.delete(side);
+        for (const [id, c] of m.calls) if (c.side === side) m.calls.delete(id);
+        for (const k of m.counted.keys()) if (k.startsWith(`${side}:`)) m.counted.delete(k);
+        if (file) { file.done = false; file.tries = 0; }
+        return;
+      }
       reset(m);
       this.sides.clear();
     };
@@ -86,7 +119,7 @@ export class Follow {
     const dir = path.join(this.found.file.replace(/\.jsonl$/, ""), "subagents");
     const add = (file: string, run: string) => {
       const id = /^agent-(.+)\.jsonl$/.exec(path.basename(file))?.[1];
-      if (id && !this.sides.has(id)) this.sides.set(id, { id, file, run, tail: new Tail(file), named: false, tries: 0 });
+      if (id && !this.sides.has(id)) this.sides.set(id, { id, file, run, tail: new Tail(file), done: false, tries: 0 });
     };
     try {
       for (const e of await readdir(dir, { withFileTypes: true })) {

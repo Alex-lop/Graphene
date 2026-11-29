@@ -3,7 +3,7 @@
 // chip's latest fact, and the one act a card wears. A mark is drawn only for what a field of the snapshot
 // says (state.ts); the words are words.ts's and `SAY`'s. No DOM here, so `node --test` reads them.
 import { SAY, type Goal, type Receipt } from "../state.ts";
-import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, flagsWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
+import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
 
 /** The one mark a step's state wears, the same shape at every size: a circle is the run's own business
  *  (waiting, ready, working, landed, suggested), a diamond is the person (you, yours), a triangle is trouble (back). */
@@ -36,6 +36,11 @@ export function stateMark(t: Stated): Mark {
  *  wears its dashed ring there: its border is a card's, and its status says what it covers. */
 export function cornerMark(t: Stated): Mark | "" {
   const m = stateMark(t);
+  if (t.card) { // a session's or a run's card: a tick only for a pass that was seen; a draft's dashed border says it alone
+    const c = t.card as { receipt?: { tests?: string } | null; kind?: string; says?: string };
+    if (m === "over") return c.receipt?.tests === "passed" || (c.kind === "check" && c.says === "passed") ? "landed" : "";
+    if (m === "suggested") return "";
+  }
   return m === "waiting" || m === "ready" || m === "over" ? "" : m;
 }
 
@@ -57,10 +62,11 @@ export interface Want { mark: Mark; text: string }
 export interface Tally { landed: number; total: number; portion: number; marks: Mark[]; wants: Want[] }
 
 /** The count of a band's tasks, or the plan's: `3 of 6`, the ring's portion, the bar of marks, and the words
- *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does). */
+ *  for what needs the person there (`1 to review`, `1 needs help`, `2 need help`, `1 yours`, `1 asks you`; none when nothing does).
+ *  A session's card or a run's step that is over (`over`) counts as done, as the header's totals count it. */
 export function tally(tasks: readonly Stated[]): Tally {
   const own = tasks.map(stateMark);
-  const landed = own.filter((m) => m === "landed").length;
+  const landed = own.filter((m) => m === "landed" || m === "over").length;
   const wants: Want[] = [];
   for (const word of [WORD.you, WORD.back, WORD.yours, ASKS]) {
     const mine = own.filter((m, i) => WANTS.includes(m) && markWord(m, tasks[i]) === word);
@@ -80,7 +86,7 @@ export const nextWanting = (ids: readonly string[], selected: string | null): st
 /** The chip's words: `3 tasks need you · show the next`, `1 task needs you · show it`; nothing for none. It
  *  names what it counts, the tasks to act on, not the engine's `need_you` sum, which has every suggested task and
  *  every open question in it (the question has a chip of its own). */
-export const wantingLine = (n: number): string => (n > 1 ? `${n} tasks need you · show the next` : n === 1 ? "1 task needs you · show it" : "");
+export const wantingLine = (n: number, word = "task"): string => (n > 1 ? `${n} ${word}s need you · show the next` : n === 1 ? `1 ${word} needs you · show it` : "");
 
 /** The legend's rows, loudest first, only the marks the plan has: the mark, its word, how many. Two words
  *  where its steps say two (`to review / asks you`). ``drafts``: the hand-drawn drafts and the planner's
@@ -92,6 +98,23 @@ export function legend(tasks: readonly Stated[], drafts = 0): [Mark, string, num
     const more = m === "suggested" ? Math.max(0, drafts) : 0;
     return [m, [...words, ...(more ? [DRAFT] : [])].join(" / "), mine.length + more];
   }).filter(([, , n]) => n > 0);
+}
+
+/** The legend of a session's or a run's page: dots and words for what its cards have, each only when one has it, in
+ *  the canvas's order: passed (a tick seen), done, needs you, working, drafted, failed, result not seen. The dot's
+ *  class is the first of each row. ``drafts``: drafted steps not yet cards. */
+export function pageDots(tasks: readonly (Stated & { card?: { receipt?: { tests?: string } | null } | null })[], drafts = 0): [string, string, number][] {
+  const has = (f: (t: (typeof tasks)[number]) => boolean) => tasks.some(f);
+  const rows: [string, string, boolean][] = [
+    ["landed", "passed", has((t) => cornerMark(t) === "landed")],
+    ["over", "done", has((t) => stateMark(t) === "over" && cornerMark(t) !== "landed")],
+    ["you", "needs you", has((t) => WANTS.includes(stateMark(t)) && stateMark(t) !== "back")],
+    ["working", "working", has((t) => stateMark(t) === "working")],
+    ["suggested", DRAFT, drafts > 0 || has((t) => stateMark(t) === "suggested")],
+    ["back", "failed", has((t) => stateMark(t) === "back" || t.card?.receipt?.tests === "failed")],
+    ["unseen", "result not seen", has((t) => t.card?.receipt?.tests === "unseen")],
+  ];
+  return rows.filter(([, , on]) => on).map(([k, w]) => [k, w, 0]);
 }
 
 /** The goal card's row: a cell a task, grouped by sub-goal, each group a bar (landed first). The groups come
@@ -176,8 +199,9 @@ export function receiptMark(r: Receipt | null | undefined): CheckMark {
   return { box: "unrun", tone: "dim", words: why };
 }
 
-/** What that foot says, in ``n`` characters: the tests, then how many things are worth a second look. */
-export const receiptFoot = (r: Receipt | null | undefined, n: number): string => (r ? cutWhole([testsWords(r), flagsWords(r)].filter(Boolean).join(" · "), n) : "");
+/** What that foot says, in ``n`` characters: the tests, never "ran no tests" while it works (``atWork``). */
+export const receiptFoot = (r: Receipt | null | undefined, n: number, atWork = false): string =>
+  (r && !(atWork && r.tests === "none") ? cutWhole(testsWords(r), n) : ""); // its flag is the badge over the card (words.ts `topFlag`); "ran no tests" never while it works
 
 /** The box on the goal's own check: ticked once the goal itself is done, which the engine says only after that
  *  check passed (plan.py `roll_up`); until then nothing says it ran, and the box is dotted. */
@@ -274,6 +298,8 @@ export interface FilesLine { tone: "plain" | "working" | "back"; mark: string; t
 export function filesLine(t: Pick<TaskX, "state" | "scope" | "files" | "filesN" | "touched" | "changed" | "stops" | "outside"> & { command?: string | null; card?: unknown }): FilesLine {
   if (t.command) return { tone: "plain", mark: "", text: "", refused: "" };
   // a session's card: nothing it may change, only what it has written so far
+  // a run's step that has written nothing yet: the files it will likely touch, as the canvas's chip under its title
+  if (t.card && !t.changed.length && (t.card as { kind?: string }).kind === "step" && t.scope.length) return { tone: "plain", mark: "file", text: filesChip(t.scope), refused: "" };
   if (t.card) return { tone: t.state === "running" ? "working" : "plain", mark: t.changed.length ? "edit" : "", text: filesChip(t.changed), refused: "" };
   if (t.state === "came back" && t.outside.length) return { tone: "back", mark: "close", text: `wrote ${filesChip(t.outside)}`, refused: "" };
   const wrote = t.state === "running" ? writtenOf(t) : "";

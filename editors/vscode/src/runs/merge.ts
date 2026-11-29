@@ -1,0 +1,74 @@
+// Review: what each step changed against the run's base, the merge that brings it back to the branch the run
+// started from (in the person's folder, `--no-ff`, never a force flag; a conflict undone and said in one line), and
+// a check command run as Graphene's own child process: its last lines kept, killed by its pid after a limit.
+import { spawn } from "node:child_process";
+import { git } from "./worktree.ts";
+
+/** A step's work against the base: each file with git's letter for it (A, M, D, R…), and git's summary line. */
+export interface StepDiff { files: { path: string; status: string }[]; stat: string }
+
+/** `from`: the commit the step's worktree started at (after the work it took in from the steps it waited for), so its
+ *  diff is its own. `branch`: its branch, or the commit it was at when it was merged. */
+export async function diffOf(folder: string, base: string, branch: string, from = ""): Promise<StepDiff> {
+  const range = from ? `${from}..${branch}` : `${base}...${branch}`;
+  const [names, stat] = await Promise.all([git(folder, ["diff", "--name-status", range]), git(folder, ["diff", "--shortstat", range])]);
+  const files = names.out.split("\n").filter(Boolean).map((l) => {
+    const [status = "", ...paths] = l.split("\t");
+    return { path: paths.at(-1) ?? "", status: status.slice(0, 1) };
+  });
+  return { files, stat: stat.out.trim() };
+}
+
+/** Merges a step's branch into the folder, which must be on the run's base. "" when it went; else one line, and a
+ *  conflict is undone so the folder is as it was. */
+export async function mergeBranch(folder: string, base: string, branch: string): Promise<string> {
+  const on = (await git(folder, ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
+  if (on !== base) return `the folder is on ${on || "no branch"}, not ${base}: switch back to merge`;
+  const m = await git(folder, ["merge", "--no-ff", "--no-edit", branch]);
+  if (m.ok) return "";
+  const files = (await git(folder, ["diff", "--name-only", "--diff-filter=U"])).out.split("\n").filter(Boolean);
+  if (files.length) {
+    await git(folder, ["merge", "--abort"]);
+    return `conflicts in ${files.join(", ")}: merge ${branch} by hand in a terminal, then Merge all`;
+  }
+  return overwritten(m.said) || m.err || "the merge did not go";
+}
+
+/** Git's refusal to merge over the person's own changes, as what to do: "error: Your local changes to the following
+ *  files would be overwritten by merge:" (or "untracked working tree files"), then the files, each on a tab. */
+function overwritten(said: string): string {
+  const lines = said.split("\n");
+  const at = lines.findIndex((l) => l.includes("would be overwritten"));
+  if (at < 0) return "";
+  const files: string[] = [];
+  for (const l of lines.slice(at + 1)) if (l.startsWith("\t")) files.push(l.trim()); else break;
+  return lines[at]!.includes("untracked")
+    ? `the untracked ${files.join(", ")} would be overwritten: move or remove ${files.length === 1 ? "it" : "them"}, then merge`
+    : `your changes to ${files.join(", ")} would be overwritten: commit or stash them, then merge`;
+}
+
+export const CHECK_LIMIT_MS = 10 * 60_000, KEPT_LINES = 20;
+
+/** Runs a check in a folder through the shell. `line`: the last line it printed (or that it timed out); `tail`: its
+ *  last lines. Killed with its children (its process group, by pid) once the limit passes. */
+export function runCheck(command: string, cwd: string, limitMs = CHECK_LIMIT_MS): Promise<{ ok: boolean; line: string; tail: string[] }> {
+  return new Promise((resolve) => {
+    const child = spawn("sh", ["-c", command], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", timedOut = false;
+    const keep = (b: Buffer) => { out = (out + b.toString()).slice(-64_000); };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { if (child.pid) process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ }
+    }, limitMs);
+    const done = (code: number | null) => {
+      clearTimeout(timer);
+      const tail = out.split("\n").map((l) => l.trimEnd()).filter(Boolean).slice(-KEPT_LINES);
+      const line = timedOut ? `${command}: stopped after ${Math.round(limitMs / 1000)} s` : tail.at(-1) ?? (code === 0 ? "passed" : `exit ${code}`);
+      resolve({ ok: code === 0 && !timedOut, line, tail });
+    };
+    child.on("error", () => done(127));
+    child.on("close", done);
+  });
+}

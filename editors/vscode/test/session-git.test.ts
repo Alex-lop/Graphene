@@ -50,6 +50,7 @@ test("a folder is noted when a session is first seen and compared later: what ch
     git("commit", "-qm", "second");
     const now = (await since(was))!;
     assert.equal(now.commits, 1);
+    assert.deepEqual(now.log.map((c) => [c.sha.length, c.subject, Number.isFinite(Date.parse(c.at)) && c.at.endsWith("Z")]), [[40, "second", true]]); // the commit itself
     assert.deepEqual(now.changed, ["a.py", "c.py", "new.txt", "pkg/d.py"]); // b.py was dirty before and was left alone: not the session's
     assert.deepEqual(unexplained(now.changed, ["a.py"], was.top, repo), ["c.py", "new.txt", "pkg/d.py"]);
     assert.deepEqual((await since(inside))!.changed, ["pkg/d.py"]); // from the folder inside: what changed under it, committed or not

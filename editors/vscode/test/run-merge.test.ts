@@ -1,0 +1,72 @@
+// Review with a real git in a temporary folder: a step's diff, a merge that goes, one that conflicts, and a check
+// run as a child process (src/runs/merge.ts).
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { diffOf, mergeBranch, runCheck } from "../src/runs/merge.ts";
+import { git, worktreeFor } from "../src/runs/worktree.ts";
+
+Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
+const commit = (cwd: string, file: string, text: string) => {
+  writeFileSync(join(cwd, file), text);
+  execFileSync("git", ["add", "-A"], { cwd });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qm", `write ${file}`], { cwd });
+};
+function repo(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "gr-merge-")));
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  commit(dir, "app.py", "x = 1\n");
+  return dir;
+}
+
+test("a step's diff against the base, its merge into the base, and a second step that conflicts: one line, the folder clean", async () => {
+  const dir = repo();
+  const a = await worktreeFor(dir, "r1", "s1", "main", []);
+  const b = await worktreeFor(dir, "r1", "s2", "main", []);
+  commit(a.path, "app.py", "x = 2\n");
+  commit(a.path, "new.py", "y = 1\n");
+  commit(b.path, "app.py", "x = 3\n");
+  assert.deepEqual(await diffOf(dir, "main", a.branch), {
+    files: [{ path: "app.py", status: "M" }, { path: "new.py", status: "A" }],
+    stat: "2 files changed, 2 insertions(+), 1 deletion(-)",
+  });
+  assert.equal(await mergeBranch(dir, "main", a.branch), "");
+  assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
+  assert.match((await git(dir, ["log", "-1", "--format=%s %p"])).out, /^Merge branch 'graphene\/r1\/s1' \w+ \w+/); // --no-ff: a merge commit
+  assert.equal(await mergeBranch(dir, "main", b.branch), `conflicts in app.py: merge ${b.branch} by hand in a terminal, then Merge all`);
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, "");
+  assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
+});
+
+test("a merge over the person's own changes to a file the step touched says what to do, and leaves the folder as it was", async () => {
+  const dir = repo();
+  const a = await worktreeFor(dir, "r1", "s1", "main", []);
+  commit(a.path, "app.py", "x = 2\n");
+  commit(a.path, "new.py", "y = 1\n");
+  writeFileSync(join(dir, "app.py"), "x = 9\n");
+  assert.equal(await mergeBranch(dir, "main", a.branch), "your changes to app.py would be overwritten: commit or stash them, then merge");
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, " M app.py\n");
+  execFileSync("git", ["checkout", "-q", "app.py"], { cwd: dir });
+  writeFileSync(join(dir, "new.py"), "mine\n");
+  assert.equal(await mergeBranch(dir, "main", a.branch), "the untracked new.py would be overwritten: move or remove it, then merge");
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, "?? new.py\n");
+});
+
+test("a merge is only onto the branch the run started from", async () => {
+  const dir = repo();
+  execFileSync("git", ["switch", "-q", "-c", "other"], { cwd: dir });
+  assert.equal(await mergeBranch(dir, "main", "graphene/r1/s1"), "the folder is on other, not main: switch back to merge");
+});
+
+test("a check keeps its last line, says a failure, and is killed by its pid after the limit", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gr-check-"));
+  assert.deepEqual(await runCheck("echo one; echo '3 passed in 0.1s'", dir), { ok: true, line: "3 passed in 0.1s", tail: ["one", "3 passed in 0.1s"] });
+  assert.deepEqual((await runCheck("echo '1 failed' >&2; exit 1", dir)).line, "1 failed");
+  const t0 = Date.now();
+  const slow = await runCheck("sleep 30 & sleep 30", dir, 300);
+  assert.deepEqual([slow.ok, slow.line], [false, "sleep 30 & sleep 30: stopped after 0 s"]);
+  assert.ok(Date.now() - t0 < 5000);
+});

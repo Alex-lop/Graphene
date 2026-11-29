@@ -83,6 +83,19 @@ body[data-source="sessions"] #auto { white-space: normal; } /* beside a file the
 #auto[hidden] { display: none; }
 #auto[data-status="idle"]::before { background: var(--waiting); } /* a session that is idle is not at work: its dot is not the working colour */
 #auto[data-status="needs you"]::before { background: var(--review); }
+/* a page of one session: what is worth a look, small chips after its line (main.ts `headChips`); their own row when narrow */
+.h-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: 1px; }
+.h-chip { font: 11px/16px var(--font); padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; color: var(--dim); white-space: nowrap; }
+.h-chip.warn { color: var(--running); border-color: color-mix(in srgb, var(--running) 55%, transparent); }
+.h-chip.bad { color: var(--came-back); border-color: color-mix(in srgb, var(--came-back) 55%, transparent); }
+button.h-chip { cursor: pointer; }
+button.h-chip:hover, button.h-chip:focus-visible { color: var(--fg); border-color: var(--focus); outline: none; }
+@media (max-width: 700px) { /* one row of their own: a chip too long for it is cut, its hover whole, and +N is never */
+  .h-chips { display: flex; flex-wrap: nowrap; margin: 4px 0 0; min-width: 0; }
+  .h-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .h-chip.more, .h-chip:first-child { flex: none; } /* the highest-ranked chip whole */
+  body[data-source="sessions"] #totals { align-self: flex-start; margin-top: 2px; } /* on the who-line's row, right-aligned, not between the rows */
+}
 .stage { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 99px; color: var(--dim); white-space: nowrap; }
 .stage + .stage { margin-left: 22px; position: relative; }
 .stage + .stage::before { content: ""; position: absolute; left: -20px; top: 50%; width: 18px; height: 1px; background: var(--line-2); }
@@ -93,6 +106,14 @@ body[data-source="sessions"] #auto { white-space: normal; } /* beside a file the
 /* where the plan is: a quiet pill, its number in the accent (amber is the working colour, not the stage's) */
 .stage.now { color: var(--fg); background: var(--fill-2); }
 .stage.now .n { border-color: var(--accent-line); background: var(--accent-line); color: var(--bg); }
+/* a run's current stage takes the colour of what it is doing: amber at work, purple when all left needs you, green
+   once it is over; the drafted blue only at a plan not started */
+#pipe[data-tone="working"] .stage.now { --t: var(--running); }
+#pipe[data-tone="you"] .stage.now { --t: var(--review); }
+#pipe[data-tone="over"] .stage.now { --t: var(--done); }
+#pipe[data-tone="drafted"] .stage.now { --t: var(--proposed); }
+#pipe[data-tone]:not([data-tone=""]) .stage.now { background: color-mix(in srgb, var(--t) 15%, transparent); }
+#pipe[data-tone]:not([data-tone=""]) .stage.now .n { border-color: var(--t); background: var(--t); }
 main { flex: 1; display: flex; min-height: 0; }
 #canvas { /* clipped, never scrolled: the page's own pan moves the plan, so a focus out of view cannot slide the buttons and the legend away */
   flex: 1; position: relative; overflow: clip; cursor: grab; outline: none; background-color: var(--bg);
@@ -108,6 +129,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #zoom { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 2px; z-index: 2; padding: 2px; }
 #zoom button { width: 28px; height: 28px; padding: 0; justify-content: center; font-size: 14px; background: none; border: none; color: var(--dim); }
 #zoom button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+/* a session's or a run's page: the canvas's three small square buttons, fit, minus, plus; the size in the hover */
+:is(body[data-source="sessions"], body[data-run]) #zoom { background: none; box-shadow: none; gap: 6px; padding: 0; }
+:is(body[data-source="sessions"], body[data-run]) #zoom button { border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); }
+:is(body[data-source="sessions"], body[data-run]) #zoom #zoom-pct { display: none; }
 #zoom #zoom-pct { width: 46px; font-size: 12px; color: var(--fg); font-variant-numeric: tabular-nums; } /* how big a card is drawn; a click is 100% */
 /* the minimap, over the legend while part of the plan is off screen: a rect a card in its mark's colour (a step
    of your own outlined, as its diamond is hollow), the sub-goals as outlines, and a frame for what is in view */
@@ -124,6 +149,15 @@ main { flex: 1; display: flex; min-height: 0; }
 #legend { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; height: 32px; box-sizing: border-box;
           padding: 0 12px; font-size: 12px; color: var(--dim); pointer-events: none; white-space: nowrap; }
 #legend[hidden] { display: none; }
+/* a session's or a run's page: the canvas's legend, four dots and their words, no box and no counts */
+#legend.dots { background: none; box-shadow: none; gap: 12px; }
+#legend .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
+#legend .dot.working { background: var(--running); }
+#legend .dot.you { background: var(--review); }
+#legend .dot.suggested { background: var(--proposed); }
+#legend .dot.landed { background: var(--done); }
+#legend .dot.back { background: var(--came-back); }
+#legend .dot.unseen { background: var(--unseen, var(--running)); }
 #legend div { display: flex; align-items: center; gap: 5px; }
 #legend b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 #legend svg, #need svg { flex: none; overflow: visible; }
@@ -209,6 +243,7 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   /* under 700 px the graph keeps its zoom buttons (a graph laid downward too); only under 560 px, lanes or a
      graph laid downward, do the keys and the wheel zoom it alone (below) */
   #legend { display: none; }
+  #legend.dots:not([hidden]) { display: flex; gap: 10px; font-size: 11px; } /* a session's or a run's: four dots and words, beside the zoom's three buttons */
   /* the question's chip keeps what Start or Run picks for it unanswered, cut to its room: no answer is taken unseen */
   #b-ask span { min-width: 0; max-width: calc(100vw - 320px); overflow: hidden; text-overflow: ellipsis; }
   /* the stages keep their row: only the stage the work is at says its note, cut to the room there is */
@@ -413,6 +448,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 #details .rc-check small, #details .rc-flag small { display: block; color: var(--dim); margin-top: 2px; }
 #details .rc-flag { margin: 6px 0 10px; padding-left: 8px; border-left: 2px solid var(--line-2, var(--line-1)); }
 #details .rc-flag .rc-kind { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+#details .rc-more { background: none; border-color: transparent; padding: 2px 8px; color: var(--dim); } /* the flags folded behind their count */
 #details .rc-loose { margin: 2px 0 2px 14px; }
 .band-off { cursor: pointer; outline: none; }
 .band-off circle { fill: transparent; }
@@ -439,9 +475,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 .edge { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; marker-end: none; transition: d var(--ease), opacity 0.15s; }
 .edge.done { stroke: color-mix(in srgb, var(--done) 50%, var(--bg)); }
 .edge.run { stroke: var(--running); stroke-dasharray: 6 7; animation: flow 0.9s linear infinite; }
+.edge.you { stroke: var(--review); } /* into a card that needs you: solid and still */
+:is(body[data-source="sessions"], body[data-run]) .edge.wait:not(.draft) { stroke-dasharray: 0.5 4.5; } /* into a waiting card: dotted, as the canvas */
 @keyframes flow { to { stroke-dashoffset: -13; } }
 .edge.hot { stroke: var(--edge-hot); stroke-width: 2; }
 #svg.has-sel .edge:not(.hot) { opacity: 0.35; }
+/* a session's or a run's page: a live line (working, needs you) is never dimmed nor recoloured by a selection, the ring says it */
+:is(body[data-source="sessions"], body[data-run]) #svg.has-sel .edge:is(.run, .you) { opacity: 1; }
+:is(body[data-source="sessions"], body[data-run]) .edge.run.hot { stroke: var(--running); stroke-width: 1.5; }
+:is(body[data-source="sessions"], body[data-run]) .edge.you.hot { stroke: var(--review); stroke-width: 1.5; }
 /* a card: the box takes every click, so what is drawn on it lets the pointer through */
 .task { cursor: pointer; outline: none; }
 .task text, .pill, .mk, .plate, .ring, .goal text, .gate { pointer-events: none; }
@@ -461,11 +503,21 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tile.by-sub { --who: var(--agent-sub); }
 .tile.you { --who: var(--review); }
 .tile.cmd text { font-family: var(--mono); font-size: 10px; font-weight: 600; }
+/* a session's or a run's page: the letter in its agent's colour, as the canvas's; the whole goal's tile its ring in the done colour */
+body:is([data-source="sessions"], [data-run]) .tile text { fill: color-mix(in srgb, var(--who) 70%, var(--fg)); }
+body:is([data-source="sessions"], [data-run]) .tile.by-sub text { fill: var(--fg); }
+.tile.by-goal { --who: var(--done); }
+.tile.by-goal circle { fill: none; stroke: var(--done); stroke-width: 2; }
 :is(body.vscode-high-contrast, body.vscode-high-contrast-light) .tile rect { fill: none; stroke: var(--border); }
 :is(body.vscode-high-contrast, body.vscode-high-contrast-light) .tile text { fill: var(--fg); }
 .pill rect { fill: var(--tint); }
 .pill-text, .pill-mark { fill: var(--dim); font-size: 12px; font-family: var(--font); } /* the UI's font, as the check on its foot: one face on a card, and `2 files` is words */
 .pill-mark { opacity: 0.75; }
+/* a session's or a run's page, as the canvas: paths, commands and models in the editor's mono face; a card barely
+   lifted, a hairline and no shadow, its foot no lighter than its body */
+:is(body[data-source="sessions"], body[data-run]) .pill-text { font-family: var(--mono); font-size: 11px; }
+:is(body[data-source="sessions"], body[data-run]) .pill.plan .pill-text { font-family: var(--font); font-size: 12px; } /* a count is words */
+:is(body[data-source="sessions"], body[data-run]) :is(.task > .box) { filter: none; }
 .goal .mk.passed { --c: var(--done); } /* the box on the goal's own check: ticked once the goal is done, dotted until then */
 .goal .mk.unrun { --c: var(--waiting); }
 .pill.run .pill-mark { opacity: 1; }
@@ -483,6 +535,8 @@ body.vscode-dark :is(.pill.back text, .pill .bad, .sub.bad, .st-came-back .sub, 
 .gate text { fill: var(--dim); font-size: 12px; font-family: var(--font); }
 .gate.now rect { stroke: var(--review); }
 .gate.now text { fill: var(--review); font-weight: 600; }
+body[data-run] .gate text { fill: var(--review); } /* a run's: purple at every stage, filled faint only while it is what waits on you */
+body[data-run] .gate.now rect { fill: color-mix(in srgb, var(--review) 14%, var(--panel)); }
 /* the ports, where a card's lines join; the out port is the dot a link is dragged from */
 .port { fill: var(--bg); stroke: var(--edge); stroke-width: 1.5; opacity: 0; transition: opacity 0.15s; }
 .task:hover .port, .goal:hover .port, #canvas.wiring .port { opacity: 1; } /* where a hand is: unseen, it still takes a drag. Not on the chosen or focused card: a drag is a hand's, and there they were two rivets on its ring */
@@ -498,8 +552,10 @@ body[data-source="sessions"] .task:hover .port:not(.wired) { opacity: 0; } /* a 
    path's length is 100, so dots and dashes meet where it closes. Only the working ring's arc moves */
 .mk path { fill: none; stroke: var(--c); stroke-width: var(--sw); stroke-linecap: round; stroke-linejoin: round; }
 .mk .solid { fill: var(--c); }
+.corner-bg { fill: var(--bg); } /* under a mark on a card's corner: the border does not run through it */
 .mk .ink { stroke: var(--bg); stroke-width: calc(var(--sw) * 1.15); }
 .mk .faint { stroke-opacity: 0.3; }
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light):is([data-source="sessions"], [data-run]) .mk.working .faint { stroke-opacity: 0.7; } /* the ring reads as the working border does, not as an olive haze */
 /* waiting: twelve small dots round, a quiet outline a step under the working ring. The check not run: eight fatter
    dots on the square's corners and its sides' middles, so it reads as a box and not as that ring */
 .mk .dots { stroke-dasharray: 0.2 8.13; stroke-width: calc(var(--sw) * 1.4); }
@@ -517,7 +573,11 @@ body[data-source="sessions"] .task:hover .port:not(.wired) { opacity: 0; } /* a 
 .foot.dim { --c: var(--waiting); }
 .foot .tint { fill: none; pointer-events: all; }
 .foot:is(.warn, .red) .tint { fill: color-mix(in srgb, var(--wash, var(--c)) 11%, transparent); }
+body.vscode-light:is([data-source="sessions"], [data-run]) .foot:is(.warn, .red) .tint { fill: color-mix(in srgb, var(--wash, var(--c)) 7%, transparent); }
 .foot .hair { stroke: var(--card-border); }
+/* a run's step that is done and whose receipt says a test failed: the cross and the words in the failed colour, no band */
+body[data-run] .task.st-done .foot.red .tint { fill: none; }
+body[data-run] .task.st-done .foot.red .foot-v { fill: var(--came-back); }
 .foot-v { fill: var(--dim); font-size: 12px; font-family: var(--font); } /* the UI's font, not mono: a Java test's name fits whole on a card */
 .foot.warn .foot-v { fill: color-mix(in srgb, var(--running) 55%, var(--fg)); } /* amber that still reads as words on the amber foot of a light card */
 /* the card's one act, at its status line's right end: a quiet button, so the one filled act on screen is the pane's
@@ -607,7 +667,9 @@ body[data-mode="down"] .task > text.sub, body[data-mode="down"] .task > text.tim
 :where(#svg[data-level="compact"]) [data-mark="ready"] > .box { stroke: color-mix(in srgb, var(--card-border) 65%, var(--fg)); } /* from the card's border, which in high contrast is the contrast border */
 :where(#svg[data-level="compact"]) [data-mark="you"] > .box { fill: color-mix(in srgb, var(--wash, var(--c)) 22%, var(--card)); }
 :where(#svg[data-level="compact"]) [data-mark="back"] > .box { fill: color-mix(in srgb, var(--wash, var(--c)) 18%, var(--card)); }
-:where(#svg[data-level="compact"]) [data-mark="landed"] > .box { fill: var(--card); } /* landed steps back: its tick says it, and the colour is kept for what wants you */
+:where(#svg[data-level="compact"]) [data-mark="landed"] > .box { fill: var(--card); }
+/* a session's or a run's page: a card that needs you is its outline and its diamond at every width, never a fill */
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="compact"] [data-mark="you"] > .box { fill: var(--card); } /* landed steps back: its tick says it, and the colour is kept for what wants you */
 :where(#svg[data-level="compact"]) :is([data-mark="waiting"], [data-mark="suggested"]) .title { fill: var(--dim); font-weight: 500; }
 /* from far (rows under 45%) nobody reads a title: it goes, the fills grow stronger, and what wants you keeps its
    size: the diamond and the triangle are 16 px on screen however small the plan is drawn (`--k` is the zoom) */
@@ -723,3 +785,129 @@ body.vscode-high-contrast #svg.has-sel .edge, body.vscode-high-contrast-light #s
   .task, .goal, .edge, .lane, #svg.glide, #minimap, .port { transition: none; }
   .task.fresh, .lane.fresh, .edge.run, .mk .spin, #planning::before, .wave.planning::before { animation: none; }
 }
+/* the frame, as the canvas has it (dev/ui/canvas.html): a run's switch beside its stepper, the page's totals at the right */
+#b-pause { order: 6; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; border-color: transparent; background: none; color: var(--dim); font-size: 12.5px; white-space: nowrap; }
+#b-pause[hidden] { display: none; }
+#b-pause:hover { color: var(--fg); background: none; }
+#b-pause i { flex: none; position: relative; width: 28px; height: 16px; border-radius: 99px; background: var(--line-3); transition: background .2s; }
+#b-pause i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--knob); transition: left .2s; }
+#b-pause[aria-checked="true"] i { background: var(--accent); }
+#b-pause[aria-checked="true"] i::after { left: 14px; }
+/* high contrast: the button colour is black there, so on is filled with the focus colour (home.css's .switch) */
+body.vscode-high-contrast #b-pause[aria-checked="true"] i, body.vscode-high-contrast-light #b-pause[aria-checked="true"] i { background: var(--accent-line); }
+/* a run's page in high contrast: the switch neutral, an outline, never the focus's orange beside the working stage */
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light)[data-run] #b-pause i { background: none; box-shadow: inset 0 0 0 1px var(--fg); }
+/* and a landed line at full strength */
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light):is([data-source="sessions"], [data-run]) .edge.done { stroke: var(--done); stroke-width: 2; }
+#totals { order: 9; margin-left: auto; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#totals[hidden] { display: none; }
+#totals b { color: var(--fg); font-weight: 600; }
+header:has(#need:not([hidden])) #totals { margin-left: 8px; }
+@media (prefers-reduced-motion: reduce) { #b-pause i, #b-pause i::after { transition: none; } }
+@media (max-width: 700px) { #b-pause { font-size: 12px; } #totals { font-size: 12px; } }
+/* a run's page at 680: its third row, what needs you flush left and the totals flush right, at every stage */
+@media (max-width: 700px) {
+  body[data-run] header::before { content: ""; order: 7; flex-basis: 100%; }
+  body[data-run] #need { margin-left: 0; }
+  body[data-run] header:has(#need) #totals { margin-left: auto; }
+}
+/* a card's pane (cardPane): what it was sent, whole and scrollable; its file tree; its tokens */
+.pr-text { margin: 0; max-height: min(46vh, 420px); overflow: auto; padding: 8px 10px; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--fg); }
+.pr-text:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+#details .pr-copy { margin-top: 6px; height: 22px; padding: 0 8px; font-size: 12px; color: var(--dim); border-color: var(--line-2); background: none; }
+#details .pr-copy:hover { color: var(--fg); background: var(--hover); }
+.pr-kv { margin: -6px 0 18px; }
+.pr-kv .row { grid-template-columns: 92px minmax(0, 1fr); padding: 5px 0; }
+.pr-kv .row:last-child { border-bottom: none; }
+.pr-kv .v-note { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.tree:has(.tree-file) { padding: 6px 10px; }
+.tree-dir { color: var(--dim); overflow-wrap: anywhere; }
+#details .tree-file { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 0 4px; font: inherit; color: var(--fg); background: none; border: none; }
+#details .tree-file.in { padding-left: calc(4px + 2ch); }
+#details .tree-file:hover { background: var(--hover); }
+#details .tree-file code { min-width: 0; font: inherit; overflow-wrap: anywhere; }
+#details .tree-file span { flex: none; font-family: var(--font); font-size: 11.5px; color: var(--running); }
+#details .tree-file.over span { color: var(--dim); } /* written, and the step is done: no longer at work */
+#details .tree-file.gone span { color: var(--came-back); }
+.bar .bar-reading { background: var(--proposed); }
+.bar .bar-writing { background: var(--running); }
+.bar .bar-cached { background: var(--done); }
+.act.term rect { fill: transparent; }
+.act.term:hover rect { fill: var(--fill-3); }
+.act.term path { fill: var(--dim); }
+.act.term:hover path { fill: var(--fg); }
+
+/* a run's drafted step, changed in its pane: its prompt in a box, what it waits for as chips */
+textarea.pr-edit { display: block; width: 100%; box-sizing: border-box; min-height: 180px; resize: vertical; color: var(--vscode-input-foreground, var(--fg));
+  background: var(--vscode-input-background, var(--bg)); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: var(--r-sm); }
+textarea.pr-edit:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+.pr-form { margin-bottom: 14px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pr-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; font-size: 12px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--fill-1); }
+#details .pr-chip button { height: 18px; width: 18px; padding: 0; justify-content: center; border: none; background: none; color: var(--dim); }
+#details .pr-chip button:hover { color: var(--fg); background: var(--hover); }
+.pr-add { height: 22px; font: inherit; font-size: 12px; color: var(--dim); background: var(--vscode-dropdown-background, var(--bg)); border: 1px dashed var(--line-3); border-radius: var(--r-lg); padding: 0 6px; }
+.pr-add:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+/* a drafted step's form: hairline boxes as the pane's, a prompt that grows with its words, "+ waits for" a dashed chip
+   beside the chips it adds to, and Remove step quiet under Check */
+.pr-form input.f { border-color: var(--line-2); border-radius: var(--r-sm); padding: 6px 8px; }
+.pr-form input.f:focus, textarea.pr-edit:focus { outline: 1px solid var(--accent-line); outline-offset: -1px; }
+textarea.pr-edit { resize: none; field-sizing: content; min-height: 96px; border-color: var(--line-2); padding: 8px; }
+select.pr-add { appearance: none; -webkit-appearance: none; width: auto; height: 22px; background: none; padding: 0 8px; }
+.pr-remove { margin-top: 24px; }
+#details .pr-remove button { border-color: transparent; background: none; color: var(--dim); padding-left: 0; }
+#details .pr-remove button:hover { color: var(--fg); }
+.pr-why { flex-basis: 100%; margin-bottom: 6px; color: var(--came-back); font-size: 12px; }
+/* a run's plan in "this machine", and a question's badge over its step, as the canvas has them */
+.region.here { fill: none; stroke: var(--line-2); }
+.region-label.here, .region-label.away.run { fill: var(--dim); font-size: 10.5px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; font-family: var(--font); }
+.region-label.away.run { fill: var(--review); }
+.region-label .detail { text-transform: none; letter-spacing: 0; }
+/* over a session's or a run's card: what it asks, in the question's style; its flag most worth a look, in the canvas's refused style */
+.card-badge rect { stroke-width: 1; }
+.card-badge text { font-size: 11.5px; font-family: var(--font); }
+.card-badge.row text { font-size: 11px; }
+.card-badge.ask rect { fill: color-mix(in srgb, var(--review) 12%, var(--bg)); stroke: color-mix(in srgb, var(--review) 55%, transparent); }
+.card-badge.ask text { fill: var(--fg); }
+.card-badge.flag rect { fill: color-mix(in srgb, var(--came-back) 8%, var(--bg)); stroke: color-mix(in srgb, var(--came-back) 55%, transparent); }
+.card-badge.flag text { fill: var(--came-back); }
+.q-badge { cursor: pointer; }
+.q-badge rect { fill: color-mix(in srgb, var(--review) 12%, var(--bg)); stroke: color-mix(in srgb, var(--review) 55%, transparent); }
+.q-badge text { fill: var(--fg); font-size: 12px; font-family: var(--font); }
+.q-badge:hover rect, .q-badge:focus-visible rect { stroke: var(--review); }
+.q-badge:focus { outline: none; }
+body.vscode-high-contrast .region.here, body.vscode-high-contrast-light .region.here { stroke: var(--line-1); }
+/* a run's drafted step, as the canvas draws one: dashed in the drafted colour; its line under it as muted as a working page's */
+body[data-run] .task.st-proposed .box { stroke: color-mix(in srgb, var(--proposed) 60%, transparent); stroke-dasharray: 5 4; }
+
+/* The canvas's card, on a session's or a run's page (main.ts `canvasTask`): its title one weight in every state (done
+   and waiting step back by their colour), its 32 px tile's letter larger, the check a chip with its mark, and one
+   muted line under the card, its numbers at full strength. */
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .task .title { font-size: 13px; font-weight: 600; }
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .tile text { font-size: 14px; transform: translateY(1px); }
+.sub.under { fill: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 11.5px; }
+.sub.under .num { fill: var(--fg); }
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light) .sub.under { fill: var(--dim); }
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] :is([data-mark="waiting"], [data-mark="suggested"]) > .box { fill: var(--card-quiet); stroke: var(--card-border-quiet); }
+.pill.check .chk-ring { fill: none; stroke: var(--dim); stroke-width: 1.3; }
+.pill.check.warn .pill-text, .pill.check.warn .chk-ring { fill: var(--running); stroke: var(--running); }
+.pill.check.warn .pill-text { stroke: none; }
+.pill.check.red .pill-text { fill: var(--came-back); }
+.pill.check.ok .pill-text { fill: var(--fg); }
+.pill.check :is(.chk-tick, .chk-cross) { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pill.check .chk-tick { stroke: var(--done); }
+.pill.check .chk-cross { stroke: var(--came-back); }
+/* a session's or a run's page: its zoom and its legend on plates of the page's colour, so no card or line shows through */
+:is(body[data-source="sessions"], body[data-run]) :is(#zoom, #legend.dots) { background: var(--bg); border: 1px solid var(--card-border); box-shadow: none; }
+:is(body[data-source="sessions"], body[data-run]) #zoom { padding: 2px; }
+:is(body[data-source="sessions"], body[data-run]) #legend.dots { padding: 0 12px; }
+.help-sub { margin: 12px 0 6px; } /* the marks under the keys, on a session's or a run's page */
+/* a session's or a run's pane, as the canvas's: one quiet column in 12.5 px, its section labels in small capitals and
+   muted, and its tabs in a row where every tab's word stays whole at the pane's narrowest (280 px) */
+:is(body[data-source="sessions"], body[data-run]) #details .d-title { font-size: 14px; }
+:is(body[data-source="sessions"], body[data-run]) #details .d-body { font-size: 12.5px; }
+:is(body[data-source="sessions"], body[data-run]) #details .sc h3 { font-variant: all-small-caps; letter-spacing: 0.04em; font-size: 12.5px; font-weight: 500; color: var(--dim); }
+:is(body[data-source="sessions"], body[data-run]) #details .tabs { gap: 2px 10px; flex-wrap: wrap; }
+:is(body[data-source="sessions"], body[data-run]) #details button.tab { font-size: 12px; white-space: nowrap; }
+:is(body[data-source="sessions"], body[data-run]) #details .sc h3 em { font-variant: normal; letter-spacing: 0; font-size: 12px; }

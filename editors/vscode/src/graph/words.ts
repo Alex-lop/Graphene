@@ -3,8 +3,9 @@
 import { ASK, NOT_CURSOR } from "../home/who.ts"; // Home's words for the agents, said the same on the graph
 import type { Layout } from "../layout.ts";
 import type { PageAct } from "../sessions/acts.ts";
+import type { RunAct } from "../runs/edit.ts";
 import { inScope } from "../owners.ts";
-import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type State, type Task } from "../state.ts";
+import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type RunInfo, type State, type Task, type Totals, type Usage } from "../state.ts";
 
 /** What the snapshot gains tonight (dev/process/editor/CONTRACT.md): read when present, nothing when not. */
 export type ForkX = Fork & { attempts?: number; idle?: number | null };
@@ -15,7 +16,8 @@ export type StateX = Omit<State, "tasks"> & { replay?: Replay; stand_in?: boolea
 
 export type Act = "add-after" | "add-under" | "link" | "unlink" | "drop" | "accept" | "tell" | "start" | "run" | "stop" | "cockpit"
   | "openDiff" | "compareForks" | "pickFork" | "signOff" | "sendBack" | "answer" | "handBack" | "set" | "draw" | "saveWorkflow" | "markDone" | "demo"
-  | PageAct; // and what a page of sessions asks of its own host (sessions/acts.ts)
+  | PageAct // and what a page of sessions asks of its own host (sessions/acts.ts)
+  | RunAct; // and a run's page of its own (runs/edit.ts)
 
 /** The acts a replay offers none of: they change a plan, or they act outside the replay (the cockpit opens
  *  `graphene watch` in the person's own folder; openDiff and compareForks look the id up in the person's
@@ -112,6 +114,10 @@ export function commandWord(command: string): string {
 
 /** A step past the "leaves your machine" line that is the person's move now: approving it runs its command. */
 export const asksYou = (t: Pick<TaskX, "leaves" | "state">): boolean => t.leaves && t.state === "yours";
+/** The badge over a run's step that waits for its click: what the click will do, whole, its prompt's first clause
+ *  before any `whose` or `that` (`Push the branch and open a draft PR`); the pill on its line says it asks you. */
+export const clickAsks = (t: Pick<TaskX, "full" | "title">): string =>
+  wordCut((t.full || t.title).split(/[.:;]\s|,?\s+(?:whose|which|that|so that|with|listing)\s/)[0]!.replace(/\.$/, "").replace(/\bpull request\b/g, "PR"), 56);
 
 // ---- the pane's Scope tab: what a step may do, as a person reads it ----
 
@@ -338,10 +344,15 @@ export function planningLine(s: Pick<StateX, "drafting" | "tasks" | "goals">): s
 export const filesChip = (scope: readonly string[]): string => (scope.length > 1 ? `${scope[0]} +${scope.length - 1}` : scope[0] ?? "");
 
 /** How an edge is drawn, by the tasks at its ends (the goal has none): `run` where an agent is working on what
- *  it leads to, `done` where the work it carries landed, `wait` until then. Either end done says it landed: a
+ *  it leads to (`you` where that card, a session's or a run's, needs you), `done` where the work it carries landed, `wait` until then;
+ *  `over` into a session's or a run's done card with no pass seen. Either end done says it landed: a
  *  done task's needs are done, and the edge that crosses the line starts at the goal. */
-export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: Pick<TaskX, "state"> | undefined): "run" | "done" | "wait" {
+export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: (Pick<TaskX, "state"> & Partial<Pick<TaskX, "needs_you" | "card">>) | undefined): "run" | "done" | "wait" | "you" | "over" {
+  if (to?.card && to.needs_you) return "you"; // a session's or a run's card that needs you is stopped for you: a still line, not work on its way
   if (to?.state === "running") return "run";
+  const c = to?.card; // into a session's or a run's done card with no pass seen: a plain line, green only into a tick
+  if (c && to!.state === "done" && c.receipt?.tests !== "passed" && !(c.kind === "check" && c.says === "passed")) return "over";
+  if (c && to!.state !== "done") return "wait"; // into a waiting or a drafted card: dotted and neutral, whatever it leaves
   return from?.state === "done" || to?.state === "done" ? "done" : "wait";
 }
 
@@ -388,31 +399,118 @@ export function sub(t: TaskX, max = 25): string {
   return fitWords(parts, max);
 }
 
-/** A session card's status line: its state in a session's words, how long a working one has been quiet, then what
- *  it is doing now, or said last. */
+/** The words a session's or a step's card says that its border and its corner already say: under the card they
+ *  are left out, and a card with nothing else to say has no line at all. */
+const STATE_WORDS = new Set(["done", "working", "needs you", "drafted", "planned", "waiting", "asks", "asks you", "passed"]);
+
+/** A session card's status line: what its state does not say already (`idle`, `interrupted`, why it failed), how
+ *  long a working one has been quiet, then what it is doing now, or said last. */
 export function sessionLine(t: Pick<TaskX, "card" | "state" | "idle" | "note">, max: number): string {
-  const head = [t.card?.says ?? "", t.state === "running" ? quiet(t.idle) : ""].filter(Boolean).join(" · ");
-  return cut([head, t.note].filter(Boolean).join(" · "), max);
+  const says = t.card?.says ?? "";
+  const head = [STATE_WORDS.has(says) ? "" : says, t.state === "running" ? quiet(t.idle) : ""].filter(Boolean).join(" · ");
+  return wordCut([head, (t.note ?? "").replace(/`/g, "")].filter(Boolean).join(" · "), max); // an agent's own markdown, without its backticks
 }
 
+/** ``s`` cut to ``n`` characters as `cut` cuts it, but back to its last whole word while that keeps half the room. */
+export function wordCut(s: string, n: number): string {
+  const out = cut(s, n), at = s.lastIndexOf(" ", n - 1);
+  return out === s || at < n / 2 ? out : s.slice(0, at).replace(/[\s.,:;·-]+$/, "") + "…";
+}
+
+/** A check's command as its chip says it, in ``n`` characters (the canvas's `pytest -k export`): its runner's
+ *  prefix first to go (`uv run`, `npx`, `python -m`, `poetry run`), then whole words from its end, never ending on
+ *  a flag or a number before its ellipsis. A result's chip is its count alone (`41 passed`). */
+export function chipCommand(cmd: string, n: number): string {
+  const words = cmd.trim().replace(/^((uv|poetry|pipenv|pdm|hatch)\s+run|npx|bunx|pnpm\s+exec|python3?\s+-m)\s+/, "").split(/\s+/).filter(Boolean);
+  if (words.join(" ").length <= n) return words.join(" ");
+  const kept = words.slice(0, 1);
+  for (const w of words.slice(1)) if ([...kept, w].join(" ").length + 1 <= n) kept.push(w); else break;
+  while (kept.length > 1 && /^(-|\d)/.test(kept.at(-1)!)) kept.pop();
+  return kept.length === 1 && kept[0]!.length + 1 > n ? cut(kept[0]!, n) : `${kept.join(" ")}…`;
+}
+export const resultCount = (said: string): string => said.match(/^\s*\d+ (passed|failed|errors?)\b/)?.[0].trim() ?? said;
+
+/** A model's name as its chip says it, short and whole: no `claude-`, no date, its version with a dot
+ *  (`claude-opus-4-5-20251101` → `opus-4.5`, `claude-3-5-haiku-20241022` → `haiku-3.5`). Others as they are. */
+export function modelName(m: string): string {
+  const s = m.replace(/^claude-/, "").replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+  const old = /^(\d+)-(\d+)-([a-z]+)$/.exec(s);
+  return old ? `${old[3]}-${old[1]}.${old[2]}` : s.replace(/-(\d+)-(\d+)$/, "-$1.$2");
+}
+
+/** A file of prose, not code: a card that wrote only these (or nothing), and ran no command that writes files
+ *  unseen (`git cherry-pick`, `sed -i`), changed no code. */
+const PROSE = /\.(md|mdx|markdown|txt|rst|adoc)$/i;
+export const changedCode = (r: Pick<Receipt, "changed" | "wrote">): boolean => Boolean(r.wrote?.length) || r.changed.some((c) => !PROSE.test(c.file));
+
 /** A receipt's tests in a few words, for a card's foot and a page's header: `unittest passed`, `pytest failed`,
- *  `ran no tests`, `pytest ran, result not seen`. Each tool that ran is named with its own last verdict's word. */
+ *  `ran no tests`, `pytest ran, result not seen`. Each tool that ran is named with its own last verdict's word. A card
+ *  that changed no code and ran no tests says nothing of tests: there was nothing to test. */
 export function testsWords(r: Receipt): string {
   const of = (v: string) => [...new Set(r.checks.filter((c) => c.kind === "test" && c.verdict === v).map((c) => c.tool))].join(", ");
-  if (r.tests === "none") return "ran no tests";
+  if (r.tests === "none") return changedCode(r) ? "ran no tests" : "";
   if (r.tests === "failed") return `${of("failed")} failed`;
   if (r.tests === "passed") return `${of("passed")} passed`;
   return `${of("unseen")} ran, result not seen`;
 }
 
-/** How many things a receipt has that are worth a second look, in words: `1 to look at`; nothing for none. */
-export const flagsWords = (r: Receipt): string => (r.flags.length ? `${r.flags.length} to look at` : "");
+/** A time as the clock here reads it, `00:06`; "" for none. */
+export const hhmm = (iso: string, clock = (x: string) => new Date(x)): string => {
+  const d = clock(iso);
+  return !iso || Number.isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 
-/** A receipt in a line: how many files, the tests, what to look at. With no file written by a tool call it says
- *  that, and not that nothing changed: a command may have changed a file, and the receipt does not see that. */
+/** The failed run that decided a failed receipt, the last one: which command, and when. For a page's header. */
+export function failedWords(r: Receipt, clock?: (iso: string) => Date): string {
+  const bad = r.checks.filter((c) => c.kind === "test" && c.verdict === "failed").sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  if (!bad) return testsWords(r);
+  const at = hhmm(bad.at, clock);
+  return `${testsWords(r)} (${at ? `${at}: ` : ""}${cut(bad.command, 48)})`;
+}
+
+/** A flag's kind as a card says it: what happened, in the past tense, a fact and never a verdict. */
+const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
+  "outside the folder": "wrote outside the folder", force: "used --force", "hard reset": "ran a hard reset", "test edited after it failed": "edited a test after it failed",
+  "written by two sessions": "wrote a file another session wrote", delete: "deleted files", "pull request": "opened a pull request", push: "pushed",
+};
+/** What a receipt has that is worth a second look, in words: the three kinds most worth it (the receipt ranks its
+ *  flags), each with how many times when more than once, then how many more: `force-pushed · ran a hard reset · deleted files ×3 ·
+ *  +4 more`. Nothing for none. */
+export function flagsWords(r: Receipt): string {
+  const { shown, more } = flagsFold(r);
+  const words = shown.map(({ flag: { kind: k }, n }) => {
+    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
+    return n > 1 ? `${word} ×${n}` : word;
+  });
+  return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
+}
+
+/** A card's flag most worth a look, as its badge over the card says it, a mark before it (`! deleted files ×22`,
+ *  `! force-pushed`); the rest are in its pane. "" for none. */
+export function topFlag(r: Receipt): string {
+  const first = flagsFold(r).shown[0];
+  return first ? `! ${flagsWords({ ...r, flags: r.flags.filter((f) => f.kind === first.flag.kind) })}` : "";
+}
+
+/** How a receipt's flags fold, the same in a page's header and its pane: the first flag of each of the three kinds
+ *  most worth a look with how many of its kind there are, how many flags of other kinds are left (`+N more`), and
+ *  how many rows the pane keeps folded until a click (`more`, and the shown kinds' others). */
+export function flagsFold(r: Pick<Receipt, "flags">): { shown: { flag: Receipt["flags"][number]; n: number; note: string }[]; more: number; folded: number; button: string } {
+  const kinds = [...new Set(r.flags.map((f) => f.kind))].slice(0, 3);
+  const shown = kinds.map((k) => {
+    const flag = r.flags.find((f) => f.kind === k)!, n = r.flags.filter((f) => f.kind === k).length;
+    return { flag, n, note: n > 1 ? `${flag.note} · ${n - 1} more like it` : flag.note };
+  });
+  const more = r.flags.filter((f) => !kinds.includes(f.kind)).length, folded = r.flags.length - shown.length;
+  return { shown, more, folded, button: more ? `+${more} more` : folded ? `each of the ${r.flags.length}` : "" };
+}
+
+/** A receipt in a line: how many files, the tests (a failure with the run that decided it), what to look at. With
+ *  no file written by a tool call it says that, and not that nothing changed: a command may have changed a file, and
+ *  the receipt does not see that. */
 export function receiptLine(r: Receipt): string {
   const n = r.changed.length;
-  return [n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file", testsWords(r), flagsWords(r)].filter(Boolean).join(" · ");
+  return [n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file", r.tests === "failed" ? failedWords(r) : testsWords(r), flagsWords(r)].filter(Boolean).join(" · ");
 }
 
 /** Under a page's title: what its sessions are doing, each agent named (`Claude Code · working`), and for a page
@@ -423,10 +521,32 @@ export function sessionsLine(sessions: NonNullable<StateX["sessions"]>): string 
   const who = (x: { agent: string }) => (x.agent === "codex" ? "Codex" : "Claude Code");
   if (sessions.length === 1) {
     const s = sessions[0]!;
-    return [who(s), s.status, s.branch, s.receipt && s.requests ? receiptLine(s.receipt) : ""].filter(Boolean).join(" · ");
+    const r = s.receipt && s.requests ? s.receipt : null, n = r?.changed.length ?? 0; // what is worth a look is its chips (`sessionChips`)
+    const files = r ? (n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file") : "";
+    return [who(s), s.status, s.branch, files, r && r.tests !== "unseen" && r.tests !== "failed" ? testsWords(r) : ""].filter(Boolean).join(" · ");
   }
   const n = (st: string) => sessions.filter((x) => x.status === st).length;
   return [n("needs you") ? `${n("needs you")} need you` : "", n("working") ? `${n("working")} working` : "", n("idle") ? `${n("idle")} idle` : ""].filter(Boolean).join(" · ");
+}
+
+/** A page of one session: what is worth a look, as small chips after its header's line, at most three then `+N`: tests run
+ *  with no result seen (amber), a failed test, then its flags a kind each, loudest first (`delete ×22`); the rest
+ *  one `+N` chip, N the flags it holds, whose hover names them. None for a page of several, or a file not read. */
+export type HeadChip = { text: string; tone: "warn" | "bad" | "more"; title: string };
+export function sessionChips(sessions: NonNullable<StateX["sessions"]>, most = 3): HeadChip[] {
+  const s = sessions.length === 1 && !sessions[0]!.error ? sessions[0]! : null, r = s?.requests ? s.receipt : null;
+  if (!r) return [];
+  const all: (HeadChip & { n: number })[] = [];
+  if (r.tests === "unseen") all.push({ text: testsWords(r), tone: "warn", title: "tests ran and no result was seen: the receipt does not say they passed", n: 0 });
+  if (r.tests === "failed") all.push({ text: failedWords(r), tone: "bad", title: failedWords(r), n: 0 });
+  for (const k of [...new Set(r.flags.map((f) => f.kind))]) {
+    const flags = r.flags.filter((f) => f.kind === k);
+    all.push({ text: flagsWords({ ...r, flags }), tone: "bad", title: flags[0]!.note || flags[0]!.line, n: flags.length });
+  }
+  if (all.length <= most) return all.map(({ n: _, ...c }) => c);
+  const rest = all.slice(most);
+  return [...all.slice(0, most).map(({ n: _, ...c }) => c),
+          { text: `+${rest.reduce((sum, c) => sum + Math.max(1, c.n), 0)} more`, tone: "more", title: rest.map((c) => c.text).join(" · ") }];
 }
 
 /** A fork's chip: its letter and model, then that it is kept and why (`b ✓ kept: 4 lines against 12`, the
@@ -467,8 +587,12 @@ export function topLine(s: Pick<StateX, "replay" | "stand_in">): string {
  *  bar). The cost is said once: not beside an auto line that says it against its budget, and not for a race
  *  against the scripted stand-in or a replay, which spend nothing (state.ts `free`). */
 export function headerFor(s: StateX): { goal: string; auto: string; stages: Stage[] } {
+  // a run: its goal and its own stepper, whatever its steps' sessions are doing (their totals are the header's right side)
+  if (s.runInfo) return { goal: s.goal || "your run", auto: "", stages: runStages(s.runInfo, s.tasks) };
   // a page of sessions: its session's title, or how many it draws; no stages, a session is not a plan to start
-  if (s.sessions) return { goal: s.sessions.length === 1 ? s.sessions[0]!.title : s.sessions.length ? `${s.sessions.length} sessions` : "Graphene", auto: sessionsLine(s.sessions), stages: [] };
+  // one session: its title whole, from its card (a session's title is cut for a list), and cut by the header's own width
+  const whole = (title: string) => s.tasks.find((t) => t.title === title && t.full.startsWith(title.replace(/…$/, "")))?.full.split("\n")[0] || title;
+  if (s.sessions) return { goal: s.sessions.length === 1 ? whole(s.sessions[0]!.title) : s.sessions.length ? `${s.sessions.length} sessions` : "Graphene", auto: sessionsLine(s.sessions), stages: [] };
   const drawing = s.drafting?.steps.find((d) => !d.leaf && !d.parent)?.title;
   const goal = headline(s) || drawing || (s.tasks.length ? "your plan" : "Graphene"); // an ask sets no goal: what was asked
   const auto = s.auto?.stage === "done" ? "" : autoLine(s);
@@ -498,7 +622,8 @@ export interface Button {
  *  else Run, filled while a task is ready. Start is held as Home's is: while a question with no default is open,
  *  and with Exact on (the host says) while any question is. Run is not, as Home's and `graphene run` are not: it
  *  leaves such a question open. None for no plan, or one all done: nothing to start. */
-export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions">, exact = false): Button | null {
+export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions"> & { runInfo?: RunInfo }, exact = false): Button | null {
+  if (s.runInfo) return runMain(s.runInfo, s.tasks);
   if (!s.tasks.length || (!s.run.going && s.tasks.every((t) => t.state === "done"))) return null;
   if (s.run.going) return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every agent: their tasks go back to the plan" };
   const n = (k: TaskX["state"]) => s.tasks.filter((t) => t.state === k).length;
@@ -514,11 +639,63 @@ export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions">, exact = 
            title: !ready ? "nothing is ready to run" : `${answers ? `${answers}, then ` : ""}start an agent on every task that is ready` };
 }
 
+/** The acts a run's page asks of its own host as a run's (`{ type: "run" }`), not as the drawing's. */
+export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop"];
+
+/** A step's own id from its card's (`<run>/<step>`). */
+const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
+
+/** The label of a run's region "this machine": its worktrees, one per agent, as the canvas says it; a folder that
+ *  is not a git repository runs its steps one at a time. */
+export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): string {
+  if (!r.base) return "This machine · one step at a time, in the folder";
+  if (r.stage === "plan" || !r.worktrees) return "This machine · a worktree for each step";
+  return `This machine · ${r.worktrees} worktree${r.worktrees === 1 ? "" : "s"}, one per agent`;
+}
+
+/** A run's one act in its header, as the canvas has it: Run at Plan (filled: it starts the steps), Stop while they
+ *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
+export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card" | "leaves">[]): Button | null {
+  if (r.stage === "plan") {
+    const off = r.planning || !r.plan.steps;
+    return { label: "Run", act: "run", icon: "play", main: !off, off,
+             title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };
+  }
+  // a run whose steps stopped or failed and that has none at work offers nothing here: each such step's Retry
+  if (r.stage === "run") return tasks.some((t) => t.card?.kind === "step" && t.state === "running") ? { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" } : null;
+  const left = tasks.filter((t) => t.card?.kind === "step" && (t.state === "done" || r.conflicts?.includes(stepPart(t.id))) && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
+  return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
+                            title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
+}
+
+/** The whole goal's check by hand: once the run has started, while it has a check that has not passed and is not
+ *  running (it ran on its own and failed, or never could). */
+function checkGoal(r: RunInfo): Button | null {
+  const v = r.check.verdict;
+  return r.stage !== "plan" && r.check.command && (v === "" || v === "failed")
+    ? { label: v ? "Check the goal again" : "Check the goal", act: "checkGoal", icon: "pass", main: true, title: `run the whole goal's check in the folder: ${r.check.command}` } : null;
+}
+
+/** What a step's pane offers once its run has started: Retry and Resume for one that failed or stopped, the click
+ *  a step that leaves the machine waits for, Merge for a done step whose work is not back; the goal's card, its check. */
+export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card" | "leaves">, r: RunInfo): Button[] {
+  if (t.card?.kind === "check") { const b = checkGoal(r); return b ? [b] : []; }
+  if (r.stage === "plan" || t.card?.kind !== "step") return [];
+  if (r.conflicts?.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: true, title: `try the merge onto ${r.base} again, once the conflict is settled by hand: a conflict said in one line` }];
+  if (t.state === "came back") return [
+    { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },
+    ...(r.unbegun?.includes(stepPart(t.id)) ? [] : [{ label: "Resume", act: "resume" as const, icon: "play", title: "its own session again, in a terminal: claude --resume" }]), // a session that never began has no conversation to take up
+  ];
+  if (t.state === "ready" && t.needs_you) return [{ label: "Let it go", act: "approve", icon: "rocket", main: true, title: "it leaves your machine (a push, a pull request): it starts on this click, and not before" }];
+  if (t.state === "done" && r.base && !t.leaves && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];
+  return [];
+}
+
 /** What Start and Run do to the plan's open questions: each with a default takes it, as `graphene run` and
  *  accepting the whole plan do (one with none stays open, and holds Start). Said in their hover and under the
  *  question's chip, so a click on either is not an answer nobody saw. */
 export function startAnswers(s: Pick<StateX, "questions">): string {
-  const q = s.questions.filter((x) => x.default), all = q.length === s.questions.length;
+  const open = s.questions.filter((x) => x.answer === undefined), q = open.filter((x) => x.default), all = q.length === open.length;
   if (!q.length) return "";
   if (q.length === 1) return `answer ${all ? "the" : "an"} open question with its default (“${cut(q[0]!.default!, 60)}”)`;
   return `answer ${all ? "the " : ""}${q.length} open questions with their defaults`;
@@ -571,9 +748,9 @@ export function forkActs(t: TaskX, f: Fork, replay: boolean): Button[] {
   return out;
 }
 
-/** The open question on a task, if any. */
+/** The open question on a task, if any: not one a run's page answered. */
 export function questionOn(s: State, id: string): Question | undefined {
-  return s.questions.find((q) => q.about === id);
+  return s.questions.find((q) => q.about === id && q.answer === undefined);
 }
 
 /** What the details pane is drawn from: the selected task, its question, the names it shows, and whether
@@ -583,7 +760,7 @@ export function paneKey(s: StateX, selected: string | null, replay: boolean): st
   const t = s.tasks.find((x) => x.id === selected);
   if (!t) return "";
   const name = (id: string) => s.tasks.find((x) => x.id === id)?.title ?? id;
-  return JSON.stringify([t, questionOn(s, t.id) ?? null, replay, t.needs.map(name), t.parent ? s.goals.find((g) => g.id === t.parent)?.title : ""]);
+  return JSON.stringify([t, questionOn(s, t.id) ?? null, replay, s.runInfo ? [s.runInfo.stage, s.runInfo.merged, s.runInfo.conflicts, s.runInfo.check] : null, t.needs.map(name), t.parent ? s.goals.find((g) => g.id === t.parent)?.title : ""]);
 }
 
 /** The order Tab walks the boxes in: wave by wave, then down each wave, as the eye reads the graph. */
@@ -610,6 +787,19 @@ export const KEYS: readonly [string, string][] = [
   ["wheel · drag", "scroll · pan; with ⌘ or Ctrl, or a pinch, zoom"],
   ["double click", "a row: open it as a card; the canvas: fit the plan"],
   ["?", "this list"],
+];
+
+/** What the marks on a session's or a run's page mean, for the same overlay, under the keys: a stranger reads it in
+ *  ten seconds. The README says the same lines once. */
+export const PAGE_MARKS: readonly [string, string][] = [
+  ["C · S · W", "the tile's letter: Claude Code, a subagent, a workflow's agents (X is Codex)"],
+  ["dashed card", "drafted: nothing runs until Run"],
+  ["corner mark", "working, needs you, or a tick: a test pass that was seen, never one assumed"],
+  ["lines", "solid: what waits on what; dashed and moving: into a card at work; dotted: into one that waits"],
+  ["chips", "the files it changed, and its check or tests"],
+  ["badge", "over a card: what is worth a look, or a step that waits for your click"],
+  ["regions", "this machine; leaves your machine: a step that pushes or publishes waits there for you"],
+  ["Stop after the plan", "the header's switch: on, a plan waits for Run; off, it runs once it is drawn"],
 ];
 
 /** The hint while a link is armed: what to click or where to drop, and the two ways out. Esc works only with
@@ -651,3 +841,120 @@ export function newsLine(s: Pick<StateX, "news" | "questions">, autoShown: boole
  *  (`proposed: <title>`, `proposed goal: …`, `<title> came back: why`), so a title that says proposed keeps it. */
 export const newsWords = (line: string): string =>
   screenWords(line).replace(/^(the planner )?proposed(?=:| goal:| \d)/, `$1${SAY.proposed}`).replace(/ came back(?=: )/, ` ${SAY["came back"]}`);
+
+// ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost (dev/ui/canvas.html) ----
+
+/** A time as a clock says it: `0:42`, `1:58`, `1:02:03`; "" for none. */
+export function clock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "";
+  const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), two = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+/** Seconds from one ISO time to another (or to ``now`` while it is not over); null when it began at no known time. */
+export function lasted(began: string, ended: string, now = Date.now()): number | null {
+  const a = Date.parse(began), b = ended ? Date.parse(ended) : now;
+  return Number.isFinite(a) && Number.isFinite(b) && b >= a ? (b - a) / 1000 : null;
+}
+
+/** Tokens in a few characters: `940`, `118k`, `2.4M`. */
+export function kilo(n: number): string {
+  if (n < 1000) return String(Math.round(n));
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** A dollar figure from tokens: an estimate, marked so (`≈$0.61`), with its hover saying what it is. "" for none. */
+export const estimate = (n: number | null | undefined): string => (usd(n) ? `≈${usd(n)}` : "");
+export const ESTIMATE = "an estimate: what these tokens would cost at API prices. On a subscription you pay none of it per token";
+
+/** The header's right side, as the canvas has it: `1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61`, each
+ *  number its own part (drawn bold). What needs you is the pill's to say, not these; a count of none is left out; so is the cost on a page that spends nothing. */
+export function totalsParts(t: Totals, priced = true): { n: string; words: string; hover?: string }[] {
+  const parts: { n: string; words: string; hover?: string }[] = [];
+  if (t.done) parts.push({ n: String(t.done), words: "done" });
+  if (t.working) parts.push({ n: String(t.working), words: "working" });
+  if (t.waiting) parts.push({ n: String(t.waiting), words: "waiting" });
+  if (t.tokens) parts.push({ n: kilo(t.tokens), words: "tokens" });
+  if (priced && estimate(t.usd)) parts.push({ n: estimate(t.usd), words: "", hover: ESTIMATE });
+  return parts;
+}
+export const totalsLine = (t: Totals, priced = true): string => totalsParts(t, priced).map((p) => [p.n, p.words].filter(Boolean).join(" ")).join(" · ");
+
+const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
+
+/** The colour of a run's current stage, by what the run is doing: `working` while a step (or the planner) works,
+ *  `you` when all that is left needs the person, `over` once every step is done, `drafted` at a plan not started;
+ *  "" for none of these (steps waiting on a stopped one). */
+export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): "working" | "you" | "over" | "drafted" | "" {
+  if (r.planning) return "working";
+  if (r.stage === "plan") return "drafted";
+  const steps = tasks.filter((t) => t.card && t.card.kind !== "plan");
+  if (steps.some((t) => t.state === "running" && !t.needs_you)) return "working";
+  if (steps.some((t) => t.needs_you || t.state === "yours" || t.state === "review")) return "you";
+  return steps.length && steps.every((t) => t.state === "done") ? "over" : "";
+}
+
+/** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`, `4 merged ·
+ *  check passed · 1 asks you`), at
+ *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
+export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "needs_you" | "card">[]): Stage[] {
+  const steps = tasks.filter((t) => t.card?.kind === "step");
+  const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
+  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
+    : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
+  const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
+  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done" || conflicted(t));
+  const stopped = n((t) => t.state === "came back" && !conflicted(t));
+  const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
+    ? [working ? `${working} working` : "", done ? `${done} done` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
+    : `${done} of ${steps.length} done`;
+  const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
+  const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
+    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ") || (asks ? `${asks} asks you` : ""); // the pill says who needs you
+  const at = (k: Stage["key"]): Stage["at"] => {
+    const order = ["plan", "run", "review"], i = order.indexOf(k), now = order.indexOf(r.stage);
+    return i < now ? "done" : i === now ? "now" : "next";
+  };
+  return [{ key: "plan", label: "Plan", at: at("plan"), note: plan }, { key: "run", label: "Run", at: at("run"), note: run },
+          { key: "review", label: "Review", at: at("review"), note: review }];
+}
+
+/** A step that waits, what for: `waits for “Export the visible rows”`, `… and 1 more`; "" when it waits for nothing
+ *  that is not done. */
+export function waitsFor(t: Pick<TaskX, "needs">, tasks: readonly Pick<TaskX, "id" | "title" | "state">[]): string {
+  const open = t.needs.map((id) => tasks.find((x) => x.id === id)).filter((x): x is Pick<TaskX, "id" | "title" | "state"> => Boolean(x) && x!.state !== "done");
+  if (!open.length) return "";
+  return `waits for “${open[0]!.title}”${open.length > 1 ? ` and ${open.length - 1} more` : ""}`;
+}
+
+/** A card's foot line, in ``n`` characters, as the canvas's: what it says today (``today``: its tests, its flags),
+ *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`); the time counts to now only while it works, and a card
+ *  over at no known end has none. What a waiting step waits for is its status line's
+ *  (`waitsFor`), under the card, where it has the room. A part that does not fit is left out whole, the last first; today's words are cut to the room only when alone. */
+export function footLine(t: Pick<TaskX, "card" | "state">, today: (n: number) => string, n: number, now = Date.now()): string {
+  const c = t.card;
+  if (!c) return today(n);
+  const files = c.receipt?.changed.length ?? 0;
+  const facts = [files ? `✎ ${plural(files, "file")}` : "", clock(c.ended || t.state === "running" ? lasted(c.began, c.ended, now) : null), estimate(c.usd)].filter(Boolean);
+  const head = today(Infinity), parts = [head, ...facts].filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.join(" · ").length <= n) return parts.join(" · ");
+  if (head && head.length <= n) return fitWords(parts, n);
+  return head ? today(n) : fitWords(facts, n);
+}
+
+/** The pane's Cost: the canvas's bar from a card's tokens. Reading is what it read fresh and from cache, writing
+ *  what it wrote; what it wrote to the cache is its own part. Shares in whole percents that add to 100. */
+export function costParts(u: Usage | null | undefined): { total: string; parts: { key: "reading" | "writing" | "cached"; pct: number; tokens: number }[]; line: string } | null {
+  if (!u) return null;
+  const all = u.input + u.cacheRead + u.output + u.cacheWrite;
+  if (!all) return null;
+  const raw = [["reading", u.input + u.cacheRead], ["writing", u.output], ["cached", u.cacheWrite]] as const;
+  const parts = raw.filter(([, k]) => k > 0).map(([key, tokens]) => ({ key, tokens, pct: Math.round((tokens / all) * 100) }));
+  const off = 100 - parts.reduce((a, p) => a + p.pct, 0); // rounding: the largest part takes what is over or short
+  if (off) parts.reduce((a, p) => (p.tokens > a.tokens ? p : a)).pct += off;
+  const word = { reading: "reading", writing: "writing", cached: "cache written" } as const;
+  return { total: `${kilo(u.input + u.cacheRead + u.cacheWrite)} in · ${kilo(u.output)} out`, parts,
+           line: parts.map((p) => `${word[p.key]} ${p.pct}%`).join(" · ") };
+}

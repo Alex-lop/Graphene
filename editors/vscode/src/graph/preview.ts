@@ -12,12 +12,17 @@ import realAutoFx from "../../test/fixtures/real-auto.json";
 import raceFx from "../../test/fixtures/graph-race.json";
 import sessionFx from "../../test/fixtures/session.json";
 import sessionsFx from "../../test/fixtures/sessions.json";
+import agentsFx from "../../test/fixtures/agents.json";
+import runPlanFx from "../../test/fixtures/run-plan.json";
+import runWorkingFx from "../../test/fixtures/run-working.json";
+import runReviewFx from "../../test/fixtures/run-review.json";
 import { parseState } from "../state.ts";
 import { wearTheme } from "../previewTheme.ts";
 
 const fixtures: Record<string, unknown> = { auto: autoFx, big: bigFx, empty: emptyFx, proposals: proposalsFx, running: runningFx,
   real: realAutoFx, race: raceFx, drafting: draftingFx, scope: scopeFx, workflow: workflowFx,
-  session: sessionFx, sessions: sessionsFx }; // a page of one session, and of two (test/sessions.test.ts writes them)
+  session: sessionFx, sessions: sessionsFx, // a page of one session, and of two (test/sessions.test.ts writes them)
+  agents: agentsFx, "run-plan": runPlanFx, "run-working": runWorkingFx, "run-review": runReviewFx }; // the frame's, by hand: a session's agents, a run at each stage
 const params = new URLSearchParams(location.search);
 const name = params.get("fixture") ?? "running";
 const select = params.get("select"); // `&select=greet` opens that task's details, as a click would
@@ -48,6 +53,9 @@ for (const t of state.tasks) {
     if (typeof rf.idle === "number") f.idle = rf.idle;
   }
 }
+// a fixture's `now`: the page draws at that time, so a working card reads 1:58 and not the hours since it was written
+const at = typeof raw.now === "string" ? Date.parse(raw.now) : NaN;
+if (!Number.isNaN(at)) { const real = Date.now.bind(Date), t0 = real(); Date.now = () => at + real() - t0; }
 wearTheme(params.get("theme"));
 const dir = params.get("dir");
 if (dir) document.body.dataset.dir = dir;
@@ -59,6 +67,10 @@ let saved: unknown = params.get("view") ? { view: params.get("view") } : undefin
     if (m.type === "ready") {
       window.postMessage({ type: "state", state }, "*");
       if (select) window.postMessage({ type: "select", id: select }, "*");
+      // `&tab=cost`: that tab of its pane, as a click would (a picture of each)
+      const tab = params.get("tab");
+      if (select && tab) setTimeout(() => document.querySelector<HTMLElement>(`#details button.tab[data-tab="${CSS.escape(tab)}"]`)?.click(), 300);
+      if (params.get("help")) setTimeout(() => document.getElementById("b-help")?.click(), 300); // `&help=1`: the ? overlay open
       return;
     }
     // the form and a drawn task, answered as graphene would in the plain case, so the page can be tried here

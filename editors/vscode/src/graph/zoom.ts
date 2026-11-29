@@ -18,8 +18,21 @@ export const wheelK = (k: number, deltaY: number) => zoomK(k * Math.exp(-Math.ma
  *  attempts make it taller), and the row it is cut down to when the plan is read from afar (its state's mark, its
  *  title on two lines, about 32 characters, and what is news). */
 export const CARD: Record<Level, Size> = { full: { w: 200, h: 116 }, compact: { w: 168, h: 48 } };
+/** A whole card's measures by its page: strict mode's (`CARD.full`, its 22 px tile, its foot inside the frame and one
+ *  status line under it), or a session's or a run's, the canvas's card (dev/ui/canvas.html `.node`): 216 wide (the
+ *  most a run's six columns hold whole at 1440), a 32 px tile, its title 10 px past it, its frame as tall as a one-line title and one row of chips (`frame`, the least: a longer title makes
+ *  its own card taller) and under it the line of files, time and cost on up to two lines and the room past it. */
+export type CardDims = { w: number; h: number; frame: number; sub: number; tile: number; textX: number };
+export function cardDims(page: boolean): CardDims {
+  if (!page) return { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 12 + 22 + 7 };
+  const frame = 64, sub = 40;
+  return { w: 216, h: frame + sub, frame, sub, tile: 32, textX: 10 + 32 + 10 };
+}
 /** A whole card's smallest words, in px at the drawing's own size: its files, its status, its check. */
 export const CARD_TEXT = 12;
+/** A session's or a run's page laid downward (a tab of 680 px) opens fitted to its height down to this scale, and
+ *  under it at its own size from its top card: a scroll, not cards too small to read. */
+export const DOWN_FIT = 0.8;
 /** A fit keeps whole cards down to this scale, where a card's smallest words are still drawn at 11 px: under
  *  it nobody reads them, and the plan is fitted as rows. */
 export const FULL_FROM = 11 / CARD_TEXT;
@@ -67,6 +80,43 @@ export function fitView(canvas: Size, drawing: Size, foot = 0, most = 1, least =
   const want = Math.min(most, canvas.w / Math.max(1, drawing.w), h / Math.max(1, drawing.h));
   const k = Math.max(least, want);
   return { k, tx: Math.max(0, (canvas.w - drawing.w * k) / 2), ty: Math.max(0, (h - drawing.h * k) / 2), whole: want >= least };
+}
+
+/** A session's or a run's page laid downward: whole cards fitted where they hold at DOWN_FIT or more; else the
+ *  compact cards (mark and title, no chips, no line under them) fitted whole in one screen where they read
+ *  (ROWS_FROM or more, never past their own size); else whole cards at their own size from the top (``whole`` false:
+ *  the page then opens on the card that matters). */
+export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Zoom & { level: Level; whole: boolean } {
+  const z = fitView(canvas, full, foot, 1, DOWN_FIT);
+  if (z.whole) return { level: "full", ...z };
+  const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
+  if (r.whole) return { level: "compact", ...r };
+  return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
+}
+
+/** A session's or a run's page: its frames at least this far from the window's sides and top. */
+export const EDGE = 24;
+/** With a pane open beside it, a session's or a run's page is fitted whole into the width that is left down to this:
+ *  a run of six columns fits whole beside the pane at 1440. */
+export const PANE_FIT = 0.72;
+
+/** A session's or a run's page with its pane open: the whole drawing fitted into what is left, `EDGE` clear of its
+ *  sides and top and ``foot`` of its foot, down to `PANE_FIT`; under that at `PANE_FIT`, panned so that every box of
+ *  ``keep`` (the card in hand, any card that needs you, with its badge) is whole on screen where they fit together. */
+export function paneFit(canvas: Size, drawing: Size, foot: number, keep: readonly Rect[]): Zoom & { whole: boolean } {
+  const z = fitView({ w: canvas.w - 2 * EDGE, h: canvas.h - EDGE }, drawing, foot, 1, PANE_FIT);
+  const at = { k: z.k, tx: z.tx + EDGE, ty: z.ty + EDGE };
+  if (z.whole || !keep.length) return { ...at, whole: z.whole };
+  const x = Math.min(...keep.map((b) => b.x)), y = Math.min(...keep.map((b) => b.y));
+  const box = { x, y, w: Math.max(...keep.map((b) => b.x + b.w)) - x, h: Math.max(...keep.map((b) => b.y + b.h)) - y };
+  return { ...onto(at, { w: canvas.w, h: canvas.h - foot }, drawing, box, EDGE), whole: false };
+}
+
+/** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
+ *  at (FULL_FROM), else the last: a session's or a run's page takes the canvas's room between its columns where it
+ *  can, and less of it before its cards fall to rows. */
+export function roomiest<T>(tries: readonly T[], size: (t: T) => Size, canvas: Size, foot = 0): T {
+  return tries.find((t) => fitView(canvas, size(t), foot).k >= FULL_FROM) ?? tries.at(-1)!;
 }
 
 /** How a plan opens in its pane: as whole cards where they fit at a scale they read at (``keep``: the level on

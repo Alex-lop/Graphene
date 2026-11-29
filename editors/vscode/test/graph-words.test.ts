@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as C from "../src/commands.ts";
-import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, CHANGES, commandChip, commandWord, cornerWord, CURSOR_AGENT, draftedSteps, earlier, edgeKind, editable, filesChip, fitWidth, fitWords, forkActs, forkWords, HEADER_ACTS, headerFor,
+import { runTone, actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, CHANGES, commandChip, commandWord, cornerWord, CURSOR_AGENT, draftedSteps, earlier, edgeKind, editable, filesChip, fitWidth, fitWords, forkActs, forkWords, HEADER_ACTS, headerFor,
          checkWords, heldWords, linkHint, mainAct, mayRun, newsLine, OUTSIDE, OUTSIDE_OWN, paneKey, pipeline, planningLine, provesNothing, replayLine, scopeTree, startAnswers, stopAfterPlan, stopsOf, sub, tabOrder, tokenWords, topLine,
          whatFor, whenEdit, who, writtenOf, type StateX, type TaskX } from "../src/graph/words.ts";
 import { SAY, WORDS } from "../src/state.ts";
@@ -37,6 +37,7 @@ test("the header says each number once: the stages, the cost in Run's note unles
   assert.equal(run(fx("proposals")), "", "nothing has run: no cost under Run");
   assert.equal(headerFor(fx("drafting")).goal, "CSV export of the visible rows", "a planner drawing: what it draws");
   assert.equal(headerFor(fx("empty")).goal, "Graphene", "no plan: no placeholder for a goal");
+  assert.doesNotMatch(headerFor(fx("agents")).goal, /…$/, "one session: its title whole, the header's width cuts it"); // look round 1, finding 10
   assert.match(ASK_AGENT, /Claude Code or Codex/, "the agents Graphene's hooks reach, by name");
   assert.equal(CURSOR_AGENT, "Cursor's own Agent does not plan with Graphene yet.");
   assert.deepEqual(headerFor(state).stages.map((x) => x.label), pipeline(state).map((x) => x.label));
@@ -81,6 +82,11 @@ test("the pane's key changes with the selected task, its question and its needs,
   const asked = { ...state, questions: [{ id: "q9", text: "which?", options: ["a"], default: "a", about: "farewell", asked: "" } as never] };
   assert.notEqual(paneKey(asked, "farewell", false), key);
   assert.notEqual(paneKey(state, "farewell", true), key); // a replay offers other acts
+  // a run's step merged: its card is as it was, its pane drops Merge
+  const info = { id: "r", stage: "review", planning: false, plan: { seconds: 1, steps: 2, questions: 0, error: "" }, stopAfterPlan: true, started: "", ended: "",
+                 base: "main", worktrees: 1, merged: [], check: { command: "", verdict: "", line: "" }, conflict: "" } as const;
+  const ran = { ...state, runInfo: { ...info, merged: [] } };
+  assert.notEqual(paneKey({ ...ran, runInfo: { ...info, merged: ["farewell"] } }, "farewell", false), paneKey(ran, "farewell", false));
   assert.equal(paneKey(state, null, false), "");
   assert.equal(paneKey(state, "nope", false), "");
 });
@@ -269,6 +275,7 @@ test("the files chip names the first path and counts the rest; a card with no fi
 test("an edge moves where an agent is working, is green where the work landed, and waits until then", () => {
   assert.equal(edgeKind(task("hello"), task("greet")), "run"); // done into running: the work is on its way
   assert.equal(edgeKind(task("hello"), task("bye")), "done");
+  assert.equal(edgeKind(task("hello"), { ...task("greet"), needs_you: true, card: { kind: "step" } as TaskX["card"] }), "you", "into a card that needs you: still");
   assert.equal(edgeKind(task("hello"), undefined), "done", "a landed task's edge into the goal");
   assert.equal(edgeKind(task("farewell"), undefined), "wait", "in review: nothing landed yet");
   assert.equal(edgeKind(task("logs"), task("docs")), "wait");
@@ -507,4 +514,228 @@ test("every state says what an edit does now, in the screen's words; only a fini
   assert.match(whenEdit({ state: "running" }), /next write/);
   assert.match(whenEdit({ state: "done" }), /not edited\. Send it back, from the …,/, "Send back… waits in the …, not at the foot");
   assert.equal(whenEdit({ state: "done", command: "uv run pytest -q" }), "Done: a finished task is not edited.", "a command step has no Send back… to point to");
+});
+
+// ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost ----
+import { clock, costParts, estimate, footLine, kilo, lasted, runMain, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
+
+test("a time reads as a clock: 0:42, 1:58, 1:02:03; none for no time", () => {
+  assert.equal(clock(42), "0:42");
+  assert.equal(clock(118), "1:58");
+  assert.equal(clock(3723), "1:02:03");
+  assert.equal(clock(null), "");
+  assert.equal(lasted("2026-11-28T10:00:00Z", "2026-11-28T10:01:58Z"), 118);
+  assert.equal(lasted("2026-11-28T10:00:00Z", "", Date.parse("2026-11-28T10:00:42Z")), 42, "while it works: until now");
+  assert.equal(lasted("", ""), null);
+});
+
+test("tokens read short: 940, 118k, 2.4M; a cost is an estimate and says so", () => {
+  assert.deepEqual([kilo(940), kilo(118_400), kilo(999_600), kilo(2_400_000)], ["940", "118k", "1M", "2.4M"]);
+  assert.equal(estimate(0.61), "≈$0.61");
+  assert.equal(estimate(null), "");
+});
+
+test("the header's totals, as the canvas has them; nothing for a count of none, no cost on a page that spends nothing", () => {
+  const t = { done: 1, working: 2, waiting: 2, needsYou: 0, tokens: 118_000, usd: 0.61 };
+  assert.equal(totalsLine(t), "1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61");
+  assert.equal(totalsLine({ ...t, needsYou: 2 }, false), "1 done · 2 working · 2 waiting · 118k tokens", "what needs you is the pill's");
+  assert.match(totalsParts(t).at(-1)!.hover!, /estimate.*API prices/);
+});
+
+const runStep = (id: string, state: TaskX["state"], extra: Partial<TaskX> = {}) =>
+  ({ id, title: `Step ${id}`, state, needs: [], needs_you: false, card: { kind: "step" } as TaskX["card"], ...extra }) as TaskX;
+
+test("a run's stages say each stage's time and count, at the stage the run is at", () => {
+  const info = { id: "r", stage: "run", planning: false, plan: { seconds: 42, steps: 5, questions: 1, error: "" }, stopAfterPlan: true, started: "", ended: "",
+                 base: "main", worktrees: 2, merged: [], check: { command: "", verdict: "", line: "" }, conflict: "" } as const;
+  const tasks = [runStep("a", "done"), runStep("b", "running"), runStep("c", "running"), runStep("d", "waiting"), runStep("e", "running", { needs_you: true })];
+  const st = runStages({ ...info, merged: [] }, tasks);
+  assert.deepEqual(st.map((x) => [x.label, x.at, x.note]), [["Plan", "done", "0:42 · 5 steps · 1 question"], ["Run", "now", "2 working"], ["Review", "next", ""]]);
+  assert.equal(runStages({ ...info, merged: [], stage: "plan", planning: true }, [])[0]!.note, "planning");
+  assert.equal(runStages({ ...info, merged: [], stage: "plan", plan: { ...info.plan, error: "the plan did not parse" } }, [])[0]!.note, "the plan did not parse");
+  const review = runStages({ ...info, stage: "review", merged: ["a", "b"], check: { command: "pytest", verdict: "passed", line: "" } }, tasks);
+  assert.deepEqual(review.map((x) => x.at), ["done", "done", "now"]);
+  assert.equal(review[2]!.note, "2 merged · check passed", "the pill alone says who needs you");
+  assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("e", "running", { needs_you: true })])[1]!.note, "1 done");
+  // stopped: the run stays at Run and says how many, and its header offers neither Stop nor a check of the goal
+  const stopped = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "came back")];
+  assert.equal(runStages({ ...info, merged: [] }, stopped)[1]!.note, "1 done · 2 stopped");
+  assert.equal(runMain({ ...info, merged: [], check: { command: "pytest", verdict: "", line: "" } }, stopped), null);
+  // a merge that conflicted draws its step as came back: its work is done, not stopped
+  const conflicted = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "running")];
+  assert.equal(runStages({ ...info, merged: [], conflicts: ["b"] }, conflicted)[1]!.note, "1 working");
+  assert.equal(runStages({ ...info, stage: "review", merged: ["a"], conflicts: ["b"] }, [runStep("a", "done"), runStep("b", "came back"), runStep("c", "done")])[1]!.note, "3 of 3 done");
+});
+
+test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {
+  const card = { kind: "subagent", receipt: { changed: [{ file: "a" }, { file: "b" }] }, began: "2026-11-28T10:00:00Z", ended: "2026-11-28T10:01:58Z", usd: 0.21 } as unknown as TaskX["card"];
+  const t = { card, needs: [], state: "done" } as unknown as TaskX;
+  assert.equal(footLine(t, () => "", 60), "✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, () => "pytest passed", 60), "pytest passed · ✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, () => "pytest passed", 33), "pytest passed · ✎ 2 files · 1:58", "the last part goes first");
+  const tasks = [runStep("s1", "running", { title: "Export the visible rows" }), runStep("s2", "done")];
+  const waits = { ...t, state: "waiting", needs: ["s1", "s2"] } as unknown as TaskX;
+  assert.equal(waitsFor(waits, tasks), "waits for “Export the visible rows”");
+  assert.equal(footLine(waits, () => "pytest -k export", 60), "pytest -k export · ✎ 2 files · 1:58 · ≈$0.21", "its status line says what it waits for");
+  const open = { ...card, ended: "" } as unknown as TaskX["card"], at = Date.parse("2026-11-28T10:00:42Z");
+  assert.equal(footLine({ ...t, card: open } as unknown as TaskX, () => "", 60, at), "✎ 2 files · ≈$0.21", "done at no known end: no time, not one up to now");
+  assert.equal(footLine({ ...t, card: open, state: "running" } as unknown as TaskX, () => "", 60, at), "✎ 2 files · 0:42 · ≈$0.21", "while it works: up to now");
+  assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
+});
+
+test("the Cost bar: reading, writing and what was written to the cache, in shares that add to 100", () => {
+  const c = costParts({ input: 1000, cacheRead: 40_000, cacheWrite: 2000, output: 6000 })!;
+  assert.equal(c.total, "43k in · 6k out");
+  assert.deepEqual(c.parts.map((p) => [p.key, p.pct]), [["reading", 84], ["writing", 12], ["cached", 4]]);
+  assert.equal(c.parts.reduce((a, p) => a + p.pct, 0), 100);
+  assert.equal(c.line, "reading 84% · writing 12% · cache written 4%");
+  assert.equal(costParts(null), null);
+  assert.equal(costParts({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }), null);
+});
+
+test("a run's header: its goal and its own stepper, never a session's line", () => {
+  const run = parseState(readFileSync(new URL("./fixtures/run-working.json", import.meta.url), "utf8")) as StateX;
+  const h = headerFor(run);
+  assert.equal(h.goal, "Add CSV export of the visible rows");
+  assert.equal(h.auto, "");
+  assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working", "Review"]);
+  assert.equal(totalsLine(run.totals!), "2 done · 1 working · 3 waiting · 109k tokens · ≈$0.54");
+});
+
+test("the Stop after the plan switch is set by the host's state, never by its own click", () => {
+  const main = readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8");
+  const click = main.slice(main.indexOf('pause.addEventListener("click"'), main.indexOf("});", main.indexOf('pause.addEventListener("click"')));
+  assert.match(click, /act: "stopAfterPlan"/);
+  assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
+});
+
+import { failedWords, flagsFold, flagsWords, receiptLine, topFlag } from "../src/graph/words.ts";
+import type { Receipt } from "../src/state.ts";
+
+const UTC = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() + d.getTimezoneOffset() * 60_000); }; // the clock read as UTC, whatever the machine's zone
+const run = (command: string, verdict: "passed" | "failed" | "unseen" | "none", at: string, tool = "pytest") => ({ tool, kind: "test" as const, command, verdict, why: "", at });
+
+test("a failed receipt's header says which run failed, and when: the last failure, its command cut", () => {
+  const r: Receipt = { changed: [{ file: "a.py", how: "edited", outside: false }], tests: "failed", flags: [],
+                       checks: [run("pytest tests/test_a.py", "failed", "2026-11-24T09:14:05Z"), run("node --test", "passed", "2026-11-24T09:15:00Z", "node --test"),
+                                run('uv run pytest -k "slow or fast or tiny or huge or other" -q -n auto', "failed", "2026-11-24T10:42:31Z")] };
+  assert.equal(failedWords(r, UTC), 'pytest failed (10:42: uv run pytest -k "slow or fast or tiny or huge…)');
+  assert.equal(receiptLine({ ...r, checks: r.checks.slice(0, 2) }).replace(/\(\d\d:\d\d/, "(hh:mm"), "1 file changed · pytest failed (hh:mm: pytest tests/test_a.py)");
+  // with no time recorded, the command alone; and a receipt that did not fail says its tests as a card does
+  assert.equal(failedWords({ ...r, checks: [run("pytest", "failed", "")] }), "pytest failed (pytest)");
+  assert.equal(failedWords({ ...r, tests: "passed", checks: [run("pytest", "passed", "")] }), "pytest passed");
+});
+
+test("what is worth a second look: the three kinds most worth it in the receipt's rank, each counted, then how many more", () => {
+  const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
+  const r = (...flags: Receipt["flags"]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
+  assert.equal(flagsWords(r(f("force", "git push --force origin fix"), f("hard reset"), f("test edited after it failed"), ...Array.from({ length: 30 }, () => f("delete")), f("pull request"), ...Array.from({ length: 5 }, () => f("push")))),
+               "force-pushed · ran a hard reset · edited a test after it failed · +36 more");
+  assert.equal(flagsWords(r(f("outside the folder"), f("outside the folder"), f("force", "git commit --no-verify"), f("delete"), f("delete"), f("delete"), f("push"))), "wrote outside the folder ×2 · used --force · deleted files ×3 · +1 more");
+  assert.equal(flagsWords(r(f("push"))), "pushed");
+  assert.equal(flagsWords(r()), "");
+  // the pane folds them as the header does: the first of each of those kinds, the same +N more, every row on a click
+  const many = r(...Array.from({ length: 6 }, () => f("outside the folder", "/elsewhere/a")), f("force", "git push -f"), ...Array.from({ length: 22 }, () => f("delete", "rm x")), ...Array.from({ length: 7 }, () => f("push")));
+  const fold = flagsFold(many);
+  assert.deepEqual([fold.shown.map((x) => [x.flag.kind, x.n]), fold.more, fold.folded, fold.button], [[["outside the folder", 6], ["force", 1], ["delete", 22]], 7, 33, "+7 more"]);
+  assert.ok(flagsWords(many).endsWith(fold.button));
+  assert.equal(flagsFold(r({ ...f("delete"), note: "it ran rm" }, f("delete"))).shown[0]!.note, "it ran rm · 1 more like it");
+  assert.deepEqual([flagsFold(r(f("delete"), f("delete"))).button, flagsFold(r(f("push"))).button], ["each of the 2", ""]); // nothing of another kind left, its others still folded
+});
+
+test("a run's one act in its header and a step's in its pane, as each stage has them (run fixtures)", async () => {
+  const { mainAct, runMain, stepActs, RUN_PRESS } = await import("../src/graph/words.ts");
+  const fx = (name: string) => parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")) as StateX;
+  const plan = fx("run-plan"), work = fx("run-working"), review = fx("run-review");
+  assert.deepEqual([plan, work, review].map((s) => runTone(s.runInfo!, s.tasks)), ["drafted", "working", "you"], "the stage's colour: drafted, at work, the PR asks you");
+  assert.equal(runTone(review.runInfo!, review.tasks.map((t) => ({ ...t, state: "done" as const, needs_you: false }))), "over");
+  assert.deepEqual([mainAct(plan)?.label, mainAct(plan)?.main], ["Run", true]);
+  assert.equal(runMain({ ...plan.runInfo!, planning: true }, plan.tasks)?.off, true, "nothing to run while it plans");
+  assert.equal(mainAct(work)?.label, "Stop");
+  const left = review.tasks.some((t) => t.card?.kind === "step" && t.state === "done" && !review.runInfo!.merged.includes(t.id.split("/")[1]!));
+  assert.equal(mainAct(review)?.label, left ? "Merge all" : undefined);
+  assert.equal(runMain({ ...review.runInfo!, base: "" }, review.tasks)?.act, review.runInfo!.check.verdict === "passed" ? undefined : "checkGoal", "outside git nothing merges");
+  const step = (state: string, needs_you = false) => ({ id: "r1/s2", state, needs_you, card: { kind: "step" } }) as never;
+  const at = (stage: "plan" | "run" | "review", merged: string[] = []) => ({ ...work.runInfo!, stage, merged, base: "main" });
+  assert.deepEqual(stepActs(step("came back"), at("run")).map((b) => b.act), ["retry", "resume"]);
+  assert.deepEqual(stepActs(step("came back"), { ...at("run"), unbegun: ["s2"] }).map((b) => b.act), ["retry"], "a session that never began: nothing to resume");
+  assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
+  assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
+  assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);
+  // a merge that did not go: Merge again on its card (drawn as not landed), and Merge all still counts it
+  assert.deepEqual(stepActs(step("came back"), { ...at("review"), conflicts: ["s2"] }).map((b) => [b.act, b.main]), [["merge", true]]);
+  assert.equal(runMain({ ...at("review", ["s1"]), conflicts: ["s2"] }, [step("came back")])?.act, "mergeAll");
+  // a step that left the machine (its push, its pull request) is done there: nothing of it is merged back
+  const pushed = { id: "r1/s4", state: "done", needs_you: false, leaves: true, card: { kind: "step" } } as never;
+  assert.deepEqual(stepActs(pushed, at("review")), []);
+  assert.equal(runMain({ ...at("review", ["s1", "s2", "s3"]), check: { command: "pytest", verdict: "passed", line: "" } }, [pushed]), null);
+  assert.deepEqual(stepActs(step("proposed"), at("plan")), []);
+  assert.deepEqual(stepActs(step("running"), at("run")), []);
+  for (const b of [...stepActs(step("came back"), at("run")), runMain(at("review"), [step("done")])!]) assert.ok(RUN_PRESS.includes(b.act), b.act);
+  // the whole goal's check by hand: outside git at Review, or again once it failed, in the header and on its card
+  const goal = (verdict: "" | "failed" | "passed" | "running", base = "main", stage: "run" | "review" = "review") =>
+    ({ ...work.runInfo!, stage, base, merged: ["s1", "s2"], check: { command: "uv run pytest", verdict, line: "" } });
+  const card = { id: "r1/check", state: "waiting", needs_you: false, card: { kind: "check" } } as never;
+  assert.equal(runMain(goal("", ""), [step("done")])?.act, "checkGoal", "outside git nothing merges: the check is pressed");
+  assert.equal(runMain(goal("failed"), [])?.label, "Check the goal again");
+  assert.equal(runMain(goal("passed"), []), null);
+  assert.equal(runMain(goal("running"), []), null);
+  assert.deepEqual(stepActs(card, goal("failed", "main", "run")).map((b) => b.act), ["checkGoal"], "with a step still asking you");
+  assert.deepEqual(stepActs(card, { ...goal(""), stage: "plan" }), []);
+  assert.ok(RUN_PRESS.includes("checkGoal"));
+});
+
+test("the region round a run's plan says where its agents work: a worktree each, or one at a time outside git", async () => {
+  const { machineWords } = await import("../src/graph/words.ts");
+  assert.equal(machineWords({ base: "main", worktrees: 3, stage: "run" }), "This machine · 3 worktrees, one per agent");
+  assert.equal(machineWords({ base: "main", worktrees: 1, stage: "review" }), "This machine · 1 worktree, one per agent");
+  assert.equal(machineWords({ base: "main", worktrees: 0, stage: "plan" }), "This machine · a worktree for each step");
+  assert.equal(machineWords({ base: "", worktrees: 0, stage: "run" }), "This machine · one step at a time, in the folder");
+});
+
+test("a card's badge says its flag most worth a look and how many of its kind, the rest left to its pane", () => {
+  const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
+  const r = (...flags: ReturnType<typeof f>[]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
+  assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "! deleted files ×22");
+  assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "! force-pushed");
+  assert.equal(topFlag(r()), "");
+});
+
+import { modelName, sessionLine, wordCut } from "../src/graph/words.ts";
+test("a model's chip reads short and whole, and a session card's line ends on a word with no backticks", () => {
+  assert.deepEqual(["claude-opus-4-5-20251101", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5[1m]", "claude-3-5-haiku-20241022", "claude-sonnet-4-6", "gpt-5-codex", ""].map(modelName),
+    ["opus-4.5", "opus-5.5", "fable-5.2", "haiku-5.5", "haiku-3.5", "sonnet-4.6", "gpt-5-codex", ""]);
+  assert.equal(wordCut("the most severe finding first", 20), "the most severe…");
+  assert.equal(wordCut("short", 20), "short");
+  const card = { kind: "session", says: "idle" } as never;
+  assert.equal(sessionLine({ card, state: "done", idle: null, note: "Fixed `parse()` so the most severe finding comes first" }, 40), "idle · Fixed parse() so the most severe…");
+});
+
+import { clickAsks } from "../src/graph/words.ts";
+test("a step that waits for its click says, over it, what it will do, whole: the pill on its line says it asks you", () => {
+  assert.equal(clickAsks({ title: "Push", full: "Push main to origin. Then stop." }), "Push main to origin");
+  assert.equal(clickAsks({ title: "Open a draft PR", full: "Push the branch and open a draft pull request whose body lists what each step changed and how it was checked" }),
+    "Push the branch and open a draft PR");
+  assert.equal(clickAsks({ title: "Open a draft PR", full: "" }), "Open a draft PR");
+});
+
+test("a line into a done card with no pass seen is plain; green only into a tick", () => {
+  const card = (tests: string, extra = {}) => ({ state: "done", card: { kind: "step", receipt: tests ? { tests } : null, ...extra } }) as never;
+  assert.equal(edgeKind({ state: "done" }, card("passed")), "done");
+  assert.equal(edgeKind({ state: "done" }, card("unseen")), "over");
+  assert.equal(edgeKind({ state: "done" }, card("")), "over");
+  assert.equal(edgeKind({ state: "done" }, card("", { kind: "check", says: "passed" })), "done");
+  assert.equal(edgeKind({ state: "done" }, { state: "done" }), "done", "a strict plan's line as today");
+  assert.equal(edgeKind({ state: "done" }, { state: "proposed", card: { kind: "step" } } as never), "wait", "into a drafted card: dotted and neutral");
+  assert.equal(edgeKind({ state: "done" }, { state: "proposed" }), "done", "a strict plan's, as today");
+});
+
+import { chipCommand, resultCount } from "../src/graph/words.ts";
+test("a check's chip: its runner's prefix goes first, whole words after, never a flag or a number before the ellipsis; a result is its count", () => {
+  assert.equal(chipCommand("uv run pytest -k export", 40), "pytest -k export");
+  assert.equal(chipCommand("npm test table", 40), "npm test table");
+  assert.equal(chipCommand("uv run pytest -k export -q", 15), "pytest…");
+  assert.equal(chipCommand("python -m unittest discover tests", 20), "unittest discover…");
+  assert.equal(resultCount("41 passed in 2.31s"), "41 passed");
+  assert.equal(resultCount("check passed"), "check passed");
 });

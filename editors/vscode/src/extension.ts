@@ -19,6 +19,10 @@ import { RoundsTree } from "./roundsView.ts";
 import { PlanTree } from "./tree.ts";
 import { planFolder, Session, STORE, type UI } from "./session.ts";
 import { BEFORE, Hub, PAGE } from "./sessions/hub.ts";
+import { RUN_PAGE, Runs } from "./runs/host.ts";
+import { Launcher, type Host } from "./runs/launch.ts";
+import { claudeSetting } from "./runs/planner.ts";
+import { editorHost } from "./runs/vsterm.ts";
 import * as needs from "./needsView.ts";
 import * as agents from "./agentsView.ts";
 import * as find from "./setup.ts";
@@ -64,6 +68,21 @@ export function activate(context: vscode.ExtensionContext) {
   const graph = new GraphHost(context, session);
   // strict mode is a folder that has a Graphene plan; any other folder shows its sessions, and runs no graphene
   const hub = new Hub(context);
+  const runs = new Runs(context, hub); // a run's page a reload brings back, and New run…
+  context.subscriptions.push(runs, vscode.window.registerWebviewPanelSerializer(RUN_PAGE, runs));
+  // Run and what comes after: each step a session in the editor's own terminal, the run's, its card's click that terminal
+  const runHost: Host = { ...editorHost, terminal(o) {
+    const t = editorHost.terminal(o);
+    hub.theirs.add(o.session);
+    const own = vscode.window.terminals.find((x) => (x.creationOptions as vscode.TerminalOptions).env?.GRAPHENE_SESSION === o.session);
+    if (own) hub.terminals.step(o.session, own);
+    return t;
+  } };
+  runs.host = runHost;
+  runs.launcher = new Launcher(runHost, runs.store, runs.store.dir, (r) => runs.changedRun(r), claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude")).line);
+  // ponytail: graphene.runs.claude is read at activation for the steps (the planner reads it each time); a reload takes a new one
+  context.subscriptions.push(runs.launcher);
+  void runs.restore(); // a reload mid-run brings it back
   const strict = () => (vscode.workspace.workspaceFolders ?? []).some((f) => existsSync(path.join(f.uri.fsPath, STORE)));
   let mode = "";
   const setMode = () => {
@@ -73,7 +92,7 @@ export function activate(context: vscode.ExtensionContext) {
     void vscode.commands.executeCommand("setContext", "graphene.mode", mode);
     if (mode === "sessions") hub.start(); else hub.stop();
   };
-  const home = new HomeHost(context, session, (on) => graph.sidebar(on), { hub, on: () => mode === "sessions" });
+  const home = new HomeHost(context, session, (on) => graph.sidebar(on), { hub, on: () => mode === "sessions", runs });
   // a session's page a reload brings back: the hub takes it up with the sessions it drew
   context.subscriptions.push(hub, vscode.window.registerWebviewPanelSerializer(PAGE, hub), vscode.workspace.registerTextDocumentContentProvider(BEFORE, { provideTextDocumentContent: (uri) => hub.before(uri) }));
   const bar = vscode.window.createStatusBarItem("graphene", vscode.StatusBarAlignment.Left, 50);
@@ -160,13 +179,15 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { session.folder = planFolder(); session.moved(); setMode(); if (mode === "strict") void session.refresh(); else void hub.scan(); }));
   // a folder with no plan: the status bar says its sessions, and a click opens Home, which lists them
   let counted = 0;
-  hub.onDidChange(() => {
+  const count = () => {
     if (mode !== "sessions") return;
     const n = hub.found.length, mine = ++counted;
-    // counted by reading: an older count that ends after a newer one is not written over it
-    void hub.working().then((live) => { if (mine === counted && mode === "sessions") bar.text = live ? `◆ ${live} working` : n ? `◆ ${n} session${n > 1 ? "s" : ""}` : "◆ Graphene"; });
+    // counted by reading: an older count that ends after a newer one is not written over it; a run's sessions by its steps at work
+    void hub.working().then((live) => { live += runs.working(); if (mine === counted && mode === "sessions") bar.text = live ? `◆ ${live} working` : n ? `◆ ${n} session${n > 1 ? "s" : ""}` : "◆ Graphene"; });
     bar.tooltip = "This folder's Claude Code and Codex sessions, read from their own files on this machine. Click for Graphene's Home";
-  });
+  };
+  hub.onDidChange(count);
+  runs.onDidChange(count);
 
   const taskOf = (arg: Arg): Task | undefined => {
     const id = typeof arg === "string" ? arg : arg?.task?.id ?? arg?.id;
@@ -185,6 +206,8 @@ export function activate(context: vscode.ExtensionContext) {
 
   cmd("refresh", () => session.refresh());
   cmd("home", () => vscode.commands.executeCommand("graphene.home.focus"));
+  cmd("newRun", (arg) => runs.newRun(typeof arg === "string" ? arg : undefined));
+  cmd("talkToAgent", () => hub.talkPick());
   cmd("showGraph", (arg) => (mode === "sessions" ? hub.show(typeof arg === "string" ? arg : undefined) : graph.show(taskOf(arg)?.id)));
   cmd("openCockpit", () => session.terminal("graphene watch", C.watch()));
   cmd("runReady", () => session.terminal("graphene run", C.runReady()));

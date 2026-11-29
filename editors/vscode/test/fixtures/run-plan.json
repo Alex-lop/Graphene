@@ -1,0 +1,621 @@
+{
+ "schema": 1,
+ "graphene": "",
+ "repo": "/work/app",
+ "cursor": 0,
+ "replay": null,
+ "stand_in": false,
+ "goal": "Add CSV export of the visible rows",
+ "asked": "",
+ "first": "",
+ "planner": "",
+ "executor": "",
+ "envelope": {
+  "auto": "off",
+  "budget": null,
+  "tasks": null,
+  "rounds": null,
+  "forks": null,
+  "review": "off",
+  "protected": [],
+  "readonly": [],
+  "checks": []
+ },
+ "auto": null,
+ "run": {
+  "going": true,
+  "pid": null
+ },
+ "tree": [],
+ "allows": null,
+ "drafting": null,
+ "spent": null,
+ "scoreboard": {
+  "need_you": 0,
+  "running": 2,
+  "proven": 3,
+  "total": 5
+ },
+ "width": null,
+ "questions": [
+  {
+   "id": "r1/s2/q1",
+   "text": "CSV or Excel?",
+   "default": "CSV",
+   "options": [
+    "CSV",
+    "Excel"
+   ],
+   "about": "r1/s2",
+   "kind": "question"
+  }
+ ],
+ "goals": [],
+ "tasks": [
+  {
+   "id": "r1/plan",
+   "title": "Plan",
+   "full": "Add CSV export of the visible rows",
+   "state": "done",
+   "parent": null,
+   "scope": [],
+   "needs": [],
+   "check": null,
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "5 steps · 1 question",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "r1-plan",
+    "kind": "plan",
+    "says": "done",
+    "side": "",
+    "receipt": {
+     "changed": [],
+     "checks": [],
+     "tests": "none",
+     "flags": []
+    },
+    "sent": {
+     "prompt": "Add CSV export of the visible rows",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-28T10:00:00.000Z",
+     "returned": "",
+     "file": ""
+    },
+    "usage": {
+     "input": 3000,
+     "cacheWrite": 6000,
+     "cacheRead": 14000,
+     "output": 2100
+    },
+    "usd": 0.06,
+    "began": "2026-11-28T10:00:00.000Z",
+    "ended": "2026-11-28T10:00:42.000Z"
+   }
+  },
+  {
+   "id": "r1/s1",
+   "title": "A test for the export",
+   "full": "Write tests/test_export.py: a test that exports the visible rows. Commit it.",
+   "state": "proposed",
+   "parent": null,
+   "scope": [
+    "tests/test_export.py"
+   ],
+   "needs": [],
+   "check": "uv run pytest -k export",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "step",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": {
+     "prompt": "Write tests/test_export.py: a test that exports the visible rows. Commit it.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "",
+     "returned": "",
+     "file": ""
+    },
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  },
+  {
+   "id": "r1/s2",
+   "title": "Export the visible rows",
+   "full": "In src/export/, write the rows a table shows to CSV, skipping hidden columns. Make tests/test_export.py pass. Commit.",
+   "state": "proposed",
+   "parent": null,
+   "scope": [
+    "src/export/**"
+   ],
+   "needs": [
+    "r1/s1"
+   ],
+   "check": "uv run pytest -k export",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "waits for A test for the export",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "step",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": {
+     "prompt": "In src/export/, write the rows a table shows to CSV, skipping hidden columns. Make tests/test_export.py pass. Commit.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "",
+     "returned": "",
+     "file": ""
+    },
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  },
+  {
+   "id": "r1/s3",
+   "title": "Add the Export button",
+   "full": "In web/table/, add an Export button that downloads the visible rows as CSV. Run npm test table. Commit.",
+   "state": "proposed",
+   "parent": null,
+   "scope": [
+    "web/table/**"
+   ],
+   "needs": [
+    "r1/s1"
+   ],
+   "check": "npm test table",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "waits for A test for the export",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "step",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": {
+     "prompt": "In web/table/, add an Export button that downloads the visible rows as CSV. Run npm test table. Commit.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "",
+     "returned": "",
+     "file": ""
+    },
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  },
+  {
+   "id": "r1/s4",
+   "title": "Handle an empty table",
+   "full": "An empty table exports its header only. Add the case to tests/test_export.py and src/export/empty.py. Commit.",
+   "state": "proposed",
+   "parent": null,
+   "scope": [
+    "src/export/empty.py"
+   ],
+   "needs": [
+    "r1/s2",
+    "r1/s3"
+   ],
+   "check": "uv run pytest -k empty",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "waits for Export the visible rows and Add the Export button",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "step",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": {
+     "prompt": "An empty table exports its header only. Add the case to tests/test_export.py and src/export/empty.py. Commit.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "",
+     "returned": "",
+     "file": ""
+    },
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  },
+  {
+   "id": "r1/s5",
+   "title": "Open a draft PR",
+   "full": "Push the branch and open a draft pull request whose body lists what each step changed and the checks that passed.",
+   "state": "proposed",
+   "parent": null,
+   "scope": [],
+   "needs": [
+    "r1/s4"
+   ],
+   "check": null,
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "waits for Handle an empty table",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": null,
+   "leaves": true,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "step",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": {
+     "prompt": "Push the branch and open a draft pull request whose body lists what each step changed and the checks that passed.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "",
+     "returned": "",
+     "file": ""
+    },
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  },
+  {
+   "id": "r1/check",
+   "title": "The whole goal",
+   "full": "uv run pytest && npm test",
+   "state": "proposed",
+   "parent": null,
+   "scope": [],
+   "needs": [
+    "r1/s4"
+   ],
+   "check": "uv run pytest && npm test",
+   "agent": "Claude Code",
+   "model": "",
+   "usd": null,
+   "idle": null,
+   "needs_you": false,
+   "tail": [],
+   "note": "runs once every step has landed",
+   "why": "",
+   "checkout": null,
+   "base": null,
+   "attempts": 0,
+   "offers": {},
+   "changed": [],
+   "stopped": [],
+   "outside": [],
+   "forks": [],
+   "kept": null,
+   "hollow": false,
+   "files": [],
+   "filesN": 0,
+   "touched": [],
+   "stops": [],
+   "checked": {
+    "before": null,
+    "after": null
+   },
+   "tokens": null,
+   "held": {
+    "state": "",
+    "by": ""
+   },
+   "command": "uv run pytest && npm test",
+   "leaves": false,
+   "planned": null,
+   "signoff": null,
+   "owner": "",
+   "card": {
+    "session": "",
+    "kind": "check",
+    "says": "drafted",
+    "side": "",
+    "receipt": null,
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
+   }
+  }
+ ],
+ "edges": [
+  [
+   "r1/plan",
+   "r1/s1",
+   "needs"
+  ],
+  [
+   "r1/s1",
+   "r1/s2",
+   "needs"
+  ],
+  [
+   "r1/s1",
+   "r1/s3",
+   "needs"
+  ],
+  [
+   "r1/s2",
+   "r1/s4",
+   "needs"
+  ],
+  [
+   "r1/s3",
+   "r1/s4",
+   "needs"
+  ],
+  [
+   "r1/s4",
+   "r1/s5",
+   "needs"
+  ],
+  [
+   "r1/s4",
+   "r1/check",
+   "needs"
+  ]
+ ],
+ "news": [],
+ "sessions": [],
+ "runInfo": {
+  "id": "r1",
+  "stage": "plan",
+  "planning": false,
+  "plan": {
+   "seconds": 42,
+   "steps": 5,
+   "questions": 1,
+   "error": ""
+  },
+  "stopAfterPlan": true,
+  "started": "",
+  "ended": "",
+  "base": "main",
+  "worktrees": 2,
+  "merged": [],
+  "check": {
+   "command": "uv run pytest && npm test",
+   "verdict": "",
+   "line": ""
+  },
+  "conflict": ""
+ },
+ "totals": {
+  "done": 1,
+  "working": 0,
+  "waiting": 0,
+  "needsYou": 0,
+  "tokens": 27300,
+  "usd": 0.06
+ }
+}

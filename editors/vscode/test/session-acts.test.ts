@@ -16,6 +16,7 @@ test("a page's message is an act it knows, about a card or a session it draws, a
   assert.deepEqual(checkPage({ type: "act", act: "takeOff", id: session.id }, s), { type: "act", act: "takeOff", id: session.id });
   assert.deepEqual(checkPage({ type: "act", act: "addSession", id: "anything" }, s), { type: "act", act: "addSession", id: "" });
   assert.deepEqual(checkPage({ type: "act", act: "replay" }, null), { type: "act", act: "replay", id: "" });
+  assert.deepEqual(checkPage({ type: "act", act: "newRun", id: "x" }, null), { type: "act", act: "newRun", id: "" }, "New run…, from an empty page");
   assert.deepEqual(checkPage({ type: "act", act: "openFile", id: card.id, file: card.changed[0] }, s), { type: "act", act: "openFile", id: card.id, file: card.changed[0] });
   for (const bad of [null, "terminal", {}, { type: "act" }, { type: "act", act: "start", id: "" }, { type: "act", act: "run", id: card.id },
                      { type: "act", act: "terminal", id: "no such card" }, { type: "act", act: "resume", id: card.id }, { type: "act", act: "takeOff", id: "" },
@@ -24,6 +25,12 @@ test("a page's message is an act it knows, about a card or a session it draws, a
     assert.equal(checkPage(bad, s), null, JSON.stringify(bad));
   }
   assert.equal(checkPage({ type: "act", act: "terminal", id: card.id }, null), null); // nothing drawn yet: nothing to act on
+  // talk: only an agent's card has a conversation of its own to talk to
+  const one = parseState(readFileSync(new URL("./fixtures/session.json", import.meta.url), "utf8"));
+  const agent = one.tasks.find((t) => t.card?.kind === "subagent")!, request = one.tasks.find((t) => t.card?.kind === "request")!;
+  assert.deepEqual(checkPage({ type: "act", act: "talk", id: agent.id }, one), { type: "act", act: "talk", id: agent.id });
+  assert.equal(checkPage({ type: "act", act: "talk", id: request.id }, one), null);
+  assert.equal(checkPage({ type: "act", act: "talk", id: one.sessions![0]!.id }, one), null);
 });
 
 test("a session gets a page when it begins or writes while the window is open, once, and never for what was there before", () => {

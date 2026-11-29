@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { curve, curveHits, layout, modeFor, order, ranks, rounded, route, routeDown, spread, step, type Edge } from "../src/layout.ts";
+import { curve, curveHits, layout, lineUnder, modeFor, order, ranks, rounded, route, routeDown, spread, step, trunk, type Edge } from "../src/layout.ts";
 import { parseState } from "../src/state.ts";
+import { cutWhole } from "../src/graph/marks.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8");
 
@@ -273,4 +274,86 @@ test("a curve that would pass behind a card between its two ends is found, so it
   assert.equal(curveHits(100, 94, 332, 320, true, [card(464, 160)]), false);
   // along a card's very edge is not through it
   assert.equal(curveHits(0, 117, 500, 117, false, [card(100, 0)]), false);
+});
+
+test("centred, a pair of parallel steps stands one above the axis and one below, three with the middle on it, and a lone step on it", () => {
+  const b = (id: string) => ({ id, band: "" });
+  const mid = (l: ReturnType<typeof layout>, id: string) => l.boxes[id]!.y + 20;
+  const pair = layout(["a", "b", "c", "d"].map(b), [["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"]], { boxH: 40, port: 20, centre: true });
+  assert.equal(mid(pair, "a"), pair.axis);
+  assert.equal(mid(pair, "d"), pair.axis);
+  assert.equal((mid(pair, "b") + mid(pair, "c")) / 2, pair.axis);
+  assert.ok(mid(pair, "b") < pair.axis! && mid(pair, "c") > pair.axis!);
+  const three = layout(["a", "b", "c", "d"].map(b), [["a", "b"], ["a", "c"], ["a", "d"]], { boxH: 40, port: 20, centre: true });
+  assert.deepEqual(["b", "c", "d"].map((id) => mid(three, id) - three.axis!).map(Math.sign), [-1, 0, 1]);
+  assert.equal(Math.min(...Object.values(three.boxes).map((p) => p.y)), 16); // the top pad, no dead third
+  assert.equal(three.height, Math.max(...Object.values(three.boxes).map((p) => p.y + p.h)) + 16);
+});
+
+test("without centre, a layout is as it was: no axis, the first of a column at the top", () => {
+  const lay = layout([{ id: "a", band: "" }, { id: "b", band: "" }, { id: "c", band: "" }], [["a", "b"], ["a", "c"]], { boxH: 40 });
+  assert.equal(lay.axis, undefined);
+  assert.equal(lay.boxes.a!.y, lay.boxes.b!.y);
+});
+
+test("a fan of more than four stands in columns of four, top to bottom, each centred on the axis", () => {
+  const kids = Array.from({ length: 8 }, (_, i) => `k${i}`);
+  const lay = layout([{ id: "p", band: "" }, ...kids.map((id) => ({ id, band: "" }))], kids.map((k) => ["p", k] as Edge),
+                     { boxW: 100, boxH: 40, gapX: 50, port: 20, fan: 4, centre: true });
+  const xs = [...new Set(kids.map((k) => lay.boxes[k]!.x))];
+  assert.equal(xs.length, 2);
+  assert.equal(xs[1]! - xs[0]!, 150);
+  assert.deepEqual(kids.map((k) => lay.boxes[k]!.x === xs[0]), [true, true, true, true, false, false, false, false]);
+  assert.equal(lay.boxes.p!.y + 20, lay.axis);
+  assert.ok(kids.slice(0, 4).every((k, i, a) => i === 0 || lay.boxes[k]!.y > lay.boxes[a[i - 1]!]!.y));
+  const four = layout([{ id: "p", band: "" }, ...kids.slice(0, 4).map((id) => ({ id, band: "" }))], kids.slice(0, 4).map((k) => ["p", k] as Edge), { fan: 4 });
+  assert.equal(new Set(kids.slice(0, 4).map((k) => four.boxes[k]!.x)).size, 1);
+});
+
+test("a fan's line runs on one trunk a column: into its first column by a short elbow, into a later one over the fan's top", () => {
+  assert.deepEqual(trunk(100, 50, 164, 90, 164, 10), [[100, 50], [140, 50], [140, 90], [164, 90]]);
+  assert.deepEqual(trunk(100, 50, 428, 30, 164, 10), [[100, 50], [140, 50], [140, 10], [404, 10], [404, 30], [428, 30]]);
+  // every line into one column shares its trunk's x
+  const into = [20, 60, 100].map((y) => trunk(100, 50, 428, y, 164, 10)[4]![0]);
+  assert.deepEqual(into, [404, 404, 404]);
+});
+
+test("a box with room over it for a badge stands that far under the box above it, and centred its port stays on the axis", () => {
+  const b = (id: string, above?: number) => ({ id, band: "", ...(above ? { above } : {}) });
+  const lay = layout([b("a"), b("b"), b("c", 30)], [["a", "b"], ["a", "c"]], { boxH: 40, gapY: 12 });
+  assert.equal(lay.boxes.c!.y - (lay.boxes.b!.y + 40), 12 + 30);
+  assert.equal(lay.boxes.c!.h, 40);
+  const top = layout([b("a", 30), b("b")], [["a", "b"]], { boxH: 40, port: 20, centre: true });
+  assert.equal(top.boxes.a!.y, 16 + 30); // its badge under the top pad, not over it
+  assert.equal(top.boxes.a!.y + 20, top.axis);
+  assert.equal(top.boxes.b!.y + 20, top.axis);
+  const down = layout([b("a"), b("b", 30)], [["a", "b"]], { boxH: 40, down: true, width: 400 });
+  assert.equal(down.boxes.b!.y - (down.boxes.a!.y + 40), 44 + 30);
+});
+
+test("the line under a canvas card wraps on words onto two lines and never drops a fact; what it is doing gives way first", () => {
+  const width = (s: string) => s.length * 6; // 6 px a character
+  const facts = "2 files · 1:58 · ≈$0.21";
+  assert.deepEqual(lineUnder(() => "", facts, 240, width), [facts]);
+  const head = (n: number) => cutWhole("Editing src/export/csv.py and its test in tests/export", n);
+  const two = lineUnder(head, facts, 150, width);
+  assert.equal(two.length, 2, JSON.stringify(two));
+  assert.ok(two.every((l) => width(l) <= 150), "no wider than its card");
+  assert.equal(two[1], facts, "the facts one group on their own line");
+  assert.match(two[0]!, /^Editing .*…$/, "what it is doing on one line, ended on a word");
+  assert.ok(two.every((l) => !/^·|·$/.test(l.trim())), "no dot at a line's start or end");
+  assert.deepEqual(lineUnder(() => "", facts, 90, width), ["2 files · 1:58", "≈$0.21"], "too narrow for its facts: broken only at a dot");
+  const waits = lineUnder(() => "waits for “Export the visible rows” and 1 more", "", 300, width);
+  assert.deepEqual(waits, ["waits for “Export the visible rows” and 1 more"]);
+});
+
+test("a fan's columns share one row pitch with their tops in line, a badge over one card and none over its neighbour", () => {
+  const kids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const boxes = [{ id: "p", band: "" }, ...kids.map((id) => ({ id, band: "", ...(id === "f" || id === "c" ? { above: 30 } : {}) }))];
+  const l = layout(boxes, kids.map((k) => ["p", k] as Edge), { boxW: 100, boxH: 40, gapX: 50, gapY: 16, fan: 4 });
+  for (const [x, y] of [["a", "e"], ["b", "f"], ["c", "g"], ["d", "h"]] as const) assert.equal(l.boxes[x]!.y, l.boxes[y]!.y, `${x} and ${y} share a top`);
+  const pitch = (k: string, m: string) => l.boxes[m]!.y - l.boxes[k]!.y;
+  assert.equal(pitch("a", "b"), pitch("e", "f"));
+  assert.equal(pitch("b", "c"), pitch("f", "g"));
+  assert.ok(pitch("b", "c") >= 40 + 30 + 16, "room for the badge over c and the gap under b");
 });

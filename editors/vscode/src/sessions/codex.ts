@@ -26,6 +26,16 @@ export function codexLine(line: string): Ev[] {
   }
   if (type === "event_msg" && kind === "task_complete") return [{ k: "end", at, side: "" }];
   if (type === "event_msg" && kind === "turn_aborted") return [{ k: "stop", at, side: "" }];
+  // a model call's tokens: its own (`last_token_usage`), counted once by the session's running total, which only grows.
+  // Codex's input counts its cached part; a card's does not
+  if (type === "event_msg" && kind === "token_count") {
+    const info = obj(p.info), u = obj(info.last_token_usage), n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    const total = n(obj(info.total_token_usage).total_tokens);
+    if (!total || !("output_tokens" in u)) return [];
+    const cached = n(u.cached_input_tokens);
+    return [{ k: "use", at, side: "", msg: `total ${total}`, model: "", hour: 0, fast: false,
+              usage: { input: Math.max(0, n(u.input_tokens) - cached), cacheWrite: n(u.cache_write_input_tokens), cacheRead: cached, output: n(u.output_tokens) } }];
+  }
   // a subagent launched: the call names it; Codex says its end nowhere in this file
   if (type === "response_item" && kind === "function_call" && str(p.name) === "spawn_agent" && str(p.call_id)) {
     const args = json(str(p.arguments)) ?? {};

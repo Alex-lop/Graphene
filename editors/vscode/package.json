@@ -1,8 +1,8 @@
 {
   "name": "graphene-vscode",
   "displayName": "Graphene",
-  "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Nothing to set up.",
-  "version": "0.11.0",
+  "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Or type a goal: New run… has Claude Code plan it, draws the plan and runs each step as a session. Nothing to set up.",
+  "version": "0.12.0",
   "publisher": "alex-lop",
   "license": "Apache-2.0",
   "repository": {
@@ -43,7 +43,8 @@
   },
   "activationEvents": [
     "onStartupFinished",
-    "onWebviewPanel:graphene.sessionPage"
+    "onWebviewPanel:graphene.sessionPage",
+    "onWebviewPanel:graphene.runPage"
   ],
   "contributes": {
     "viewsContainers": {
@@ -185,6 +186,11 @@
         "icon": "$(screen-full)"
       },
       {
+        "command": "graphene.newRun",
+        "title": "Graphene: New Run…",
+        "icon": "$(play)"
+      },
+      {
         "command": "graphene.openCockpit",
         "title": "Graphene: Open Cockpit",
         "icon": "$(terminal)"
@@ -311,6 +317,11 @@
         "command": "graphene.diffWithAgent",
         "title": "Graphene: Compare with the Agent's Copy",
         "icon": "$(diff)"
+      },
+      {
+        "command": "graphene.talkToAgent",
+        "title": "Graphene: Talk to an Agent…",
+        "icon": "$(comment-discussion)"
       }
     ],
     "menus": {
@@ -398,6 +409,10 @@
         {
           "command": "graphene.diffWithAgent",
           "when": "config.graphene.advanced && graphene.mode == strict"
+        },
+        {
+          "command": "graphene.talkToAgent",
+          "when": "graphene.mode == sessions"
         },
         {
           "command": "graphene.watchDemo",
@@ -607,15 +622,15 @@
       {
         "id": "start",
         "title": "Get started with Graphene",
-        "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed.",
+        "description": "Start Claude Code or Codex as you always do, and Graphene draws the session as a graph: what it is doing, what it changed and whether its tests passed. Or type a goal: New run… has Claude Code plan it, draws the plan and runs each step as a session.",
         "steps": [
           {
             "id": "session",
             "title": "Start your agent",
-            "description": "Start Claude Code or Codex in this folder, the way you always do. A page opens beside your file and draws the session: a card for each request, task and subagent, its terminal on a click, and a receipt when it finishes. Nothing to install or set up; with no session yet, the page replays a recorded one.\n[Open the Graph](command:graphene.showGraph)",
+            "description": "Start Claude Code or Codex in this folder, the way you always do. A page opens beside your file and draws the session: a card for each request, task and subagent, its terminal on a click, and a receipt when it finishes. Nothing to install or set up; with no session yet, the page replays a recorded one. Or choose New run… on Home and type a goal: Claude Code plans it, the page draws the plan, and Run starts its steps.\n[Open the Graph](command:graphene.showGraph)",
             "media": {
               "image": "media/session.png",
-              "altText": "Home listing the folder's session, and the session's page: four cards joined by curved lines, the request with its files and a ticked test at its foot, the two subagents it started, and a follow-up"
+              "altText": "Home listing the folder's session, and the session's page laid top to bottom: the request with its files and a ticked test, the two subagents it launched side by side, each with what it found, and the follow-up, each card with its time and cost"
             },
             "completionEvents": [
               "onCommand:graphene.showGraph"
@@ -715,6 +730,12 @@
           "type": "boolean",
           "default": false,
           "description": "In strict mode (a folder with a Graphene plan), show the advanced views (Needs You, Agents, Plan, Rounds) and every Graphene command in the Command Palette. Off, Home and the graph do it all."
+        },
+        "graphene.runs.claude": {
+          "type": "string",
+          "default": "claude",
+          "description": "The command a run starts Claude Code with: its planner and each step's session. Flags after it are passed on (`claude --model sonnet`); a wrapper of your own works too. The planner always plans in plan mode; each step runs in the permission mode this command gives it. Only your own settings set it, never a folder's.",
+          "scope": "machine"
         },
         "graphene.graph.openOnStart": {
           "type": "boolean",

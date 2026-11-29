@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -238,4 +238,58 @@ test("the keys' list says each key the zoom answers", () => {
   assert.ok(keys.includes("+"), "+ still draws a task");
   assert.match(KEYS.find(([k]) => k === "wheel · drag")![1], /pinch/);
   assert.doesNotMatch(KEYS.map(([, what]) => what).join("\n"), /title alone/, "a row is its mark and its title, and far out its mark alone");
+});
+
+test("a session's or a run's page takes the roomiest layout the canvas still holds as whole cards, else the tightest", () => {
+  const canvas = { w: 1440, h: 800 }, size = (w: number) => ({ w, h: 400 });
+  assert.equal(roomiest([1700, 1560, 1500], size, canvas), 1560); // 1440 / 1560 = 0.923, over FULL_FROM
+  assert.equal(roomiest([1700, 1650], size, canvas), 1650);
+  assert.equal(roomiest([1200, 1000], size, canvas), 1200);
+});
+
+test("a session's or a run's page laid downward opens fitted to its height at 80% or more, else at its own size", () => {
+  const canvas = { w: 680, h: 846 }; // 900 less a 54 px header; the foot of 46 px
+  assert.equal(fitView(canvas, { w: 600, h: 900 }, 46, 1, DOWN_FIT).whole, true); // 800 / 900 = 0.89
+  assert.equal(fitView(canvas, { w: 600, h: 1100 }, 46, 1, DOWN_FIT).whole, false); // 0.73: a scroll from the top
+  assert.ok(DOWN_FIT < FULL_FROM);
+});
+
+test("a card's measures by its page: strict mode keeps today's, a session's or a run's page draws the canvas's card", () => {
+  assert.deepEqual(cardDims(false), { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 41 });
+  assert.deepEqual(CARD.full, { w: 200, h: 116 });
+  const c = cardDims(true);
+  assert.equal(c.w, 216, "about 23 characters of a 13 px title on one line");
+  assert.equal(c.tile, 32);
+  assert.equal(c.frame, 64, "a one-line title and one row of chips");
+  assert.equal(c.h, c.frame + c.sub);
+  assert.ok(c.sub >= 6 + 2 * 14, "room for the line under it on two lines");
+  assert.ok(c.textX >= 10 + c.tile + 10, "the chips and the title indented past the tile");
+});
+
+test("laid downward at 680, a page whose whole cards would fit only under 80% opens as its compact cards in one screen", () => {
+  const tab = { w: 680, h: 790 }, foot = 56;
+  const small = downFit(tab, { w: 400, h: 600 }, () => { throw new Error("rows not asked for"); }, foot);
+  assert.equal(small.level, "full");
+  assert.ok(small.whole && small.k === 1);
+  const run = downFit(tab, { w: 600, h: 1300 }, () => ({ w: 420, h: 640 }), foot); // 734 / 1300 is about 56%: rows
+  assert.equal(run.level, "compact");
+  assert.ok(run.whole && run.k <= 1 && run.k >= ROWS_FROM);
+  assert.ok(run.ty + 640 * run.k <= tab.h - foot, "the whole page clear of the legend's plate");
+  const huge = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot); // too many even as rows: whole cards from the top
+  assert.deepEqual([huge.level, huge.k, huge.ty, huge.whole], ["full", 1, 0, false]);
+});
+
+test("with its pane open a page is refitted whole into the width left, 24 px clear, down to 72%; under that the card in hand and the one that needs you are whole", () => {
+  const left = { w: 1100, h: 820 }, foot = 56;
+  const fits = paneFit(left, { w: 1000, h: 500 }, foot, []);
+  assert.ok(fits.whole && fits.k <= 1 && fits.k >= PANE_FIT);
+  assert.ok(fits.tx >= EDGE && fits.tx + 1000 * fits.k <= left.w - EDGE + 1e-9, "24 px clear of either side");
+  const wide = { w: 1500, h: 460 }, chosen = { x: 300, y: 100, w: 208, h: 120 }, needs = { x: 1250, y: 120, w: 208, h: 100 };
+  const z = paneFit(left, wide, foot, [chosen, needs]);
+  assert.equal(z.whole, false);
+  assert.equal(z.k, PANE_FIT);
+  for (const b of [chosen, needs]) {
+    assert.ok(b.x * z.k + z.tx >= EDGE - 1e-9 && (b.x + b.w) * z.k + z.tx <= left.w - EDGE + 1e-9, `${b.x} whole across`);
+    assert.ok(b.y * z.k + z.ty >= 0 && (b.y + b.h) * z.k + z.ty <= left.h - foot, `${b.x} whole down`);
+  }
 });

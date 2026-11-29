@@ -1,7 +1,7 @@
 // The sessions' host (src/sessions/hub.ts) against a stand-in for the vscode module and session files in a scratch
 // home: which sessions get a page by themselves, where it opens, what a reload brings back.
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -22,6 +22,7 @@ export class TabInputWebview { constructor(viewType) { this.viewType = viewType;
 export const tabs = { front: undefined, active: 1, all: [] };
 export const window = { createWebviewPanel(type, title, show) { const p = new Panel(type, title, show); panels.push(p); return p; },
   showInformationMessage() { return Promise.resolve(undefined); }, showErrorMessage() { return Promise.resolve(undefined); }, terminals: [],
+  createTerminal(o) { const t = { ...o, typed: [], show() {}, sendText(s) { t.typed.push(s); } }; window.terminals.push(t); return t; },
   tabGroups: { get activeTabGroup() { return { activeTab: tabs.front, viewColumn: tabs.active }; }, get all() { return [{ tabs: tabs.all }]; } } };
 export const Uri = { joinPath(...p) { return { fsPath: p.join("/") }; } };
 export class ThemeIcon {}
@@ -38,6 +39,7 @@ const vscode = await import("vscode") as unknown as {
   tabs: { front: unknown; active: number; all: { input: unknown }[] }; workspace: { workspaceFolders: unknown[]; settings: Record<string, unknown> } };
 const { Hub, PAGE } = await import("../src/sessions/hub.ts");
 const { encoded } = await import("../src/sessions/find.ts");
+const { forkLines } = await import("../src/sessions/fork.ts");
 
 const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "graphene-hub-"))), folder = path.join(home, "work", "app");
 process.env.CLAUDE_CONFIG_DIR = path.join(home, "claude");
@@ -193,5 +195,36 @@ test("Home's glance at a long session proves nothing from a question its start l
   for (const p of [...vscode.panels]) close(p); // no page follows it: Home reads it at a glance
   const [row] = await h.list();
   assert.equal(row!.status, "working");
+  h.stop();
+});
+
+test("Talk to this agent opens its conversation in a terminal and no page for the copy it is taken up from", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const fixture = (name: string, to: string) => writeFileSync(to, readFileSync(new URL(`./fixtures/sessions/${name}`, import.meta.url), "utf8").replaceAll('"/work/app"', JSON.stringify(folder)));
+  fixture("subagents.jsonl", file("talk")); // a session with an agent whose note names its call, in this folder
+  mkdirSync(path.join(dir, "talk", "subagents"), { recursive: true });
+  fixture("subagents/subagents/agent-aaa111.meta.json", path.join(dir, "talk", "subagents", "agent-aaa111.meta.json"));
+  fixture("agent-talk.jsonl", path.join(dir, "talk", "subagents", "agent-aaa111.jsonl")); // its conversation, with the uuids a fork keeps
+  // and long: megabytes more of it, more than one write's worth
+  appendFileSync(path.join(dir, "talk", "subagents", "agent-aaa111.jsonl"), Array.from({ length: 3000 }, (_, i) => JSON.stringify({ parentUuid: `f-${i}`, uuid: `f-${i + 1}`, isSidechain: true, agentId: "ddd444", type: "assistant", cwd: folder, message: { role: "assistant", content: [{ type: "text", text: "x".repeat(800) }] } })).join("\n") + "\n");
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  await h.show(file("talk"));
+  const page = h.pages[0]!;
+  await page.refresh(new Map(), true);
+  const agent = page.drawn!.tasks.find((t) => t.title === "Review the parser")!;
+  (vscode.panels[0]!.webview as unknown as { h: (m: unknown) => void }).h({ type: "act", act: "talk", id: agent.id });
+  const terminals = (vscode as unknown as { window: { terminals: { typed: string[] }[] } }).window.terminals, before = terminals.length;
+  for (let i = 0; i < 200 && terminals.length === before; i++) await settle(); // its terminal opens once the copy is written
+  const forks = readdirSync(dir).filter((f) => f.endsWith(".jsonl") && f !== "talk.jsonl");
+  assert.equal(forks.length, 1, "its conversation, copied into a new session");
+  const id = forks[0]!.replace(/\.jsonl$/, ""), agentFile = path.join(dir, "talk", "subagents", "agent-aaa111.jsonl");
+  assert.equal(readFileSync(path.join(dir, forks[0]!), "utf8"), `${forkLines(readFileSync(agentFile, "utf8").split("\n"), id).join("\n")}\n`, "read and written a line at a time, the same lines");
+  assert.equal(statSync(path.join(dir, forks[0]!)).mode & 0o777, 0o600, "readable by its owner only, as Claude Code's own session files");
+  const term = terminals.at(-1)!;
+  assert.deepEqual(term.typed, [`command claude --resume ${id}`]); // as a run starts it: past a shell function called claude
+  await h.scan(); await settle();
+  assert.equal(vscode.panels.length, 1, "no page of its own for the copy: the person has it in the terminal");
   h.stop();
 });

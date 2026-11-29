@@ -102,7 +102,8 @@ export type FlagKind = "push" | "pull request" | "delete" | "force" | "hard rese
   | "outside the folder";
 export interface Flag { kind: FlagKind; line: string; note: string; guess: boolean }
 export type Tests = "passed" | "failed" | "none" | "unseen";
-export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; flags: Flag[] }
+/** `wrote`: commands that change files with no tool call to show which (`git cherry-pick`, `sed -i`), when any ran. */
+export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; flags: Flag[]; wrote?: string[] }
 
 /** What git says of a session's folder since the session was first seen. `noted`: its HEAD and dirty files were
  *  noted then (a session Graphene did not see begin has no such note, and nothing is claimed of it). `compared`:
@@ -110,18 +111,68 @@ export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; fl
  *  how many commits that touch the folder HEAD has now and did not have then. `dropped`: how many it had then and
  *  does not have now (a reset, or another branch). `unexplained`: the files that changed with no tool call of the session's that wrote
  *  them. */
-export interface GitFacts { noted: boolean; compared: boolean; commits: number; dropped: number; unexplained: string[] }
+export interface GitFacts { noted: boolean; compared: boolean; commits: number; dropped: number; unexplained: string[];
+  /** The commits themselves, oldest first, as git's log says them (sessions/git.ts `Logged`): read by the snapshot for
+   *  its commit cards, and not carried to the page (absent once parsed). `since`: when the note was taken (ISO), where
+   *  the log begins: a commit made before it is not in the log and was not reset away for that. */
+  log?: { sha: string; at: string; subject: string }[]; since?: string }
 
 /** A card that comes from a session's own file (sessions/), not from a plan. `says`: its state in a session's
  *  words (working, needs you, idle, done, interrupted, failed, not started), which the plan's `state` only
  *  approximates. `side`: a subagent's id, whose own transcript is the card's terminal view. */
 export interface Card {
   session: string;
-  kind: "request" | "task" | "step" | "subagent" | "workflow" | "earlier";
+  /** `plan`: a run's planning session; `check`: the whole goal's check; `commit`: a commit of the session's. */
+  kind: "request" | "task" | "step" | "subagent" | "workflow" | "earlier" | "plan" | "check" | "commit";
   says: string;
   side: string;
   /** What it did, after the fact; null for a card with no work of its own to read (a plan's step). */
   receipt: Receipt | null;
+  /** What it was sent, word for word: an agent's prompt, a step's, the person's own request. Null: nothing known. */
+  sent: Sent | null;
+  /** The tokens its own transcript counts (an agent's from its own file), and what they would cost on the API:
+   *  an estimate (sessions/prices.ts), said to be one wherever it shows. Null: its file says none. */
+  usage: Usage | null;
+  usd: number | null;
+  /** When its work began and ended, ISO; "" when not known, or not over. */
+  began: string;
+  ended: string;
+}
+
+/** What a card was sent and what came back. `prompt`: the exact text, whole. `type`, `model`, `effort`,
+ *  `background`: as the launching call and the agent's own .meta.json say them ("" where neither does). `by`: the
+ *  id of the card that launched it ("" for a request the person typed); `at`: when. `returned`: its final
+ *  message, whole ("" while it works). `file`: its own transcript on disk ("" when none was found). */
+export interface Sent { prompt: string; type: string; model: string; effort: string; background: boolean; by: string; at: string; returned: string; file: string }
+
+/** Tokens, as a transcript's assistant lines count them (message.usage), summed. */
+export interface Usage { input: number; cacheWrite: number; cacheRead: number; output: number }
+export const tokensOf = (u: Usage | null | undefined): number => (u ? u.input + u.cacheWrite + u.cacheRead + u.output : 0);
+
+/** A page's totals, for its header's right side: cards by what they say, tokens, and the estimate of their cost. */
+export interface Totals { done: number; working: number; waiting: number; needsYou: number; tokens: number; usd: number | null }
+
+/** A run's header (runs/): the stage it is at and what each stage has to say, as the canvas's stepper shows them.
+ *  `plan.seconds`: how long planning took (null while it plans, `planning`); `plan.error`: a plan that did not
+ *  parse, in one line. `base`: the branch the run started from ("" outside git). `merged`: the steps whose work is
+ *  back on it. `check`: the whole goal's check, run once after the merges. `conflict`: a merge that did not go, in one line. */
+export interface RunInfo {
+  id: string;
+  stage: "plan" | "run" | "review";
+  planning: boolean;
+  plan: { seconds: number | null; steps: number; questions: number; error: string };
+  stopAfterPlan: boolean;
+  started: string;
+  ended: string;
+  base: string;
+  worktrees: number;
+  merged: string[];
+  check: { command: string; verdict: "passed" | "failed" | "running" | ""; line: string };
+  conflict: string;
+  /** The steps whose merge did not go (each says so on its card and is offered Merge again); [] when none. */
+  conflicts?: string[];
+  /** The steps whose session never began (no line from it): nothing to resume, so Retry alone; [] when none. */
+  unbegun?: string[];
 }
 
 /** A session on a page: one agent conversation, as Claude Code or Codex records it on disk. `status`: needs you
@@ -166,6 +217,8 @@ export interface Question {
   options: string[];
   about: string | null;
   kind: string;
+  /** A run's question answered on its page; an open question has none. */
+  answer?: string;
 }
 
 export interface Envelope {
@@ -251,6 +304,9 @@ export interface State {
   /** The sessions this page draws, when its source is their files and not a plan (sessions/): each a band of
    *  cards. Absent for a plan. */
   sessions?: SessionInfo[];
+  /** The page's totals (a session page and a run's alike), and a run's header when the page draws a run. */
+  totals?: Totals;
+  runInfo?: RunInfo;
 }
 
 type Raw = Record<string, unknown>;
@@ -303,15 +359,45 @@ export function parseTask(r: Raw): Task {
   };
 }
 
-const KINDS: readonly Card["kind"][] = ["request", "task", "step", "subagent", "workflow", "earlier"];
+const KINDS: readonly Card["kind"][] = ["request", "task", "step", "subagent", "workflow", "earlier", "plan", "check", "commit"];
 
 function parseCard(r: Raw): Card {
-  const kind = str(r.kind) as Card["kind"];
-  return { session: str(r.session), kind: KINDS.includes(kind) ? kind : "request", says: str(r.says), side: str(r.side), receipt: parseReceipt(r.receipt) };
+  const kind = str(r.kind) as Card["kind"], sent = r.sent && typeof r.sent === "object" ? obj(r.sent) : null;
+  return { session: str(r.session), kind: KINDS.includes(kind) ? kind : "request", says: str(r.says), side: str(r.side), receipt: parseReceipt(r.receipt),
+           sent: sent && { prompt: str(sent.prompt), type: str(sent.type), model: str(sent.model), effort: str(sent.effort), background: bool(sent.background),
+                           by: str(sent.by), at: str(sent.at), returned: str(sent.returned), file: str(sent.file) },
+           usage: parseUsage(r.usage), usd: num(r.usd), began: str(r.began), ended: str(r.ended) };
+}
+
+function parseUsage(v: unknown): Usage | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const u = v as Raw;
+  return { input: int(u.input, 0), cacheWrite: int(u.cacheWrite, 0), cacheRead: int(u.cacheRead, 0), output: int(u.output, 0) };
+}
+
+function parseTotals(v: unknown): Totals | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const t = v as Raw;
+  return { done: int(t.done, 0), working: int(t.working, 0), waiting: int(t.waiting, 0), needsYou: int(t.needsYou, 0), tokens: int(t.tokens, 0), usd: num(t.usd) };
+}
+
+function parseRunInfo(v: unknown): RunInfo | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const r = v as Raw, plan = obj(r.plan), check = obj(r.check);
+  if (!str(r.id)) return null;
+  return { id: str(r.id), stage: one(r.stage, ["plan", "run", "review"] as const, "plan"), planning: bool(r.planning),
+           plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error) },
+           stopAfterPlan: r.stopAfterPlan !== false, started: str(r.started), ended: str(r.ended), base: str(r.base), worktrees: int(r.worktrees, 0),
+           merged: strs(r.merged), check: { command: str(check.command), verdict: one(check.verdict, ["passed", "failed", "running", ""] as const, ""), line: str(check.line) },
+           conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun) };
 }
 
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
-const FLAGS: readonly FlagKind[] = ["push", "pull request", "delete", "force", "hard reset", "test edited after it failed", "written by two sessions", "outside the folder"];
+/** Every flag a receipt knows, the one most worth a second look first: a write outside the folder, a force flag, a
+ *  hard reset, a test edited after it failed; then a file two sessions wrote, deletes and pull requests; a push last. */
+export const FLAGS: readonly FlagKind[] = ["outside the folder", "force", "hard reset", "test edited after it failed", "written by two sessions", "delete", "pull request", "push"];
+/** Flags in that order, and in the order they were found within a kind. */
+export const ranked = (flags: readonly Flag[]): Flag[] => [...flags].sort((a, b) => FLAGS.indexOf(a.kind) - FLAGS.indexOf(b.kind));
 
 function parseReceipt(v: unknown): Receipt | null {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
@@ -322,7 +408,8 @@ function parseReceipt(v: unknown): Receipt | null {
                                                               verdict: one(c.verdict, ["passed", "failed", "unseen", "none"] as const, "unseen"), why: str(c.why), at: str(c.at) })),
     tests: one(r.tests, ["passed", "failed", "none", "unseen"] as const, "none"),
     // a kind this build does not know is not a flag it can word: left out, never guessed at
-    flags: list(r.flags).filter((f) => FLAGS.includes(f.kind as FlagKind)).map((f) => ({ kind: f.kind as FlagKind, line: str(f.line), note: str(f.note), guess: bool(f.guess) })),
+    flags: ranked(list(r.flags).filter((f) => FLAGS.includes(f.kind as FlagKind)).map((f) => ({ kind: f.kind as FlagKind, line: str(f.line), note: str(f.note), guess: bool(f.guess) }))),
+    ...(strs(r.wrote).length ? { wrote: strs(r.wrote) } : {}),
   };
 }
 
@@ -415,9 +502,12 @@ export function parseState(text: string): State {
     questions: list(r.questions).map((q) => ({
       id: str(q.id), text: str(q.text), default: typeof q.default === "string" ? q.default : null,
       options: strs(q.options), about: typeof q.about === "string" ? q.about : null, kind: str(q.kind, "question"),
+      ...(typeof q.answer === "string" ? { answer: q.answer } : {}),
     })).filter((q) => q.id),
     goals, tasks, edges, news: strs(r.news),
     ...(Array.isArray(r.sessions) ? { sessions: list(r.sessions).map(parseSession).filter((x) => x.id) } : {}),
+    ...(parseTotals(r.totals) ? { totals: parseTotals(r.totals)! } : {}),
+    ...(parseRunInfo(r.runInfo) ? { runInfo: parseRunInfo(r.runInfo)! } : {}),
   };
 }
 

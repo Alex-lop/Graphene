@@ -121,6 +121,8 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private key = "";
   private sizes: Map<string, number> | null = null; // each session file's size at the last look; none before the first
   private readonly opened = new Set<string>(); // the sessions whose page opened by itself in this window: once each
+  /** The sessions a run started (runs/host.ts): drawn on the run's page, never on a page of their own. */
+  readonly theirs = new Set<string>();
 
   constructor(context: vscode.ExtensionContext) { this.context = context; }
 
@@ -192,7 +194,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       void note(f.cwd).then((n) => { this.notes.set(f.file, n); });
     }
     for (const file of wrote(this.sizes, this.found)) {
-      if (!pages({ on, paged: this.pages.some((p) => p.has(file)) || dormant.includes(file), opened: this.opened.has(file) })) continue;
+      if (this.theirs.has(path.basename(file, ".jsonl")) || !pages({ on, paged: this.pages.some((p) => p.has(file)) || dormant.includes(file), opened: this.opened.has(file) })) continue;
       this.opened.add(file);
       void this.show(file, true);
     }
@@ -222,7 +224,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const now = Date.now(), shown = this.pages.filter((p) => p.panel.visible).flatMap((p) => p.follows);
     let n = 0;
     for (const f of this.found.slice(0, LISTED)) {
-      if (!this.live.has(f.id) && now - f.mtime > QUIET) continue;
+      if (this.theirs.has(f.id) || (!this.live.has(f.id) && now - f.mtime > QUIET)) continue; // a run's: counted by its steps (runs/host.ts working)
       const drawn = shown.find((x) => x.found.file === f.file)?.model; // a page that has just opened has read nothing yet
       const m = drawn?.last ? drawn : await this.glance(f);
       if (status(m, now, this.lives.get(m.id)) === "working") n++;
@@ -252,7 +254,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       void since(was).then((now) => {
         if (!now) return;
         const written = receipt([...m.calls.values()], m.cwd).changed.map((c) => c.file);
-        this.facts.set(file, { key, at: Date.now(), facts: { noted: true, compared: true, commits: now.commits, dropped: now.dropped, unexplained: unexplained(now.changed, written, was.top, m.cwd) } });
+        this.facts.set(file, { key, at: Date.now(), facts: { noted: true, compared: true, commits: now.commits, dropped: now.dropped, unexplained: unexplained(now.changed, written, was.top, m.cwd), log: now.log, since: new Date(was.at).toISOString() } });
         void page.refresh(this.lives, true, this.git(page));
       });
     }
@@ -333,14 +335,16 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     this.adopt(panel, wanted.map((f) => this.found.find((x) => x.file === f)).filter((f): f is Found => f !== undefined));
   }
 
-  private async act(page: Page, m: FromPage) {
+  async act(page: Page, m: FromPage) {
     if (m.type === "ready") return page.refresh(this.lives, true, this.git(page));
     switch (m.act) {
       case "addSession": return this.add(page);
       case "takeOff": page.remove(m.id); this.tick(); return page.refresh(this.lives, true, this.git(page));
       case "replay": return this.playRecorded(page);
+      case "newRun": return void vscode.commands.executeCommand("graphene.newRun");
       case "terminal": return this.terminal(page, m.id);
       case "resume": return this.resume(page, m.id);
+      case "talk": return this.talk(page, m.id);
       case "openFile": return this.openFile(page, m.id, m.file ?? "");
     }
   }
@@ -372,7 +376,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     } catch { return ""; }
   }
 
-  private readonly terminals = new Terminals();
+  readonly terminals = new Terminals(); // a run's step registers its own terminal here (terminals.step)
 
   /** A card's terminal: the editor's own terminal its session runs in, where it runs in one; else its transcript's
    *  tail as a terminal would have shown it; a subagent's card, the subagent's own transcript. The keyboard stays
@@ -381,15 +385,42 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const card = page.drawn?.tasks.find((t) => t.id === id)?.card;
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
-    const side = card.side ? follow.model.sides.get(card.side) : undefined;
+    // an agent's card, its own transcript: one not written yet is waited for, as the page names it once it is
+    const agent = follow.found.agent === "claude" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too
+    const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
-    const own = !side && pid ? await terminalOf(pid) : undefined;
+    const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
     if (own) return own.show(true);
     const who = follow.found.agent === "codex" ? "Codex" : "Claude Code", title = page.drawn?.tasks.find((t) => t.id === id)?.title ?? "";
-    const view = side?.file
-      ? this.terminals.tailOf(side.file, follow.found, title, "the tail of this subagent's own transcript", null)
-      : this.terminals.tailOf(follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
+    const view = agent
+      ? this.terminals.tailOf(`card:${id}`, fileOf, follow.found, title, "this agent's own transcript", null)
+      : this.terminals.tailOf(follow.found.file, () => follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
     view.show(true);
+  }
+
+  /** Talk to this agent: a Claude Code agent's conversation, copied into a session of its own (terminals.talk), as a
+   *  live `claude`. The agent's own file is only read. */
+  private async talk(page: Page, id: string) {
+    const task = page.drawn?.tasks.find((t) => t.id === id), card = task?.card;
+    const follow = card && page.follows.find((f) => f.model.id === card.session);
+    if (!card || !follow) return;
+    const file = (card.side && follow.model.sides.get(card.side)?.file) || "";
+    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage("Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one.");
+    if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
+    try {
+      const { file: fork, no } = await this.terminals.talk(file, follow.found, task.title);
+      if (fork) this.opened.add(fork); // the person has it in a terminal: a page of its own beside it is not asked for
+      if (no) void vscode.window.showInformationMessage(no);
+    } catch (e) { void vscode.window.showErrorMessage(`Graphene could not copy this agent's conversation: ${(e as Error).message}`); }
+  }
+
+  /** Talk to an agent, picked from the page in front: the palette's way to what an agent's card does. */
+  async talkPick() {
+    const page = this.pages.find((p) => p.panel.active) ?? this.pages[0];
+    const agents = (page?.drawn?.tasks ?? []).filter((t) => t.card && (t.card.kind === "subagent" || t.card.side));
+    if (!page || !agents.length) return void vscode.window.showInformationMessage("The page in front has no agent to talk to.");
+    const pick = await vscode.window.showQuickPick(agents.map((t) => ({ label: t.title, description: t.card!.says, id: t.id })), { placeHolder: "the agent to talk to: its conversation, taken up in a terminal" });
+    if (pick) await this.talk(page, pick.id);
   }
 
   /** Resume in terminal: only a session that is not writing and that nothing has open, looked at again now: two

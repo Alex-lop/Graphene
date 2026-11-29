@@ -50,6 +50,12 @@
   --pop: 0 0 0 1px var(--border), 0 8px 24px -6px var(--shadow);
 }
 :root:has(> body.vscode-light) { --shadow: rgba(0, 0, 0, 0.1); }
+/* a session's or a run's page in a light theme: the working colour a darker amber that reads on white as a border,
+   a ring and a dashed line, and the failed colour a red that does not shout (a strict plan's page keeps its own) */
+body.vscode-light:is([data-source="sessions"], [data-run]) {
+  --running: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 80%, var(--fg));
+  --came-back: color-mix(in srgb, var(--vscode-charts-red, #e51400) 85%, var(--fg));
+}
 :root:has(> body.vscode-high-contrast), :root:has(> body.vscode-high-contrast-light) {
   --fill-1: transparent; --fill-2: transparent; --fill-3: transparent; --hover: transparent; --accent-soft: transparent;
   --line-1: var(--vscode-contrastBorder, #6fc3df); --line-2: var(--line-1); --line-3: var(--line-1);
@@ -57,3 +63,22 @@
   --focus: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder, #f38518)); --accent-line: var(--focus);
   --knob: var(--fg); --shadow: transparent; --pop: 0 0 0 1px var(--border);
 }
+/* a session's or a run's page: the agent's tile keeps one colour of its own in every theme, never the working one's */
+body:is([data-source="sessions"], [data-run]) { --agent-claude: #d97757; }
+/* in light, the hairline one step darker, so a white card reads as an object */
+body.vscode-light:is([data-source="sessions"], [data-run]) { --card-border: color-mix(in srgb, var(--bg) 78%, var(--fg)); }
+/* in high contrast, a neutral line is the plain contrast border, white-grey: cyan is drafted's alone */
+body:is(.vscode-high-contrast, .vscode-high-contrast-light):is([data-source="sessions"], [data-run]) {
+  --line-1: color-mix(in srgb, var(--fg) 60%, var(--bg)); --line-2: var(--line-1); --line-3: var(--line-1);
+  --divider: var(--line-1); --border: var(--line-1);
+}
+/* a session's or a run's page in a dark theme: a card sits near the page, about sixteen steps over it and a hair cool,
+   as the canvas's; a waiting or a drafted card recedes, its fill halfway to the page and its hairline at half strength
+   (high contrast keeps its full card and border: its lines are what it reads by) */
+body:is([data-source="sessions"], [data-run]):not(.vscode-light, .vscode-high-contrast, .vscode-high-contrast-light) {
+  --card: color-mix(in srgb, color-mix(in srgb, var(--bg) 91%, var(--fg)) 96%, var(--proposed));
+}
+body:is([data-source="sessions"], [data-run]) {
+  --card-quiet: color-mix(in srgb, var(--card) 50%, var(--bg)); --card-border-quiet: color-mix(in srgb, var(--card-border) 50%, var(--bg));
+}
+body:is([data-source="sessions"], [data-run]):is(.vscode-high-contrast, .vscode-high-contrast-light) { --card-quiet: var(--card); --card-border-quiet: var(--card-border); }

@@ -38,7 +38,8 @@ mkdirSync(path.join(base, "zsh"));
 writeFileSync(path.join(base, "zsh", ".zshrc"), "PROMPT='%1~ %# '\n");
 // something for a session to wait on while it is looked at: Claude Code refuses a long `sleep` of its own
 writeFileSync(path.join(base, "wait.sh"), "sleep 40\n");
-const profile = L.makeProfile(base, { graphene: undefined, settings: { "terminal.integrated.gpuAcceleration": "off", "terminal.integrated.shellIntegration.enabled": false,
+const profile = L.makeProfile(base, { graphene: undefined, settings: { "chat.disableAIFeatures": true, // no Sign In in the title bar: the pictures show this walk's own things
+                                                                    "terminal.integrated.gpuAcceleration": "off", "terminal.integrated.shellIntegration.enabled": false,
                                                                     "terminal.integrated.env.osx": { ZDOTDIR: path.join(base, "zsh") }, "terminal.integrated.env.linux": { ZDOTDIR: path.join(base, "zsh") } } });
 L.installVsix(app, profile, vsix);
 
@@ -93,15 +94,25 @@ const foot = (p, title) => p.frame.evaluate((t) => {
   const bare = (s) => (s ?? "").replace(/[\s…]+/g, "");
   const card = [...document.querySelectorAll("#view g.task")].find((g) => bare(t).startsWith(bare(g.querySelector("text.title")?.textContent).slice(0, 12)));
   const lane = [...document.querySelectorAll("#lanes:not([hidden]) .lane")].find((r) => r.querySelector(".l-title")?.textContent.startsWith(t));
-  // on a card the foot's words are cut to its width, and its hover has them whole
-  return card?.querySelector(".foot title")?.textContent ?? card?.querySelector(".foot-v")?.textContent ?? lane?.querySelector(".l-scope")?.textContent ?? "";
+  // on a card its check chip's words are cut to its width, and the chip's hover has them whole with its files, time
+  // and cost (strict mode: its foot's); its flag is the badge over it
+  const words = card?.querySelector(".pill.check title, .foot title")?.textContent ?? card?.querySelector(".foot-v")?.textContent ?? lane?.querySelector(".l-scope")?.textContent ?? "";
+  const badge = card?.querySelector(".card-badge.flag text")?.textContent ?? "";
+  return [words, badge].filter(Boolean).join(" · ");
 }, title.slice(0, 14));
 /** The pane of the chosen card: the files it changed, the tests it ran, what is worth a second look, what git says. */
-const receiptOf = (p) => p.frame.evaluate(() => ({
-  files: [...document.querySelectorAll("#details .rc-file")].map((b) => b.textContent),
-  tests: [...document.querySelectorAll("#details .checkrow")].map((r) => r.textContent),
-  flags: [...document.querySelectorAll("#details .rc-flag")].map((f) => [f.querySelector(".rc-kind")?.textContent, f.querySelector("code")?.textContent]),
-}));
+const receiptOf = (p) => p.frame.evaluate(() => {
+  // the pane opens on Prompt: its Changed and Checks tabs are clicked in turn (each draws at once), then Changed is left open
+  const tab = (name) => document.querySelector(`#details button.tab[data-tab="${name}"]`)?.click();
+  const read = () => ({ files: [...document.querySelectorAll("#details .rc-file")].map((b) => b.querySelector("code")?.textContent ?? b.textContent),
+                        tests: [...document.querySelectorAll("#details .checkrow")].map((r) => r.textContent),
+                        flags: [...document.querySelectorAll("#details .rc-flag")].map((f) => [f.querySelector(".rc-kind")?.textContent, f.querySelector("code")?.textContent]) });
+  tab("checks");
+  const checks = read();
+  tab("changed");
+  const changed = read();
+  return { files: changed.files, tests: [...checks.tests, ...changed.tests], flags: changed.flags };
+});
 
 /** What the file in front holds, and whether the keyboard is in it. */
 const typed = (page) => page.evaluate(() => ({
@@ -291,6 +302,7 @@ try {
     await page.locator(".tabs-container .tab", { hasText: "2 sessions" }).first().click();
     const again = await until("the page of two bands, for its receipts", async () => (await pages(page)).find((p) => p.bands.length === 2 && p.tasks.length), 15000);
     await clickCard(again, one.goal);
+    await again.frame.locator('#details button.tab[data-tab="changed"]').click(); // the pane opens on Prompt
     await again.frame.locator("#details .rc-file", { hasText: "wordcount.py" }).first().click();
     await page.waitForSelector(".monaco-diff-editor, .multiDiffEditor, .multi-diff-editor", { timeout: 20000 }).catch(() => { throw new Error("a changed file opened no diff"); });
     say("a changed file on its card opened its diff");
@@ -304,18 +316,28 @@ try {
     if (!r2.tests.some((t) => t === "ran no tests")) throw new Error(`a session that ran no test does not say so: ${JSON.stringify(r2)}`);
     say(`the session that ran no test says so: ${JSON.stringify(r2.tests)}, and its card's foot ${JSON.stringify(await foot(again, "Add a one-line docstring"))}`);
     await shot(page, "ran-no-tests");
-    // a session that commits and pushes (to a bare repository beside the folder): the flag, with the line that shows it
-    const pushing = ask(dir, 'Create CHANGES.md with the one line "pushed by the walk". Then run exactly: git add CHANGES.md, then git commit -m "changes", then git push -u origin HEAD.', ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"]);
+    // a session that commits twice and pushes (to a bare repository beside the folder): the flag, with the line that
+    // shows it, and its commits a card of their own
+    const pushing = ask(dir, 'Create CHANGES.md and NEXT.md in four steps, all of them, without stopping in between. 1: create CHANGES.md with the one line "pushed by the walk" and run exactly: git add CHANGES.md && git commit -m "changes: a first line". 2: create NEXT.md with the one line "and a second" and run exactly: git add NEXT.md && git commit -m "changes: a second line". 3: run exactly: git push -u origin HEAD. 4: say done.', ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"]);
     const pushed = await until("a page for the session that pushes", async () => (await pages(page)).find((p) => p.goal.startsWith("Create CHANGES.md")), 90000);
     await pushing;
     await page.locator(".tabs-container .tab", { hasText: "Create CHANGES.md" }).first().click();
-    const flagged = await until("its card flagged", async () => { const p = (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md")); return p && /to look at/.test(await foot(p, "Create CHANGES.md")) ? p : null; }, 60000);
+    const flagged = await until("its card flagged", async () => { const p = (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md")); return p && /\bpush(ed)?\b/.test(await foot(p, "Create CHANGES.md")) ? p : null; }, 60000);
     await clickCard(flagged, "Create CHANGES.md");
     await until("its receipt's flag", async () => { const r = await receiptOf(flagged); return r.flags.some(([k]) => k === "push") ? r : null; }, 10000);
     // git is compared with what was noted when the session began, a few seconds after its last line: its commit shows
-    const r3 = await until("git's word on its commit", async () => { const r = await receiptOf(flagged); return r.tests.some((t) => /1 commit made here since/.test(t)) ? r : null; }, 30000);
+    const r3 = await until("git's word on its commit", async () => { const r = await receiptOf(flagged); return r.tests.some((t) => /2 commits made here since/.test(t)) ? r : null; }, 30000);
     say(`the session that pushed: its card's foot ${JSON.stringify(await foot(flagged, "Create CHANGES.md"))}; flags ${JSON.stringify(r3.flags)}; git ${JSON.stringify(r3.tests.filter((t) => /commit|tool call/.test(t)))}`);
     await shot(page, "pushed-flag");
+    // its two commits and the push are one card under the request: it says pushed and 2 commits, and its Activity lists them
+    const card = await until("its commit card", async () => (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md"))?.tasks.find((t) => /\/r1c1$/.test(t.id)), 30000);
+    await flagged.frame.locator(`[data-id="${card.id}"]`).first().dispatchEvent("click"); // the open pane lies over it at this width
+    await flagged.frame.locator('#details button.tab[data-tab="activity"]').click();
+    const moves = await until("its commits in its pane", async () => { const m = await flagged.frame.evaluate(() => [...document.querySelectorAll("#details .move")].map((x) => x.textContent)); return m.length ? m : null; }, 10000);
+    const says = await flagged.frame.evaluate((id) => document.querySelector(`[data-id="${id}"]`)?.textContent ?? "", card.id);
+    if (!/pushed/.test(says) || !/2 commits/.test(says) || moves.length !== 2) throw new Error(`its commit card: ${JSON.stringify([card, says, moves])}`);
+    say(`its commits are one card: ${JSON.stringify([card.title, card.sub])}, saying ${JSON.stringify(says)}; a click lists them in its Activity: ${JSON.stringify(moves)}`);
+    await shot(page, "commit-card");
     // and at rest the status bar counts no session at work: every turn ended, whatever is still open in a terminal
     const bar = () => page.evaluate(() => [...document.querySelectorAll(".statusbar-item")].map((e) => e.textContent.trim()).find((t) => t.includes("◆")) ?? "");
     await until("the status bar at rest", async () => /^◆ \d+ sessions?$/.test(await bar()), 90000);

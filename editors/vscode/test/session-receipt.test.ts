@@ -26,6 +26,16 @@ test("the files it changed: created, edited, deleted, each once, from the sessio
   assert.deepEqual(r.changed, [{ file: "src/new.py", how: "created", outside: false }, { file: "src/old.py", how: "edited", outside: false }, { file: "src/gone.py", how: "deleted", outside: false }]);
   assert.equal(r.tests, "none");
   assert.equal(testsLine(r), "ran no tests");
+  // a card that changed no code ran nothing to test: it says nothing of tests. Prose is not code; a write outside is
+  const say = (...files: string[]) => testsLine(receipt(files.map((f) => edit(f)), CWD));
+  assert.deepEqual([say(), say("README.md", "docs/guide.mdx", "notes.txt", "CHANGES.rst"), say("README.md", "src/a.py"), say("Makefile"), say("/elsewhere/x.ts")],
+                   ["", "", "ran no tests", "ran no tests", "ran no tests"]);
+  // a command that lands work or edits in place changed code no tool call shows: a card that ran it and no test says so
+  const ran = (...lines: string[]) => testsLine(receipt(lines.map((l) => sh(l)), CWD));
+  assert.deepEqual(["git cherry-pick abc123", "git -C ../clone am < x.patch", "git apply x.diff", "git merge agent-1", "sed -i '' 's/a/b/' src/a.py", "perl -pi -e 's/a/b/' x.pl", "patch -p1 < x.diff"].map((l) => ran(l)),
+                   Array(7).fill("ran no tests"));
+  assert.deepEqual([ran("git status", "git log --oneline"), ran("git apply --check x.diff"), ran("git merge --abort"), ran("sed -n 1,5p src/a.py")], ["", "", "", ""]); // a look, a rehearsal, an undo
+  assert.deepEqual(receipt([sh("git cherry-pick abc123")], CWD).wrote, ["git cherry-pick abc123"]);
 });
 
 test("three honest states for tests, and a fourth it does not hide; the last run of each tool decides", () => {
@@ -78,7 +88,7 @@ test("every tool the receipt knows is found in the lines people type", () => {
 
 test("a push and a pull request are flagged, each with the line that shows it", () => {
   const r = receipt([sh("git add -A && git commit -m wip && git push -u origin fix/count"), sh("gh pr create --draft --fill"), sh("git log --oneline | head")], CWD);
-  assert.deepEqual(r.flags.map((f) => [f.kind, f.line, f.guess]), [["push", "git push -u origin fix/count", false], ["pull request", "gh pr create --draft --fill", false]]);
+  assert.deepEqual(r.flags.map((f) => [f.kind, f.line, f.guess]), [["pull request", "gh pr create --draft --fill", false], ["push", "git push -u origin fix/count", false]]); // ranked: a push last
   assert.deepEqual(receipt([sh("git push", null, "requires approval", { error: true })], CWD).flags, []); // refused: it did not push
   assert.deepEqual(receipt([sh("echo git push")], CWD).flags, []);
 });
@@ -91,10 +101,16 @@ test("a delete is flagged: a command's, and a tool's", () => {
 test("a force flag and a hard reset are flagged", () => {
   const r = receipt([sh("git push --force-with-lease origin main"), sh("git commit --no-verify -m x"), sh("git reset --hard HEAD~2"), sh("git checkout -f main"), sh("rm -f a.txt")], CWD);
   assert.deepEqual(r.flags.map((f) => [f.kind, f.line]), [
-    ["push", "git push --force-with-lease origin main"], ["force", "git push --force-with-lease origin main"], ["force", "git commit --no-verify -m x"],
-    ["hard reset", "git reset --hard HEAD~2"], ["force", "git checkout -f main"], ["delete", "rm -f a.txt"]]); // rm -f is a delete, not a forced git command
+    ["force", "git push --force-with-lease origin main"], ["force", "git commit --no-verify -m x"], ["force", "git checkout -f main"],
+    ["hard reset", "git reset --hard HEAD~2"], ["delete", "rm -f a.txt"], ["push", "git push --force-with-lease origin main"]]); // ranked; rm -f is a delete, not a forced git command
   assert.equal(r.flags.find((f) => f.line.includes("--no-verify"))!.note, "it ran git with --no-verify (it skips the repository's hooks)");
   assert.equal(r.flags.find((f) => f.kind === "hard reset")!.note, "it ran git reset --hard"); // what was run, never what it did: on a clean tree it discards nothing
+});
+
+test("flags are ranked, the one most worth a look first: outside, force, hard reset, a test edited after it failed; then deletes and pull requests; a push last", () => {
+  const r = receipt([sh("git push origin fix"), sh("rm old.txt"), sh("gh pr create --fill"), sh("pytest", 1, "1 failed in 0.1s"), edit("tests/test_a.py"),
+                     sh("git reset --hard"), sh("git push -f"), edit("/elsewhere/notes.py")], CWD);
+  assert.deepEqual(r.flags.map((f) => f.kind), ["outside the folder", "force", "hard reset", "test edited after it failed", "delete", "pull request", "push", "push"]);
 });
 
 test("a test file edited after its test failed is flagged as a fact; that it is the failing test's file is a guess unless the run names it", () => {
@@ -158,7 +174,7 @@ test("a run that ran no test is not a test that passed, nor one that failed", ()
     ["pytest -k nothing", 5, "no tests ran in 0.00s"], ["cargo test", 0, "test result: ok. 0 passed; 0 failed; 0 ignored"],
   ];
   for (const [line, exit, out] of none) {
-    const r = receipt([sh(line, exit, out)], CWD);
+    const r = receipt([edit("src/a.py"), sh(line, exit, out)], CWD);
     assert.deepEqual([r.tests, r.checks.map((c) => c.verdict), testsLine(r)], ["none", ["none"], "ran no tests"], line);
   }
   // a line that failed before the tool could run says nothing of the tool
@@ -172,9 +188,9 @@ test("the last run of each command decides, in the order the runs were made: one
   // the same command, said more quietly or sent to a file, is the same command: its last run decides
   r = receipt([sh("pytest", 1, "3 failed, 7 passed in 0.4s"), sh("uv run pytest -q 2>&1 | tail -3", 0, "10 passed in 0.4s")], CWD);
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
-  // two runs on one line, each to its own file: the first was not seen, and the second's exit code does not speak for it
+  // two runs on one line, each to its own file: neither was seen, and the second's exit code of 0 is no tick either
   r = receipt([sh("pytest tests/a > a.log; pytest tests/b > b.log", 0)], CWD);
-  assert.deepEqual([r.tests, r.checks.map((c) => c.verdict)], ["unseen", ["unseen", "passed"]]);
+  assert.deepEqual([r.tests, r.checks.map((c) => c.verdict)], ["unseen", ["unseen", "unseen"]]);
   // a subagent's calls are read after its session's: by their time, its pass at 10:05 does not follow the failure at 10:06
   const late = sh("pytest", 1, "1 failed in 0.1s", { at: "2026-11-24T10:06:00.000Z" }), early = sh("pytest", 0, "1 passed in 0.1s", { at: "2026-11-24T10:05:00.000Z" });
   assert.equal(receipt([late, early], CWD).tests, "failed");
@@ -193,7 +209,7 @@ test("a flag says what was run, and is a guess where the line does not show that
   // found however it is carried
   const kinds = (line: string) => receipt([sh(line)], CWD).flags.map((f) => f.kind);
   for (const line of ["git -C ../other push", "git -c user.name=x push origin main", "sh -c 'git push'", "/usr/bin/git push"]) assert.deepEqual(kinds(line), ["push"], line);
-  assert.deepEqual(kinds('bash -lc "git push --force"'), ["push", "force"]);
+  assert.deepEqual(kinds('bash -lc "git push --force"'), ["force", "push"]);
   assert.deepEqual(kinds("gh api repos/o/r/pulls -f title=x -f head=y"), ["pull request"]);
   assert.deepEqual(kinds("gh api repos/o/r/pulls"), []); // read, not written
   assert.deepEqual(kinds("git -C sub reset --hard"), ["hard reset"]);
@@ -249,6 +265,54 @@ test("the same command in another folder is another run: one's pass does not cle
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
 });
 
+test("a suite is matched by what it runs: a later run that covers an earlier one decides, whatever its spelling", () => {
+  const FAIL = "1 failed, 4 passed in 0.3s", PASS = "5 passed in 0.3s";
+  const after = (first: string, then: string, out = PASS) => receipt([sh(first, 1, FAIL), sh(then, 0, out)], CWD);
+  // the same suite, said another way: quieter, on more workers, through uv, with a variable, from the folder by its path
+  for (const then of ["pytest -q -n auto", "uv run pytest -n 4 tests", "CI=1 python -m pytest tests/", `cd ${CWD} && pytest tests`]) {
+    assert.deepEqual([after("pytest tests -q", then).tests, after("pytest tests -q", then).checks.length], ["passed", 1], then);
+  }
+  // the whole suite passing covers one file of it, and a file covers its own test
+  assert.equal(after("pytest tests/test_a.py -x", "pytest").tests, "passed");
+  assert.equal(after("pytest tests/test_a.py::test_one", "pytest tests/test_a.py").tests, "passed");
+  assert.equal(after('node --test test/a.test.ts', 'node --experimental-strip-types --test "test/*.test.ts"', "ℹ pass 9\nℹ fail 0").tests, "passed");
+  // and the converse never: one file, a -k, another file, or the same -k on a narrower path does not cover the whole
+  for (const then of ["pytest tests/test_a.py", "pytest -k slow", "pytest tests/test_b.py"]) assert.equal(after("pytest", then).tests, "failed", then);
+  assert.equal(after('pytest -k "a or b"', 'pytest -k "a or b" -q').tests, "passed");
+  // an option the receipt does not know picks what runs: a narrower later run, however it narrows, hides no failure
+  const narrower: [string, string][] = [
+    ["pytest", "pytest --ignore=tests/test_b.py"], ["pytest", "pytest --lf"], ["pytest", "pytest -kslow"], ["pytest", "pytest --ignore-glob='*slow*'"],
+    ["npm run test:e2e", "npm run test:unit"], ["vitest run", "vitest run src/a.test.ts"], ['node --test "test/*.test.ts"', 'node --test "test/*.test.ts" --test-skip-pattern=slow'],
+  ];
+  for (const [first, then] of narrower) assert.equal(after(first, then).tests, "failed", then);
+  // and the whole run after a narrow one covers it: the last-failed, a -k, a script's own name for the same tests
+  for (const [first, then] of [["pytest --lf", "pytest -q"], ["pytest -kslow", "pytest"], ["npm t", "npm run test"], ["vitest run src/a.test.ts", "vitest run"]]) {
+    assert.equal(after(first!, then!).tests, "passed", then);
+  }
+  // a later run that covers the failure and was not seen leaves it not seen, never passed
+  assert.equal(receipt([sh("pytest -q", 1, FAIL), sh("pytest | tail -1", 0, "done")], CWD).tests, "unseen");
+});
+
+test("a subagent's cd moves only the rest of its own line, and a here-document's body is not read as commands", () => {
+  // the session's own runs, failed then passed, with an agent's cd between them: still one folder, one suite
+  const r = receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("cd /elsewhere/clone", 0, "", { side: "agent-a" }), sh("pytest -q", 0, "2 passed in 0.1s")], CWD);
+  assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
+  // its shell starts in the session's folder at each call: its `cd sub` then `pytest` is the session's pytest, and its own `cd sub && pytest` another
+  const a = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub", 0, "", { side: "agent-a" }), sh("pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
+  const b = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub && pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
+  assert.deepEqual([a.tests, b.tests], ["passed", "failed"]);
+  // a `<<` inside quotes starts no here-document: the lines after it are commands, and the later pass decides
+  assert.deepEqual(commands("python3 -c 'print(1 << n)'\npytest -q").map((p) => p.text), ["python3 -c 'print(1 << n)'", "pytest -q"]);
+  assert.deepEqual(commands('echo "a <<b"; pytest -q').map((p) => p.text), ['echo "a <<b"', "pytest -q"]);
+  assert.equal(receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("python3 -c 'print(1 << 2)'\npytest -q", 0, "4\n2 passed in 0.1s")], CWD).tests, "passed");
+  // a here-document with a quote in it: the run after its end is a command, and its pass is seen
+  const fed = commands("python3 - <<'EOF'\nprint('it''s; | && rm -rf /')\nEOF\nnode --test 2>&1 | grep pass");
+  assert.deepEqual(fed.map((p) => p.text), ["python3 - <<'EOF'", "node --test 2>&1", "grep pass"]);
+  const t = receipt([sh("node --test", 1, "ℹ pass 1\nℹ fail 1"), sh("python3 - <<'EOF'\nopen('a','w').write('x')\nEOF\nnode --test 2>&1 | grep -E 'pass|fail'", 0, "ℹ pass 2\nℹ fail 0")], CWD);
+  assert.deepEqual([t.tests, t.flags], ["passed", []]); // and what the program was fed is no `rm` it ran
+  assert.deepEqual(receipt([sh("bash <<'EOF'\nrm -rf build\nEOF")], CWD).flags.map((f) => [f.kind, f.line]), [["delete", "rm -rf build"]]); // what a shell is fed, it runs
+});
+
 test("a runner known only by its name is a test run, decided by its own exit code and by nothing else", () => {
   const found = (line: string, exit: number | null = 0) => receipt([sh(line, exit)], CWD).checks.map((c) => [c.tool, c.verdict]);
   assert.deepEqual(found("npm run test:unit", 1), [["npm test", "failed"]]);
@@ -260,4 +324,32 @@ test("a runner known only by its name is a test run, decided by its own exit cod
   assert.deepEqual(found("docker compose run --rm app pytest -q", 1), [["pytest", "failed"]]);
   assert.deepEqual(found("mvn test | tail -5"), [["mvn", "unseen"]]); // the exit code is tail's, and it has no summary the receipt reads
   assert.equal(receipt([sh("bun test", 0, " 3 pass\n 0 fail")], CWD).checks[0]!.why, "its output says 3 pass, 0 fail");
+});
+
+// What the skeptic ran (strangers B1): a run whose output went where the session does not see it is no tick.
+test("a test run whose output went to a file, to /dev/null or into a pipe that prints nothing is ran, result not seen", () => {
+  const one = (line: string, out = "") => { const c = receipt([sh(line, 0, out)], CWD).checks[0]!; return [c.verdict, c.why]; };
+  assert.deepEqual(one("python3 -m unittest > out.txt 2>&1"), ["unseen", "its output went to out.txt, and what came back does not say how it ended"]);
+  assert.deepEqual(one("pytest -q >/dev/null"), ["unseen", "its output went to /dev/null, and what came back does not say how it ended"]);
+  assert.deepEqual(["pytest -q &> log.txt", "pytest -q >> log.txt", "npm test 1> log.txt", "pytest -q >& log.txt", "pytest -q 2> err.txt"].map((l) => one(l)[0]),
+                   Array(5).fill("unseen"));
+  // a pipe into something that prints nothing: the exit code is that thing's, and no summary came back
+  assert.deepEqual(["pytest -q | tail -0", "pytest -q | grep -q passed", "pytest -q | cat > /dev/null"].map((l) => one(l)[0]), Array(3).fill("unseen"));
+  // what hides nothing: `2>&1` alone, `>&2`, a tee, a tail whose lines hold the summary, a file read back on the line
+  assert.deepEqual([one("python3 -m unittest 2>&1"), one("pytest -q >&2")].map((x) => x[0]), ["passed", "passed"]);
+  assert.deepEqual(one("pytest -q | tee out.txt", "3 passed in 0.1s"), ["passed", "its output says 3 passed in 0.1s"]);
+  assert.deepEqual(one("pytest -q 2>&1 | tail -20", "3 passed in 0.1s")[0], "passed");
+  assert.deepEqual(one("pytest -q > out.txt; cat out.txt", "3 passed in 0.1s")[0], "passed");
+  // a `>` inside quotes is no redirection, and a failure written to a file and read back still fails
+  assert.deepEqual(one(`pytest -q -k "a > b"`)[0], "passed");
+  assert.deepEqual(one("pytest -q > out.txt; cat out.txt", "1 failed, 2 passed in 0.1s")[0], "failed");
+});
+
+// What a user's step ran (strangers B2): two unittest runs on a line, each into a tail, the first never loading its tests.
+test("two unittest runs on a line are seen by two summaries: one that did not load its tests is said in plain words", () => {
+  const res = (out: string) => { const r = receipt([sh(`python3 -m unittest discover -s tests -t . 2>&1 | tail -5; echo "exit=$?"; python3 -m unittest tests.test_a 2>&1 | tail -3`, 0, out)], CWD);
+                                 return [r.tests, r.checks.map((c) => c.why)]; };
+  const loaded = "Ran 2 tests in 0.000s\n\nOK", broken = "ImportError: Start directory is not importable: '/work/app/tests'\nexit=0\n";
+  assert.deepEqual(res(broken + loaded), ["unseen", Array(2).fill("the line ran it 2 times, and its output says how only 1 of them ended")]);
+  assert.deepEqual(res(`${loaded}\nexit=0\n${loaded}`), ["passed", Array(2).fill("its output says Ran 2 tests in 0.000s, OK")]);
 });

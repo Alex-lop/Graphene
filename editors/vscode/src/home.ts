@@ -10,7 +10,12 @@ import { WHO } from "./home/who.ts";
 import { keyTrouble, needs, tryAgain, widen } from "./needs.ts";
 import type { Session } from "./session.ts";
 import type { Hub } from "./sessions/hub.ts";
+import { runLine } from "./runs/snapshot.ts";
+import type { Run } from "./runs/types.ts";
 import type { Task } from "./state.ts";
+
+/** The folder's runs, for Home's list and its New run… (runs/host.ts `Runs`). */
+export interface RunsForHome { list(): Promise<Run[]>; show(id: string): Promise<void>; onDidChange: vscode.Event<void> }
 
 type Last = { n: number; lines: string[]; bad: boolean; key?: boolean };
 
@@ -33,14 +38,15 @@ export class HomeHost implements vscode.WebviewViewProvider {
   private readonly shown: (on: boolean) => void;
 
   /** A folder with no plan (`on`): Home lists its sessions, and runs no graphene. */
-  private readonly sessions: { hub: Hub; on: () => boolean } | undefined;
+  private readonly sessions: { hub: Hub; on: () => boolean; runs?: RunsForHome } | undefined;
 
-  constructor(context: vscode.ExtensionContext, session: Session, shown: (on: boolean) => void = () => {}, sessions?: { hub: Hub; on: () => boolean }) {
+  constructor(context: vscode.ExtensionContext, session: Session, shown: (on: boolean) => void = () => {}, sessions?: { hub: Hub; on: () => boolean; runs?: RunsForHome }) {
     this.context = context;
     this.session = session;
     this.shown = shown;
     this.sessions = sessions;
     sessions?.hub.onDidChange(() => this.push());
+    sessions?.runs?.onDidChange(() => this.push());
     session.onDidChange(() => this.push());
     session.onDidSee(() => this.push());
     // the graph's header asks for these by name: its Save as workflow button, and its switch, which moves as Home's
@@ -66,6 +72,8 @@ export class HomeHost implements vscode.WebviewViewProvider {
     view.webview.onDidReceiveMessage((m: unknown) => {
       const msg = checkHome(m, this.session.state, this.workflows);
       if (!msg) return;
+      if (msg.type === "act" && msg.act === "newRun") return void vscode.commands.executeCommand("graphene.newRun");
+      if (msg.type === "act" && msg.act === "showRun") return void this.sessions?.runs?.show(msg.arg!);
       if (this.sessions?.on()) { // no plan here: its sessions, and nothing of graphene's is read
         if (msg.type === "ready") return this.push();
         if (msg.act === "strict") return this.setUpScreen(msg.flag === true);
@@ -82,7 +90,8 @@ export class HomeHost implements vscode.WebviewViewProvider {
   /** Home in a folder with no plan: its sessions, the last written first. */
   private async pushSessions(hub: Hub) {
     if (!this.views.size) return; // Home was never opened: no session is read for a list nobody sees
-    const model = { type: "sessions", folder: Boolean(hub.folder), sessions: await hub.list() };
+    const runs = (await this.sessions?.runs?.list().catch(() => []) ?? []).slice(0, 6).map((r) => ({ id: r.id, goal: r.goal, note: runLine(r) }));
+    const model = { type: "sessions", folder: Boolean(hub.folder), sessions: (await hub.list()).filter((s) => !hub.theirs.has(s.id)), runs }; // a run's sessions are on its page
     for (const v of this.views) { v.badge = undefined; void v.webview.postMessage(model); }
   }
 

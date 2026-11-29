@@ -138,7 +138,22 @@
      ],
      "tests": "passed",
      "flags": []
-    }
+    },
+    "sent": {
+     "prompt": "Fix the word counter: two spaces in a row count as a word.\nAdd a test for it.",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:01.000Z",
+     "returned": "Fixed, and both tests pass.",
+     "file": "requests.jsonl"
+    },
+    "usage": null,
+    "usd": null,
+    "began": "2026-11-24T10:00:01.000Z",
+    "ended": "2026-11-24T10:00:12.000Z"
    }
   },
   {
@@ -198,7 +213,22 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": {
+     "prompt": "/review the counter",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:21.000Z",
+     "returned": "",
+     "file": "requests.jsonl"
+    },
+    "usage": null,
+    "usd": null,
+    "began": "2026-11-24T10:00:21.000Z",
+    "ended": "2026-11-24T10:00:26.000Z"
    }
   },
   {
@@ -258,7 +288,22 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": {
+     "prompt": "Now make it count hyphenated words as one.",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:30.000Z",
+     "returned": "",
+     "file": "requests.jsonl"
+    },
+    "usage": null,
+    "usd": null,
+    "began": "2026-11-24T10:00:30.000Z",
+    "ended": ""
    }
   },
   {
@@ -333,7 +378,22 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": {
+     "prompt": "Add CSV export, with a test, and update the README.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:01.000Z",
+     "returned": "",
+     "file": "tasks.jsonl"
+    },
+    "usage": null,
+    "usd": null,
+    "began": "2026-11-24T10:00:01.000Z",
+    "ended": ""
    }
   },
   {
@@ -402,7 +462,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -462,7 +527,12 @@
      "checks": [],
      "tests": "none",
      "flags": []
-    }
+    },
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   },
   {
@@ -515,7 +585,12 @@
     "kind": "task",
     "says": "not started",
     "side": "",
-    "receipt": null
+    "receipt": null,
+    "sent": null,
+    "usage": null,
+    "usd": null,
+    "began": "",
+    "ended": ""
    }
   }
  ],
@@ -614,5 +689,13 @@
    },
    "git": null
   }
- ]
+ ],
+ "totals": {
+  "done": 3,
+  "working": 3,
+  "waiting": 1,
+  "needsYou": 0,
+  "tokens": 0,
+  "usd": null
+ }
 }

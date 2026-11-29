@@ -4,7 +4,7 @@
 // noted; later the folder is compared with that note, and what changed with no tool call of the session to
 // explain it is said (a command the agent ran, a formatter, the person's own edit: git cannot tell which, and
 // the receipt does not guess). Read-only: `git rev-parse`, `git status`, `git diff --name-only`,
-// `git rev-list --count`, `git hash-object`. Nothing is written, staged or fetched, and no lock is taken: git's
+// `git rev-list --count`, `git log`, `git hash-object`. Nothing is written, staged or fetched, and no lock is taken: git's
 // optional locks are off, or `status` would refresh the index and hold `index.lock` while it did, and an agent's
 // own `git add` in that moment would be refused.
 import { execFile } from "node:child_process";
@@ -17,7 +17,17 @@ import * as path from "node:path";
 export interface Note { top: string; dir: string; head: string; dirty: Map<string, string>; at: number }
 /** What moved since a note, under the note's folder: how many commits that touch it HEAD has now that the noted one
  *  did not, how many the noted one had that it has not (a reset, or another branch), and the files that differ. */
-export interface Since { head: string; commits: number; dropped: number; changed: string[] }
+export interface Since { head: string; commits: number; dropped: number; changed: string[]; log: Logged[] }
+/** A commit as git's log has it: its hash, when it was made (ISO, UTC) and its subject. */
+export interface Logged { sha: string; at: string; subject: string }
+
+/** `git log --format=%H%x1f%cI%x1f%s%x00` as commits, in the order it gave them. */
+export function logOf(out: string): Logged[] {
+  return out.split("\0").map((l) => l.trim().split("\x1f")).filter((f) => f.length === 3 && f[0]).map(([sha, at, subject]) => {
+    const t = Date.parse(at!);
+    return { sha: sha!, at: Number.isFinite(t) ? new Date(t).toISOString() : "", subject: subject! };
+  });
+}
 
 function git(cwd: string, args: string[]): Promise<string | null> {
   return new Promise((resolve) => {
@@ -69,19 +79,21 @@ export async function since(was: Note): Promise<Since | null> {
   const now = await read(was.top, was.dir);
   if (!now) return null;
   const changed = new Set<string>();
-  let commits = 0, dropped = 0;
+  let commits = 0, dropped = 0, log: Logged[] = [];
   const count = async (range: string) => Number((await git(was.top, ["rev-list", "--count", range, "--", was.dir]))?.trim() ?? 0) || 0;
   if (was.head && now.head && was.head !== now.head) {
     for (const f of (await git(was.top, ["diff", "--name-only", "-z", was.head, now.head, "--", was.dir]))?.split("\0").filter(Boolean) ?? []) changed.add(f);
     commits = await count(`${was.head}..${now.head}`);
     dropped = await count(`${now.head}..${was.head}`);
+    // the commits themselves, oldest first: a commit a script or an agent made is here and in no tool call of the session's
+    log = logOf((await git(was.top, ["log", "--reverse", "--format=%H%x1f%cI%x1f%s%x00", `${was.head}..${now.head}`, "--", was.dir])) ?? "");
   }
   for (const [f, h] of now.dirty) {
     const then = was.dirty.get(f);
     if (then === undefined || (h && then && h !== then)) changed.add(f);
   }
   for (const f of was.dirty.keys()) if (!now.dirty.has(f)) changed.add(f);
-  return { head: now.head, commits, dropped, changed: [...changed].sort() };
+  return { head: now.head, commits, dropped, changed: [...changed].sort(), log };
 }
 
 /** A file as a commit has it; "" for one the commit does not have (a new file), or where git cannot say. */

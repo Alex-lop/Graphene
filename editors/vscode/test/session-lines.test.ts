@@ -37,6 +37,28 @@ test("Claude Code: a request is the person's own words; a tool call and its resu
   assert.ok(side.length === 4 && side.every((e) => "side" in e && e.side === "aaa111"));
 });
 
+test("Claude Code: a command that runs on the spot is housekeeping and asks nothing; one that prompts the model is asked as typed", () => {
+  const user = (content: string, more = "") => `{"type":"user","timestamp":"2026-11-24T10:00:00.000Z","message":{"role":"user","content":${JSON.stringify(content)}}${more}}`;
+  const asks = (line: string) => claudeLine(line).filter((e) => e.k === "ask").map((e) => e.k === "ask" && e.text);
+  // as Claude Code 2.1.332 writes them: the local command's echo starts with its name, its output is a line of its own
+  for (const name of ["/clear", "/model", "/effort", "/agents"]) {
+    assert.deepEqual(asks(user(`<command-name>${name}</command-name>\n<command-message>${name.slice(1)}</command-message>\n<command-args></command-args>`)), [], name);
+  }
+  assert.deepEqual(asks(user("<local-command-stdout>Set model to haiku</local-command-stdout>")), []);
+  assert.deepEqual(asks(user("<local-command-caveat>Caveat: local commands below</local-command-caveat>", ',"isMeta":true')), []);
+  // one that sends the model a prompt starts with its message, and its expanded text comes as a meta line
+  assert.deepEqual(asks(user("<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>12</command-args>")), ["/review 12"]);
+  assert.deepEqual(asks(user("<command-message>tools:lint</command-message>\n<command-name>/tools:lint</command-name>")), ["/tools:lint"]);
+  assert.deepEqual(asks(user("Review pull request 12 and say what is wrong.", ',"isMeta":true')), []);
+  // `/goal` echoes its name first too, then prompts the model: a card, titled as typed, and its meta prompt is none
+  const goal = [user("<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>make the counter count words</command-args>"),
+                user("<local-command-stdout>Goal set</local-command-stdout>"), user("Work toward this goal: make the counter count words.", ',"isMeta":true'),
+                '{"type":"assistant","timestamp":"2026-11-24T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"text","text":"On it."}],"stop_reason":"end_turn"}}'];
+  assert.deepEqual(goal.flatMap(claudeLine).filter((e) => e.k === "ask" || e.k === "say").map((e) => e.k === "ask" ? e.text : e.k), ["/goal make the counter count words", "say"]);
+  // a line with no message tag to order by: the short list of Claude Code's own decides
+  assert.deepEqual([asks(user("<command-name>/compact</command-name>")), asks(user("<command-name>/init</command-name>"))], [[], ["/init"]]);
+});
+
 test("Codex: the records of what ran, in Claude Code's names: a command by its exit code, a patch a write a file", () => {
   const evs = lines("rollout-2026-11-24T10-00-00-01a20f92-0000-7000-8000-000000000001.jsonl").flatMap(codexLine);
   assert.deepEqual(evs[0], { k: "meta", id: "01a20f92-0000-7000-8000-000000000001", cwd: "/work/app", branch: "main", head: "25af821668c07e663e06a4bba858439a3cb4fe7e" });
@@ -80,4 +102,37 @@ test("Claude Code: a reply's thinking and its words are two lines with one reaso
   assert.deepEqual(kinds(reply({ type: "thinking", thinking: "" })), []); // or its terminal view says the turn ended before its last words
   assert.deepEqual(kinds(reply({ type: "text", text: "Fixed." })), ["say", "end"]);
   assert.deepEqual(kinds(reply({ type: "tool_use", id: "t1", name: "Read", input: {} }, "tool_use")), ["tool"]);
+});
+
+test("Claude Code: a reply's tokens, said on each of its lines, are counted once; a 1-hour cache write is told apart", () => {
+  const usage = { input_tokens: 3, cache_creation_input_tokens: 100, cache_read_input_tokens: 2000, output_tokens: 50, cache_creation: { ephemeral_1h_input_tokens: 100, ephemeral_5m_input_tokens: 0 }, speed: "standard" };
+  const line = (content: unknown[]) => JSON.stringify({ type: "assistant", timestamp: "2026-11-24T10:00:00.000Z", message: { id: "msg_1", model: "claude-opus-5-5", stop_reason: "tool_use", usage, content } });
+  const evs = [line([{ type: "thinking", thinking: "" }]), line([{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }])].flatMap(claudeLine);
+  const uses = evs.filter((e) => e.k === "use");
+  assert.equal(uses.length, 2); // a line each: the model counts the reply once (session-model.test.ts)
+  assert.deepEqual(uses[0], { k: "use", at: "2026-11-24T10:00:00.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", hour: 100, fast: false,
+                              usage: { input: 3, cacheWrite: 100, cacheRead: 2000, output: 50 } });
+  assert.deepEqual(claudeLine(JSON.stringify({ type: "assistant", message: { id: "m", content: [] } })).filter((e) => e.k === "use"), []); // no usage: nothing counted
+  const stand = claudeLine(JSON.stringify({ type: "assistant", message: { id: "m", model: "<synthetic>", usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: "text", text: "API Error" }] } }));
+  assert.deepEqual(stand.map((e) => (e.k === "say" || e.k === "use") && e.model), ["", ""]); // Claude Code's stand-in reply names no model
+});
+
+test("Claude Code: an agent's prompt and what it hands back are kept whole, as written", () => {
+  const prompt = "  Review parser.py.\n\n<context>\nthe whole brief\n</context>\n";
+  const first = claudeLine(JSON.stringify({ type: "user", isSidechain: true, agentId: "a1", timestamp: "2026-11-24T10:00:00.000Z", message: { role: "user", content: prompt } }));
+  assert.deepEqual(first.filter((e) => e.k === "ask").map((e) => e.k === "ask" && e.text), [prompt]); // not trimmed: the exact text it was sent
+  const content = "x".repeat(5000);
+  const back = claudeLine(JSON.stringify({ type: "assistant", isSidechain: true, agentId: "a1", message: { id: "m", content: [
+    { type: "tool_use", id: "h", name: "SubagentHandback", input: { message: content } },
+    { type: "tool_use", id: "s", name: "StructuredOutput", input: { content } }] } }));
+  assert.deepEqual(back.map((e) => e.k === "tool" && [e.name, String(e.input.message ?? e.input.content).length]), [["SubagentHandback", 5000], ["StructuredOutput", 5000]]); // never slimmed
+});
+
+test("Codex: a model call's tokens, its cached input apart, counted once by the running total", () => {
+  const line = (total: number) => JSON.stringify({ type: "event_msg", timestamp: "2026-11-24T10:00:00.000Z", payload: { type: "token_count", info: {
+    total_token_usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 90, total_tokens: total },
+    last_token_usage: { input_tokens: 300, cached_input_tokens: 200, output_tokens: 30, reasoning_output_tokens: 10, total_tokens: 330 } } } });
+  const evs = [line(990), line(990)].flatMap(codexLine);
+  assert.deepEqual(evs.map((e) => e.k === "use" && [e.msg, e.usage]), [["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }], ["total 990", { input: 100, cacheWrite: 0, cacheRead: 200, output: 30 }]]); // the same total twice: one call, counted once
+  assert.deepEqual(codexLine(JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: null } })), []); // its first, before any call
 });

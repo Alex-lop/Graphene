@@ -1,7 +1,21 @@
 // A session as it stands: the requests the person made and what the agent did for each, the task list or
 // plan the agent wrote for itself, and the subagents and workflows it launched. Built an event at a time
 // (`fold`), so a transcript is read once and then only as it grows. Pure: no VS Code, no file system.
-import { obj, str, list, SUBAGENT, WORKFLOW, type Agent, type Ev, type Raw } from "./events.ts";
+import type { Usage } from "../state.ts";
+import { FINAL, obj, str, list, SUBAGENT, WORKFLOW, type Agent, type Ev, type Raw } from "./events.ts";
+import { usd } from "./prices.ts";
+
+/** The tokens a thread's replies used, each reply once, and what they would cost on the API (prices.ts). `n`: how
+ *  many replies said their usage (none: the file says no tokens). `usd`: null once one reply's model has no price. */
+export interface Spend { n: number; usage: Usage; usd: number | null }
+export const spent = (): Spend => ({ n: 0, usage: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }, usd: 0 });
+/** `by`: -1 takes `from` back out of `to`. */
+export function addSpend(to: Spend, from: Spend, by = 1): Spend {
+  to.n += by * from.n;
+  for (const k of ["input", "cacheWrite", "cacheRead", "output"] as const) to.usage[k] += by * from.usage[k];
+  to.usd = to.usd === null || from.usd === null ? null : to.usd + by * from.usd;
+  return to;
+}
 
 /** A tool call and, once it is back, its result. Never a card: the activity inside one. */
 export interface Call {
@@ -20,14 +34,29 @@ export interface Turn {
   calls: Call[]; said: string[];
   todos: Todo[]; plan: string;
   ended: boolean; stopped: boolean; endAt: string;
+  spend: Spend;
 }
 
-/** A subagent or a workflow the agent launched: the call that launched it, in the request it was launched from. */
-export interface Sub { id: string; kind: "subagent" | "workflow"; title: string; type: string; turn: number; call: Call }
+/** A subagent or a workflow the agent launched: the call that launched it, in the request it was launched from.
+ *  `status`: a workflow's run as its own record says it (<session>/workflows/<run>.json, follow.ts): "" until it
+ *  says one, then running, completed, killed or failed. */
+export interface Sub { id: string; kind: "subagent" | "workflow"; title: string; type: string; turn: number; call: Call; todo: Todo | null; status: string }
+
+/** The statuses a workflow's run ends on. */
+export const RUN_OVER: readonly string[] = ["completed", "killed", "failed"];
+
+/** What an agent's own note beside its transcript says (agent-<id>.meta.json), as follow.ts reads it. `parent`: the
+ *  agent that launched it, for an agent of an agent. `finished`: Claude Code wrote that it is over. */
+export interface AgentMeta { type: string; description: string; model: string; effort: string; background: boolean; finished: boolean; parent: string; call: string }
 
 /** A subagent's own thread, as its transcript says it. `call`: the tool call that launched it, where the
  *  transcript's own file says so; `prompt`: its first line, which is that call's prompt word for word. */
-export interface Side { id: string; call: string; run: string; prompt: string; calls: Call[]; said: string[]; ended: boolean; last: string; file: string }
+/** `returned`: what it handed back on its last call (SubagentHandback, StructuredOutput), whole. `touched`: when its
+ *  file was last written, in ms (0: not known). `model`: the one its replies name. */
+export interface Side {
+  id: string; call: string; run: string; prompt: string; calls: Call[]; said: string[]; ended: boolean; first: string; last: string; file: string;
+  returned: string; model: string; touched: number; meta: AgentMeta | null; spend: Spend;
+}
 
 export interface Model {
   agent: Agent; id: string; file: string; cwd: string; branch: string; title: string; head: string; model: string;
@@ -41,11 +70,15 @@ export interface Model {
   doing: Todo | null;
   /** A line this could not read, the last one: said on the page in one line. */
   error: string;
+  /** The replies whose tokens are counted, by thread and id: what was counted for each, and on which thread's spend.
+   *  A reply is several lines; 2.1.332 repeats its usage on each, an older Claude Code (2.1.282) says its final
+   *  output only on the last, so the last line read stands for the reply. */
+  counted: Map<string, { spend: Spend; on: Spend }>;
 }
 
 export const empty = (agent: Agent, file: string, id = ""): Model => ({
   agent, id, file, cwd: "", branch: "", title: "", head: "", model: "",
-  turns: [], subs: [], sides: new Map(), calls: new Map(), first: "", last: "", touched: 0, doing: null, error: "",
+  turns: [], subs: [], sides: new Map(), calls: new Map(), first: "", last: "", touched: 0, doing: null, error: "", counted: new Map(),
 });
 
 /** The session as it was before a line was read: for a file that was rewritten, and is read from its start again.
@@ -59,7 +92,10 @@ const SAID = 40; // the agent's last words kept for a card: the terminal view re
 /** The thread a subagent's lines belong to, made when its first line is read. */
 export function sideOf(m: Model, id: string): Side {
   let s = m.sides.get(id);
-  if (!s) { s = { id, call: "", run: "", prompt: "", calls: [], said: [], ended: false, last: "", file: "" }; m.sides.set(id, s); }
+  if (!s) {
+    s = { id, call: "", run: "", prompt: "", calls: [], said: [], ended: false, first: "", last: "", file: "", returned: "", model: "", touched: 0, meta: null, spend: spent() };
+    m.sides.set(id, s);
+  }
   return s;
 }
 
@@ -71,7 +107,7 @@ function turn(m: Model, at: string): Turn {
   return t;
 }
 
-const newTurn = (n: number, at: string, text: string): Turn => ({ n, at, text, calls: [], said: [], todos: [], plan: "", ended: false, stopped: false, endAt: "" });
+const newTurn = (n: number, at: string, text: string): Turn => ({ n, at, text, calls: [], said: [], todos: [], plan: "", ended: false, stopped: false, endAt: "", spend: spent() });
 
 /** Every task the agent listed, in any request: TaskUpdate names one by its id long after the request that made it. */
 const todos = (m: Model): Todo[] => m.turns.flatMap((t) => t.todos);
@@ -82,14 +118,15 @@ const keep = (said: string[], text: string) => { said.push(text); if (said.lengt
 /** A workflow's name, out of its script's first lines (`export const meta = { name: '…' }`). */
 const workflowName = (script: string): string => /\bname:\s*['"`]([^'"`]{1,80})['"`]/.exec(script.slice(0, 2000))?.[1] ?? "";
 
-/** The agent's own list, as TodoWrite rewrites it whole, for the request it is rewritten in: a task keeps its
- *  calls while its words stay the same. */
+/** The agent's own list, as TodoWrite rewrites it whole, for the request it is rewritten in: a task is the same one
+ *  while its words stay the same, with its calls and the agents launched under it. */
 function rewrite(m: Model, turn: Turn, items: unknown, at: string) {
   const was = new Map(turn.todos.map((t) => [t.title, t]));
   turn.todos = list(items).map(obj).filter((t) => str(t.content)).map((t, i) => {
-    const state = str(t.status);
-    return { id: String(i + 1), title: str(t.content), doing: str(t.activeForm), calls: was.get(str(t.content))?.calls ?? [], at: was.get(str(t.content))?.at ?? at,
-             state: state === "in_progress" || state === "completed" ? state : "pending" };
+    const s = str(t.status), title = str(t.content), old = was.get(title);
+    was.delete(title); // two tasks of the same words are two
+    const now = { id: String(i + 1), doing: str(t.activeForm), state: s === "in_progress" || s === "completed" ? s : "pending" } as const;
+    return old ? Object.assign(old, now) : { ...now, title, calls: [], at };
   });
   m.doing = inProgress(m);
 }
@@ -106,16 +143,24 @@ export function fold(m: Model, ev: Ev): void {
   }
   if (ev.at) { m.first ||= ev.at; if (ev.at > m.last) m.last = ev.at; }
   const side = ev.k !== "result" && ev.side ? sideOf(m, ev.side) : null;
-  if (side && "at" in ev && ev.at > side.last) side.last = ev.at;
+  if (side && "at" in ev && ev.at) { side.first ||= ev.at; if (ev.at > side.last) side.last = ev.at; }
   switch (ev.k) {
     case "ask":
       if (side) { side.prompt ||= ev.text; return; }
       m.turns.push(newTurn(m.turns.length + 1, ev.at, ev.text));
       m.doing = null; // a task an earlier request left in progress does not take this one's work
       return;
+    case "use": {
+      const key = `${ev.side}:${ev.msg}`, was = m.counted.get(key), on = was?.on ?? (side ? side.spend : turn(m, ev.at).spend);
+      if (was) addSpend(on, was.spend, -1); // another line of a reply already counted: this one stands for it
+      if (side && ev.model) side.model = ev.model;
+      const spend: Spend = { n: 1, usage: { ...ev.usage }, usd: usd(ev.model, ev.usage, ev.hour, ev.fast) };
+      m.counted.set(key, { spend, on });
+      return void addSpend(on, spend);
+    }
     case "say": {
-      if (ev.model) m.model = ev.model;
-      if (side) { side.ended = false; return keep(side.said, ev.text); }
+      if (side) { if (ev.model) side.model = ev.model; side.ended = false; return keep(side.said, ev.text); }
+      if (ev.model) m.model = ev.model; // the session's own model: an agent's replies name theirs
       const t = turn(m, ev.at);
       t.ended = t.stopped = false; // it went on (a background task's notice woke it): the request is under way again
       return keep(t.said, ev.text);
@@ -125,14 +170,19 @@ export function fold(m: Model, ev: Ev): void {
       const c: Call = { id: ev.id, name: ev.name, input: ev.input, at: ev.at, side: ev.side, done: false, error: false, out: "", err: "", interrupted: false, exit: null, endAt: "", more: {} };
       m.calls.set(c.id, c);
       m.doing?.calls.push(c);
-      if (side) { side.ended = false; side.calls.push(c); return; }
+      if (side) {
+        side.calls.push(c);
+        // its last call: what it hands back is its final message, and it is over
+        if (FINAL.includes(c.name)) { side.returned = c.name === "SubagentHandback" ? str(c.input.message) : JSON.stringify(c.input, null, 2); side.ended = true; } else side.ended = false;
+        return;
+      }
       const t = turn(m, ev.at);
       t.ended = t.stopped = false;
       t.calls.push(c);
       if (c.name === "TodoWrite") rewrite(m, t, c.input.todos, ev.at);
       if (c.name === "ExitPlanMode" && str(c.input.plan)) t.plan = str(c.input.plan);
-      if (SUBAGENT.includes(c.name)) m.subs.push({ id: c.id, kind: "subagent", title: str(c.input.description) || str(c.input.prompt), type: str(c.input.subagent_type), turn: t.n, call: c });
-      if (c.name === WORKFLOW) m.subs.push({ id: c.id, kind: "workflow", title: str(c.input.name) || workflowName(str(c.input.script)), type: "workflow", turn: t.n, call: c });
+      if (SUBAGENT.includes(c.name)) m.subs.push({ id: c.id, kind: "subagent", title: str(c.input.description) || str(c.input.prompt), type: str(c.input.subagent_type), turn: t.n, call: c, todo: m.doing, status: "" });
+      if (c.name === WORKFLOW) m.subs.push({ id: c.id, kind: "workflow", title: str(c.input.name) || workflowName(str(c.input.script)), type: "workflow", turn: t.n, call: c, todo: m.doing, status: "" });
       return;
     }
     case "result": {
@@ -183,10 +233,12 @@ export function sidesOf(m: Model, s: Sub): Side[] {
 
 /** Whether a launched subagent or workflow is over: its call answered and not left running behind the request,
  *  or its own thread at its end. A workflow launched in the background says its end nowhere in the session's
- *  own file but as a notice, so its agents' threads say it: all of them ended, and one at least. */
+ *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. */
 export function subOver(m: Model, s: Sub): boolean {
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;
+  if (RUN_OVER.includes(s.status)) return true; // an agent cut off in it never ends: the run's record says it is over
   const sides = sidesOf(m, s);
+  if (sides.length && sides.every((x) => x.meta?.finished)) return true; // Claude Code wrote that each is over
   return c.done && sides.length > 0 && sides.every((x) => x.ended);
 }

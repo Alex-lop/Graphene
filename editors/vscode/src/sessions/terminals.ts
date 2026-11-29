@@ -4,12 +4,21 @@
 // pseudoterminal that only prints. And for a session nothing has open, a new terminal that takes it up again.
 // Nothing typed in the view reaches an agent, and nothing here writes to a session's file.
 import { execFile } from "node:child_process";
-import { readlink } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createReadStream, readlink } from "node:fs";
+import { open, rm, type FileHandle } from "node:fs/promises";
+import * as path from "node:path";
+import { createInterface } from "node:readline";
 import * as vscode from "vscode";
 import type { Ev } from "./events.ts";
+import { forkLine } from "./fork.ts";
 import { readerOf, type Found } from "./find.ts";
 import { Tail } from "./tail.ts";
-import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term } from "./term.ts";
+import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term, trim } from "./term.ts";
+import { claudeSetting } from "../runs/planner.ts";
+
+/** Claude Code as a run starts it: `graphene.runs.claude`, else `command claude`. */
+const claudeLine = (): string => claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude")).line;
 
 /** Every process, its parent and its command line, as `ps` lists them; none where there is no `ps` (Windows), or
  *  it fails. */
@@ -59,7 +68,9 @@ export async function codexMayHave(id: string, cwd: string): Promise<boolean> {
 const KEPT = 400;
 
 /** A transcript's tail, printed as its terminal would have shown it and followed as it grows. It takes no input
- *  but `q` and Ctrl+C, which close it. `side`: a subagent's own transcript, every line of which is its thread's. */
+ *  but `q` and Ctrl+C, which close it. An agent's view (`side` null: its own file, every line of which is its
+ *  thread's) keeps its prompt whole at the top, and waits for a file that is not there yet: `where` names it once
+ *  it is (an agent's transcript is written after its card is drawn). */
 class TailView implements vscode.Pseudoterminal {
   private readonly writer = new vscode.EventEmitter<string>();
   private readonly closer = new vscode.EventEmitter<void>();
@@ -68,22 +79,24 @@ class TailView implements vscode.Pseudoterminal {
   private timer: NodeJS.Timeout | undefined;
   private first = true;
   private resets = 0;
-  private readonly tail: Tail;
+  private tail: Tail | null = null;
   private term: Term;
   private readonly cwd: string;
   private readonly side: string | null;
   private readonly line: (line: string) => Ev[];
   private readonly what: string;
+  private readonly where: () => string;
 
-  /** `side`: the session's own thread (""), or null for a subagent's own file, every line of which is its thread's. */
-  constructor(file: string, found: Found, what: string, side: string | null) {
-    this.tail = new Tail(file);
+  constructor(where: () => string, found: Found, what: string, side: string | null) {
+    this.where = where;
     this.cwd = found.cwd;
     this.side = side;
-    this.term = new Term(found.cwd, side);
+    this.term = this.fresh();
     this.line = readerOf(found.agent).line;
     this.what = what;
   }
+
+  private fresh() { return new Term(this.cwd, this.side, this.side === null); }
 
   open() {
     this.print([dim(`Graphene: ${this.what}, read from its file as it grows. Nothing typed here reaches the agent; q closes this view.`), ""]);
@@ -98,36 +111,55 @@ class TailView implements vscode.Pseudoterminal {
   private print(lines: string[]) { if (lines.length) this.writer.fire(`${lines.join("\r\n")}\r\n`); }
 
   private async read() {
-    let lines: string[] = [], cut = 0;
+    if (!this.tail) {
+      const file = this.where();
+      if (!file) { if (this.first) this.print([dim("— its transcript is not written yet: it shows here once it is —"), ""]); this.first = false; return; }
+      this.tail = new Tail(file);
+      this.first = true;
+    }
+    let lines: string[] = [], cut = 0, at = 0; // `at`: the lines kept at the top on a first read, an agent's prompt
     const r = await this.tail.read((line) => {
       // rewritten under the view: read from its start, as a transcript opened for the first time
-      if (this.tail.resets !== this.resets) { this.resets = this.tail.resets; this.first = true; this.term = new Term(this.cwd, this.side); lines = [dim("— the transcript was rewritten: from its start —"), ""]; cut = 0; }
+      if (this.tail!.resets !== this.resets) { this.resets = this.tail!.resets; this.first = true; this.term = this.fresh(); lines = [dim("— the transcript was rewritten: from its start —"), ""]; cut = 0; at = 0; }
       let evs: Ev[];
       try { evs = this.line(line); } catch { return; }
-      for (const ev of evs) { try { lines.push(...this.term.feed(ev)); } catch { /* a line it does not understand */ } }
+      for (const ev of evs) {
+        const was = this.term.pinned;
+        try { lines.push(...this.term.feed(ev)); } catch { /* a line it does not understand */ }
+        if (!was && this.term.pinned && this.first) at = lines.length;
+      }
       // read for the first time, only its tail is kept: a long session is megabytes of lines nobody scrolls through
-      if (this.first && lines.length > 2 * KEPT) { cut += lines.length - KEPT; lines = lines.slice(-KEPT); }
+      if (this.first && lines.length > at + 2 * KEPT) { const t = trim(lines, at, KEPT); lines = t.lines; cut += t.cut; }
     });
-    if (this.first && lines.length > KEPT) { cut += lines.length - KEPT; lines = lines.slice(-KEPT); }
+    if (this.first) { const t = trim(lines, at, KEPT); lines = t.lines; cut += t.cut; }
     if (r.error && this.first) lines.push(dim(safe(r.error)));
-    if (cut) lines.unshift(dim(`… ${cut} earlier lines are in ${safe(this.tail.file)}`), "");
+    if (cut) lines.splice(at, 0, dim(`… ${cut} earlier lines are in ${safe(this.tail.file)}`), "");
     this.first = false;
     this.print(lines);
   }
 }
 
 export class Terminals {
-  private readonly views = new Map<string, vscode.Terminal>(); // a transcript's file -> the view of its tail
+  private readonly views = new Map<string, vscode.Terminal>(); // a transcript's file (or a card's, before it has one) -> its view
 
   /** The view of a transcript's tail, the one that is there already where there is one. `side`: "" for the
-   *  session's own file, null for a subagent's own. */
-  tailOf(file: string, found: Found, title: string, what: string, side: string | null): vscode.Terminal {
-    const have = this.views.get(file);
+   *  session's own file, null for a subagent's own. `key`: what the view is kept under; `where`: its file, "" while
+   *  it is not written yet. */
+  tailOf(key: string, where: () => string, found: Found, title: string, what: string, side: string | null): vscode.Terminal {
+    const have = this.views.get(key);
     if (have && have.exitStatus === undefined && vscode.window.terminals.includes(have)) return have;
     const name = `◆ ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`;
-    const term = vscode.window.createTerminal({ name, pty: new TailView(file, found, what, side), iconPath: new vscode.ThemeIcon("type-hierarchy-sub") });
-    this.views.set(file, term);
+    const term = vscode.window.createTerminal({ name, pty: new TailView(where, found, what, side), iconPath: new vscode.ThemeIcon("type-hierarchy-sub") });
+    this.views.set(key, term);
     return term;
+  }
+
+  /** A session's own terminal, where Graphene started it there (a run's step): what its card opens. */
+  private readonly steps = new Map<string, vscode.Terminal>(); // a session's id -> its terminal
+  step(session: string, term: vscode.Terminal) { this.steps.set(session, term); }
+  stepOf(session: string): vscode.Terminal | undefined {
+    const t = this.steps.get(session);
+    return t && t.exitStatus === undefined && vscode.window.terminals.includes(t) ? t : undefined;
   }
 
   /** A new terminal in the session's folder that takes it up again: `claude --resume <id>`, `codex resume <id>`.
@@ -136,13 +168,46 @@ export class Terminals {
     // resumed here already, and that terminal is still there: shown, never a second writer beside it
     const was = this.resumed.get(found.file);
     if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return was; }
-    const line = resumeLine(found.agent, found.id);
+    const line = resumeLine(found.agent, found.id, claudeLine());
     if (!line) return undefined;
-    const term = vscode.window.createTerminal({ name: line.split(" ").slice(0, 2).join(" "), cwd: found.cwd });
+    const term = vscode.window.createTerminal({ name: found.agent === "codex" ? "codex resume" : "claude --resume", cwd: found.cwd });
     this.resumed.set(found.file, term);
     term.show();
     term.sendText(line, true);
     return term;
   }
   private readonly resumed = new Map<string, vscode.Terminal>(); // a session's file -> the terminal it was resumed in
+
+  /** Talk to this agent: its transcript copied into a new session beside its own (a fresh id, a file that was not
+   *  there: never one written over), taken up by `claude --resume` in a terminal in the session's folder. The
+   *  terminal that is there already for that agent, if any, is shown instead. `file`: the new session's, "" for none;
+   *  `no`: what stopped it. */
+  async talk(agent: string, found: Found, title: string): Promise<{ file: string; no: string }> {
+    const was = this.talks.get(agent);
+    if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return { file: "", no: "" }; }
+    const id = randomUUID(), file = path.join(path.dirname(found.file), `${id}.jsonl`);
+    // a line at a time, read and written: an agent's transcript can be tens of megabytes. The file is made by its
+    // first line (a transcript with none makes none), and a copy that stopped half way is taken away
+    let out: FileHandle | null = null, chunk = "";
+    try {
+      for await (const line of createInterface({ input: createReadStream(agent, "utf8"), crlfDelay: Infinity })) {
+        const copy = forkLine(line, id);
+        if (copy === null) continue;
+        out ??= await open(file, "wx", 0o600); // never over a file; only its owner reads it, as Claude Code's own
+        chunk += `${copy}\n`;
+        if (chunk.length > 1 << 20) { await out.write(chunk); chunk = ""; }
+      }
+      if (out) await out.write(chunk);
+    } catch (e) {
+      if (out) { await out.close(); out = null; await rm(file, { force: true }); }
+      throw e;
+    } finally { await out?.close(); }
+    if (!out) return { file: "", no: "This agent's transcript has nothing to talk to yet." };
+    const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
+    this.talks.set(agent, term);
+    term.show();
+    term.sendText(resumeLine("claude", id, claudeLine()), true);
+    return { file, no: "" };
+  }
+  private readonly talks = new Map<string, vscode.Terminal>(); // an agent's transcript -> the terminal it is talked to in
 }

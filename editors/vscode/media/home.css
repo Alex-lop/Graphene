@@ -186,6 +186,7 @@ body.vscode-high-contrast .switch[aria-checked="true"] i, body.vscode-high-contr
 /* Set Up, and the screens with no plan to show */
 .screen { padding-top: 4px; }
 .picks { display: flex; flex-direction: column; gap: 6px; }
+.acts.new-run { margin: 0 0 14px; }
 button.pick {
   flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; text-align: left;
   color: var(--fg); background: var(--card); border: 1px solid var(--line-1); border-radius: var(--r);

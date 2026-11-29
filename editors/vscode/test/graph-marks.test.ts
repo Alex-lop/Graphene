@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { attemptsMark, attemptsWhy, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
 import { check } from "../src/graph/check.ts";
-import { actsFor, checkWords, cut, KEYS, sub, type TaskX } from "../src/graph/words.ts";
+import { actsFor, checkWords, cut, KEYS, PAGE_MARKS, sub, type TaskX } from "../src/graph/words.ts";
 import { markDone, offerWords, widen } from "../src/needs.ts";
 import { parseState, parseTask, WORDS, type Word } from "../src/state.ts";
 
@@ -65,6 +65,9 @@ test("a tally reads as a bar: landed first, then loudest first, and says in word
   assert.deepEqual(tally([]), { landed: 0, total: 0, portion: 0, marks: [], wants: [] }, "an empty plan: nothing, and no division by none");
   assert.deepEqual(tally(calm).wants, [], "nothing needs the person: no words");
   assert.equal(tally([step("done"), step("done", { id: "b" })]).portion, 1);
+  const card = { kind: "step" } as unknown as TaskX["card"];
+  const ran = tally([step("done", { card }), step("done", { id: "b", card }), step("waiting", { id: "c", card })]);
+  assert.deepEqual([ran.landed, ran.total], [2, 3], "a run's steps that are over count as done, as the header's totals do");
   const many = tally([step("review"), step("review", { id: "r2" }), step("running", { id: "w1", needs_you: true }), step("running", { id: "w2", needs_you: true }),
                      step("came back", { id: "b1" }), step("came back", { id: "b2" })]);
   assert.deepEqual(many.wants.map((w) => w.text), ["2 to review", "2 need help", "2 ask you"]);
@@ -81,6 +84,7 @@ test("the steps that want the person, in plan order, and the next one round agai
   assert.deepEqual([wanting([]), nextWanting([], null), nextWanting([], "cache")], [[], null, null]);
   assert.deepEqual(wanting(calm), []);
   assert.deepEqual([wantingLine(3), wantingLine(1), wantingLine(0)], ["3 tasks need you · show the next", "1 task needs you · show it", ""]);
+  assert.equal(wantingLine(1, "step"), "1 step needs you · show it", "a run's page says step");
   assert.equal(wantingLine(wanting(plan).length), "4 tasks need you · show the next");
   // the header's own words (`counts`: `4 need you`) are the engine's sum, suggested steps and questions in it: never those words for this count
   for (let n = 0; n < 30; n++) assert.doesNotMatch(wantingLine(n), /^\d+ needs? you/, `${n}`);
@@ -513,4 +517,30 @@ test("a command step's box says what its pane says: the workflow fixture's two, 
   // the pane's Done when is drawn from this module (`checkLines`; a command step's from `checkMark`): the page
   // reads no verdict of its own, so it cannot say one the card does not wear
   assert.doesNotMatch(readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8"), /checkWords|checked\.after/);
+});
+
+test("the frame's hand-written fixtures: the header's totals count the cards each one draws, as the legend does", () => {
+  for (const name of ["agents", "run-plan", "run-working", "run-review"]) {
+    const s = parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
+    const marks = s.tasks.filter((t) => t.card).map(stateMark), n = (...m: Mark[]) => marks.filter((x) => m.includes(x)).length;
+    assert.deepEqual(s.totals && [s.totals.done, s.totals.working, s.totals.waiting, s.totals.needsYou],
+                     [n("over"), n("working"), n("waiting", "ready"), n("you", "yours", "back")], name);
+  }
+});
+
+import { pageDots } from "../src/graph/marks.ts";
+test("a session's or a run's legend lists what its cards have, each only when one has it", () => {
+  const card = (state: string, tests = "", extra = {}) => ({ state, needs_you: false, leaves: false, card: { kind: "step", receipt: tests ? { tests } : null }, ...extra }) as never;
+  const words = (ts: never[], drafts = 0) => pageDots(ts, drafts).map(([k, w]) => `${k}:${w}`);
+  assert.deepEqual(words([card("done", "passed"), card("done"), card("running", "", { needs_you: true })]), ["landed:passed", "over:done", "you:needs you"]);
+  assert.deepEqual(words([card("running"), card("came back", "failed"), card("done", "unseen")]), ["over:done", "working:working", "back:failed", "unseen:result not seen"]);
+  assert.deepEqual(words([], 3), ["suggested:drafted"]);
+  assert.deepEqual(words([]), []);
+});
+
+test("the ? says what a page's marks mean as well as its keys, a line each, short enough to read at a glance", () => {
+  const said = PAGE_MARKS.map(([m, w]) => `${m}: ${w}`).join("\n");
+  for (const re of [/Claude Code/, /subagent/, /workflow/, /drafted/, /working/, /needs you/, /tick: a test pass that was seen/, /solid/, /dashed/, /dotted/,
+                    /files/, /check/, /badge/, /leaves your machine/, /Stop after the plan/]) assert.match(said, re);
+  assert.ok(PAGE_MARKS.every(([m, w]) => m.length + w.length <= 110), "a row reads in one breath");
 });
