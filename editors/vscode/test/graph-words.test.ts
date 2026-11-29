@@ -561,6 +561,10 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   const stopped = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "came back")];
   assert.equal(runStages({ ...info, merged: [] }, stopped)[1]!.note, "1 done · 2 stopped");
   assert.equal(runMain({ ...info, merged: [], check: { command: "pytest", verdict: "", line: "" } }, stopped), null);
+  // a merge that conflicted draws its step as came back: its work is done, not stopped
+  const conflicted = [runStep("a", "done"), runStep("b", "came back"), runStep("c", "running")];
+  assert.equal(runStages({ ...info, merged: [], conflicts: ["b"] }, conflicted)[1]!.note, "1 working");
+  assert.equal(runStages({ ...info, stage: "review", merged: ["a"], conflicts: ["b"] }, [runStep("a", "done"), runStep("b", "came back"), runStep("c", "done")])[1]!.note, "3 of 3 done");
 });
 
 test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {

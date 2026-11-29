@@ -898,13 +898,14 @@ export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly 
 /** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`, `4 merged ·
  *  check passed · 1 asks you`), at
  *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
-export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): Stage[] {
+export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "needs_you" | "card">[]): Stage[] {
   const steps = tasks.filter((t) => t.card?.kind === "step");
   const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
   const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
-  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done");
-  const stopped = n((t) => t.state === "came back");
+  const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
+  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done" || conflicted(t));
+  const stopped = n((t) => t.state === "came back" && !conflicted(t));
   const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
     ? [working ? `${working} working` : "", done ? `${done} done` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
     : `${done} of ${steps.length} done`;
