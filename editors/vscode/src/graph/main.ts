@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -85,7 +85,7 @@ const AWAY_TOP = 48; // and under the region's label
 /** A session's or a run's page across, whole cards: the canvas's room between columns (its curves' handles half of
  *  it) and between the two regions (the gate's pill clear of both frames), taken as wide as the tab still holds whole
  *  cards at a size they read at, the first of these that does; strict mode keeps its own (`DIMS`, `AWAY_GAP`). */
-const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate: 76 }, { gapX: 40, gate: 60 }, { gapX: 36, gate: 44 }, { gapX: 34, gate: 20 }];
+const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate: 76 }, { gapX: 40, gate: 60 }, { gapX: 36, gate: 44 }, { gapX: 34, gate: 20 }, { gapX: 26, gate: 20 }];
 const BADGE = 30; // the room over a card for its badge (`badgeOf`), and the layout keeps it clear (layout.ts `above`)
 /** A badge as wide as its card, on one line or two (22 or 36 px), 8 px over its card and 24 px under anything
  *  else: the room the layout keeps over the card, by its words' length at about 6.5 px a character. */
@@ -598,7 +598,8 @@ type Placed = { lay: Layout; g: ReturnType<typeof boxes>; here: number; awayW: n
 function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
   if (down || !(s.sessions || s.runInfo)) return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: AWAY_GAP });
   if (lv === "compact") return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: ROOMY.at(-1)!.gate });
-  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), tabSize(), PAGE_FOOT);
+  const tab = tabSize(); // as `opening` fits it: `EDGE` clear of the window's sides and top
+  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), { w: tab.w - 2 * EDGE, h: tab.h - EDGE }, PAGE_FOOT);
 }
 
 function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: number; gate: number }): Placed {
@@ -670,8 +671,6 @@ const margin = (full: Placed) => (l: Level, size: Size) => {
  *  Asked for (`fitAll`: `f`, the fit button, a double click on the canvas), it is the whole plan however small.
  *  Laid downward it is whole cards: all of them where they fit at a size they read at, else at their own size from
  *  the top, on the card that matters. */
-/** How small whole cards are fitted beside an open pane, at the least, on a session's or a run's page. */
-const PANE_K = 0.9;
 function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zoom; whole: boolean } {
   const full = place(s, down, "full", 1), pane = paneSize(), f = foot();
   const matters = (l: Layout) => [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id)].find((x) => x && l.boxes[x]);
@@ -694,14 +693,18 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     const ty = at.ty < 0 ? settle({ k: 1, tx: at.ty, ty: at.tx }, { w: pane.h - f, h: room.w }, { w: size.h, h: size.w }, Object.values(full.lay.boxes).map(turn), p && turn(p)).tx : at.ty;
     return { level: "full", at: full, zoom: { ...at, ty }, whole: false };
   }
-  const fit = fitPlan(pane, sizeOf(full.lay), () => sizeOf((rows ??= place(s, down, "compact")).lay), f, keep, margin(full), fitAll ? ZOOM_MIN : ROWS_FROM);
-  // a session's or a run's page opened with its pane: whole cards at the size they read at, never fitted smaller beside
-  // the pane, the card in hand in sight and the rest under the pane or off the side (`f` and the fit button still fit)
-  const sel = selected && full.lay.boxes[selected];
-  if (!fitAll && sel && (s.sessions || s.runInfo) && !$("details").hidden && fit.level === "full" && fit.k < PANE_K) {
-    const size = sizeOf(full.lay), z = { k: PANE_K, tx: fit.tx, ty: (room.h - size.h * PANE_K) / 2 };
-    return { level: "full", at: full, zoom: settled(onto(z, room, size, sel, 120), full.lay, selected), whole: false };
+  const page = Boolean(s.sessions || s.runInfo);
+  // a session's or a run's page opened with its pane: the whole graph refitted into the width left, down to 80%;
+  // under that the card in hand and any card that needs you whole, with their badges (zoom.ts `paneFit`)
+  if (!fitAll && page && !$("details").hidden) {
+    const keep = [selected, ...wantYou()].flatMap((id) => { const b = id ? full.lay.boxes[id] : undefined; return b ? [{ ...b, y: b.y - 52, h: b.h + 52 }] : []; });
+    const z = paneFit(pane, sizeOf(full.lay), f, keep);
+    return { level: "full", at: full, zoom: { k: z.k, tx: z.tx, ty: z.ty }, whole: z.whole };
   }
+  // a session's or a run's page: its frames `EDGE` clear of the window's sides and top, nothing of its margin cut
+  const inner = page ? { w: pane.w - 2 * EDGE, h: pane.h - EDGE } : pane;
+  const fit = fitPlan(inner, sizeOf(full.lay), () => sizeOf((rows ??= place(s, down, "compact")).lay), f, keep, page ? undefined : margin(full), fitAll ? ZOOM_MIN : ROWS_FROM);
+  if (page) { fit.tx += EDGE; fit.ty += EDGE; }
   const at = fit.level === "compact" && rows ? rows : full, z = { k: fit.k, tx: fit.tx, ty: fit.ty };
   const id = fit.whole ? undefined : matters(at.lay), p = id ? at.lay.boxes[id] : undefined;
   return { level: fit.level, at, zoom: fit.whole ? z : settled(p ? onto(z, room, sizeOf(at.lay), p) : z, at.lay, id), whole: fit.whole };
@@ -722,7 +725,7 @@ function graph(s: StateX, dir: "across" | "down") {
   const free = !moved && !drawing;
   let at: Placed | null = place(s, down, level);
   const kept = at !== null && sized(at.lay) === fitSize && room === fitRoom; // neither the window nor the plan changed
-  const same = kept && !(paneMoved && $("details").hidden); // nor did the pane close
+  const same = kept && !(paneMoved && ($("details").hidden || canvasCard)); // nor did the pane close (on a session's or a run's page, nor open: it is refitted beside it)
   let opened = free && !same ? opening(s, down) : null;
   const stay = opened && kept && !opened.whole; // closed on a plan larger than its tab: the card just read stays where it is
   if (stay) opened = null;

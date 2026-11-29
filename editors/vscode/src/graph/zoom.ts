@@ -26,7 +26,7 @@ export type CardDims = { w: number; h: number; frame: number; sub: number; tile:
 export function cardDims(page: boolean): CardDims {
   if (!page) return { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 12 + 22 + 7 };
   const frame = 64, sub = 40;
-  return { w: 216, h: frame + sub, frame, sub, tile: 32, textX: 10 + 32 + 10 };
+  return { w: 208, h: frame + sub, frame, sub, tile: 32, textX: 10 + 32 + 10 };
 }
 /** A whole card's smallest words, in px at the drawing's own size: its files, its status, its check. */
 export const CARD_TEXT = 12;
@@ -92,6 +92,23 @@ export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Z
   const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
   if (r.whole) return { level: "compact", ...r };
   return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
+}
+
+/** A session's or a run's page: its frames at least this far from the window's sides and top. */
+export const EDGE = 24;
+/** With a pane open beside it, a session's or a run's page is fitted whole into the width that is left down to this. */
+export const PANE_FIT = 0.8;
+
+/** A session's or a run's page with its pane open: the whole drawing fitted into what is left, `EDGE` clear of its
+ *  sides and top and ``foot`` of its foot, down to `PANE_FIT`; under that at `PANE_FIT`, panned so that every box of
+ *  ``keep`` (the card in hand, any card that needs you, with its badge) is whole on screen where they fit together. */
+export function paneFit(canvas: Size, drawing: Size, foot: number, keep: readonly Rect[]): Zoom & { whole: boolean } {
+  const z = fitView({ w: canvas.w - 2 * EDGE, h: canvas.h - EDGE }, drawing, foot, 1, PANE_FIT);
+  const at = { k: z.k, tx: z.tx + EDGE, ty: z.ty + EDGE };
+  if (z.whole || !keep.length) return { ...at, whole: z.whole };
+  const x = Math.min(...keep.map((b) => b.x)), y = Math.min(...keep.map((b) => b.y));
+  const box = { x, y, w: Math.max(...keep.map((b) => b.x + b.w)) - x, h: Math.max(...keep.map((b) => b.y + b.h)) - y };
+  return { ...onto(at, { w: canvas.w, h: canvas.h - foot }, drawing, box, EDGE), whole: false };
 }
 
 /** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
