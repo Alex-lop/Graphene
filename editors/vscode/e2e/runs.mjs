@@ -4,7 +4,7 @@
 // edited and run; each step is a real Claude Code session in one of the editor's terminals, on haiku, in the default
 // permission mode, so every write asks and the walk answers in the step's terminal as a person would. It runs on the
 // subscription of whoever runs it.
-//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--keep]
+//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--video DIR] [--keep]
 //   node runs.mjs --short --app cursor --width 1360 --height 860     steps 1 to 4, and the keyboard kept by a file
 //   node runs.mjs --beside --app cursor --width 1360 --height 860    all eight steps, the page beside that file
 // It fails when a step does not show what it should, and keeps a picture of each step under --out
@@ -34,6 +34,7 @@ const t0 = Date.now(), say = (l) => console.log(`${((Date.now() - t0) / 1000).to
 // at the window's own size (CSS pixels, not the display's two to one): a picture of the pull request stays under 400 KB;
 // --scale device keeps the display's pixels, for a README's picture cropped from one
 const scale = arg("--scale", "css");
+const video = arg("--video", null) ? path.resolve(arg("--video")) : undefined; // the window recorded (a .webm in that folder, finished when the editor closes): dev/launch/clip.md cuts it
 const shot = async (page, name) => { mkdirSync(out, { recursive: true }); await page.screenshot({ path: path.join(out, `${appName}-${name}.png`), scale }); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let tending = null; // what is done between looks while the walk waits: answer what the steps ask
@@ -203,7 +204,7 @@ let session = null, failed = "";
 try {
   repository();
   if (refs()) throw new Error("the bare repository has refs before anything ran");
-  session = await L.launch(app, profile, dir, { width, height, args: beside ? [path.join(dir, "notes.md")] : [] });
+  session = await L.launch(app, profile, dir, { width, height, video, args: beside ? [path.join(dir, "notes.md")] : [] });
   const page = session.page;
   say(`launched ${appName} ${session.size.width}x${session.size.height} on ${dir}, origin ${origin}`);
 
