@@ -4,7 +4,7 @@
 // edited and run; each step is a real Claude Code session in one of the editor's terminals, on haiku, in the default
 // permission mode, so every write asks and the walk answers in the step's terminal as a person would. It runs on the
 // subscription of whoever runs it.
-//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--video DIR] [--keep]
+//   node runs.mjs [--app code|cursor] [--vsix FILE] [--out DIR] [--width 1440] [--height 900] [--scale css|device] [--video DIR] [--prefix /tmp/gr-] [--keep]
 //   node runs.mjs --short --app cursor --width 1360 --height 860     steps 1 to 4, and the keyboard kept by a file
 //   node runs.mjs --beside --app cursor --width 1360 --height 860    all eight steps, the page beside that file
 // It fails when a step does not show what it should, and keeps a picture of each step under --out
@@ -52,10 +52,13 @@ const app = await L.findApp(appName);
 if (!app) { console.error(`no ${appName} here`); process.exit(1); }
 const claude = execFileSync("/bin/sh", ["-c", "command -v claude"], { encoding: "utf8" }).trim(); // found before the PATH loses graphene's directory
 
-// the folders: /tmp/gr-walk-<n>, its origin beside it, the profile in /tmp/gr-wp-<n> (a socket path must be short)
+// the folders: /tmp/gr-walk-<n>, its origin beside it, the profile in /tmp/gr-wp-<n> (a socket path must be short);
+// --prefix /tmp/gr-x- names them /tmp/gr-x-walk-<n> and so on
+const prefix = arg("--prefix", "/tmp/gr-");
+if (!/^\/tmp\/gr-[\w-]*$/.test(prefix)) throw new Error(`--prefix must be a scratch name under /tmp/gr-: ${prefix}`);
 let n = 1;
-while (existsSync(`/tmp/gr-walk-${n}`) || existsSync(`/tmp/gr-wp-${n}`)) n++;
-const dir = `/tmp/gr-walk-${n}`, origin = `/tmp/gr-walk-${n}-origin.git`, base = `/tmp/gr-wp-${n}`;
+while (existsSync(`${prefix}walk-${n}`) || existsSync(`${prefix}wp-${n}`)) n++;
+const dir = `${prefix}walk-${n}`, origin = `${prefix}walk-${n}-origin.git`, base = `${prefix}wp-${n}`;
 mkdirSync(path.join(base, "bin"), { recursive: true });
 symlinkSync(claude, path.join(base, "bin", "claude"));
 process.env.PATH = `${path.join(base, "bin")}${path.delimiter}${L.noGraphene(process.env.PATH)}`;
