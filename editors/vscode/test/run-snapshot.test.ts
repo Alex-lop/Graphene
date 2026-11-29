@@ -107,4 +107,5 @@ test("the planner's session folds onto the plan card, which keeps its count and 
   assert.equal(p.card?.session, m.id);
   assert.equal(p.card?.began, "2026-11-28T23:00:00.000Z");
   assert.equal(p.card?.sent?.prompt, "export the inventory", "it was sent the goal");
+  assert.equal(p.card?.receipt, null, "a planner changes nothing: no receipt");
 });

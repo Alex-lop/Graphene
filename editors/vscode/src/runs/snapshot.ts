@@ -31,7 +31,8 @@ function fold(card: Raw, m: Model, now: number): Raw[] {
   const d = cards(m, status(m, now), now, null), first = d.tasks.find((t) => (t.card as Card | undefined)?.kind === "request");
   if (!first) return [];
   const own = card.card as Raw, theirs = first.card as Raw;
-  for (const k of ["receipt", "usage", "usd", "began", "ended"]) if (theirs[k] !== undefined) own[k] = theirs[k];
+  // a planner changes nothing: its card says its tokens and time, and no receipt ("ran no tests" of a plan is noise)
+  for (const k of own.kind === "plan" ? ["usage", "usd"] : ["receipt", "usage", "usd", "began", "ended"]) if (theirs[k] !== undefined) own[k] = theirs[k];
   if (own.sent && theirs.sent && typeof theirs.sent === "object") own.sent = { ...(theirs.sent as Raw), prompt: (own.sent as Sent).prompt, type: (own.sent as Sent).type };
   for (const k of ["changed", "tail", "model", "idle"]) if (first[k] !== undefined) card[k] = first[k];
   if (first.note && !card.note) card.note = first.note; // the planner's card keeps its count and time
