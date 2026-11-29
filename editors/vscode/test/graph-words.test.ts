@@ -551,17 +551,17 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   assert.equal(review[2]!.note, "2 merged · check passed");
 });
 
-test("a card's foot: today's words, then files · time · cost; a step that waits says what for", () => {
+test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {
   const card = { kind: "subagent", receipt: { changed: [{ file: "a" }, { file: "b" }] }, began: "2026-11-28T10:00:00Z", ended: "2026-11-28T10:01:58Z", usd: 0.21 } as unknown as TaskX["card"];
   const t = { card, needs: [], state: "done" } as unknown as TaskX;
-  assert.equal(footLine(t, [], () => "", 60), "✎ 2 files · 1:58 · ≈$0.21");
-  assert.equal(footLine(t, [], () => "pytest passed", 60), "pytest passed · ✎ 2 files · 1:58 · ≈$0.21");
-  assert.equal(footLine(t, [], () => "pytest passed", 33), "pytest passed · ✎ 2 files · 1:58", "the last part goes first");
+  assert.equal(footLine(t, () => "", 60), "✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, () => "pytest passed", 60), "pytest passed · ✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, () => "pytest passed", 33), "pytest passed · ✎ 2 files · 1:58", "the last part goes first");
   const tasks = [runStep("s1", "running", { title: "Export the visible rows" }), runStep("s2", "done")];
   const waits = { ...t, state: "waiting", needs: ["s1", "s2"] } as unknown as TaskX;
   assert.equal(waitsFor(waits, tasks), "waits for “Export the visible rows”");
-  assert.equal(footLine(waits, tasks, () => "", 60), "waits for “Export the visible rows”");
-  assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, [], (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
+  assert.equal(footLine(waits, () => "pytest -k export", 60), "pytest -k export · ✎ 2 files · 1:58 · ≈$0.21", "its status line says what it waits for");
+  assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
 });
 
 test("the Cost bar: reading, writing and what was written to the cache, in shares that add to 100", () => {

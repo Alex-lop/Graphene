@@ -12,7 +12,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
          type CheckMark, type Mark } from "./marks.ts";
 import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
-         footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
+         footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
@@ -1185,7 +1185,10 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.setAttribute("data-mark", stateMark(t));
   if (t.card?.receipt) grp.dataset.tests = t.card.receipt.tests; else delete grp.dataset.tests; // a session's card: its border says its tests once it is over (graph.css)
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
-  const line = cardLine(t, 60, asked), times = attemptsMark(t, limit), what = covers(t);
+  // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check
+  const waits = t.card && t.state === "waiting" ? waitsFor(t, state?.tasks ?? []) : "";
+  const lineIn = (n: number) => (waits ? cutWhole(waits, n) : cardLine(t, n, asked));
+  const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
   const check: CheckMark = t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
   if (times) grp.dataset.attempts = String(parseInt(times)); else delete grp.dataset.attempts;
@@ -1193,7 +1196,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const word = markWord(stateMark(t), t), said = (l: string) => (l.startsWith(word) ? l : `${word}, ${l}`);
   const by = who(t, state?.executor ?? ""); // who is on it: its tile's letter, and in words in its label and its hover
   grp.setAttribute("aria-label", `${t.title}: ${said(line)}${what ? `; ${what}` : ""}; ${by.label}${t.id === selected ? ", selected" : ""}`);
-  const hover = [t.title, what, said(cardLine(t, LONG, asked)), check.words, by.label].filter(Boolean).join(" · "); // what it covers whole, the whole line, the check's verdict, and who
+  const hover = [t.title, what, said(lineIn(LONG)), check.words, by.label].filter(Boolean).join(" · "); // what it covers whole, the whole line, the check's verdict, and who
   if (level === "compact") {
     return drawCompact(grp, { title: t.title, hover, mark: stateMark(t), selected: t.id === selected,
                               port: replaying() || t.leaves ? undefined : t.id, hollow: check.box === "hollow", forks: t.forks });
@@ -1233,7 +1236,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     if (end) right -= (end.getComputedTextLength() || tail.length * 7) + 8;
     if (end && tail === times) end.appendChild(el("title", {}, attemptsWhy(parseInt(times))));
   }
-  status(grp, (n) => cardLine(t, n, asked), right, false, subY);
+  status(grp, lineIn, right, false, subY);
   if (acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true }); // pressed, and gone: the card has it
   // its attempts: a row each, over its foot, its mark and its words as a status reads (no box: they are not
   // fields); the kept one on a quiet fill, its why in its hover. Once it is done they are history (the pane's Activity)
@@ -1249,9 +1252,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     chip.appendChild(el("title", {}, forkRow(f, t.kept)));
     grp.appendChild(chip);
   });
-  // a card's foot as the canvas's: what it says today (its tests, its flags), then files · time · cost; a waiting step, what for
+  // a card's foot as the canvas's: what it says today (its tests, its flags), then files · time · cost
   const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : t.card && t.check ? cutWhole(t.check, n) : "");
-  cardFoot(grp, check, (n) => (t.card ? footLine(t, state?.tasks ?? [], today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
+  cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
   grp.appendChild(el("title", {}, hover));
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port

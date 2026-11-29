@@ -726,13 +726,11 @@ export function waitsFor(t: Pick<TaskX, "needs">, tasks: readonly Pick<TaskX, "i
 }
 
 /** A card's foot line, in ``n`` characters, as the canvas's: what it says today (``today``: its tests, its flags),
- *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`). A step that waits says what for, and nothing else. A
- *  part that does not fit is left out whole, the last first; today's words are cut to the room only when alone. */
-export function footLine(t: Pick<TaskX, "card" | "needs" | "state">, tasks: readonly Pick<TaskX, "id" | "title" | "state">[], today: (n: number) => string, n: number, now = Date.now()): string {
+ *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`). What a waiting step waits for is its status line's
+ *  (`waitsFor`), under the card, where it has the room. A part that does not fit is left out whole, the last first; today's words are cut to the room only when alone. */
+export function footLine(t: Pick<TaskX, "card" | "state">, today: (n: number) => string, n: number, now = Date.now()): string {
   const c = t.card;
   if (!c) return today(n);
-  const waits = t.state === "waiting" ? waitsFor(t, tasks) : "";
-  if (waits) return n >= waits.length ? waits : cut(waits, n);
   const files = c.receipt?.changed.length ?? 0;
   const facts = [files ? `✎ ${plural(files, "file")}` : "", clock(lasted(c.began, c.ended, now)), estimate(c.usd)].filter(Boolean);
   const head = today(Infinity), parts = [head, ...facts].filter(Boolean);
