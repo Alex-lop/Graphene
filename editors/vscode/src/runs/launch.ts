@@ -167,7 +167,8 @@ export class Launcher {
     const events = this.files(run).events;
     let cwd = run.folder, worktree = "", branch = "", from = "";
     if (run.base) {
-      const waits = step.waits_for.map((w) => run.steps.find((s) => s.id === w)?.branch || branchOf(run.id, w));
+      // a step it waits for that was merged is in the base already, and its branch is gone with its merge
+      const waits = step.waits_for.filter((w) => !run.steps.find((s) => s.id === w)?.merged).map((w) => run.steps.find((s) => s.id === w)?.branch || branchOf(run.id, w));
       const wt = await worktreeFor(run.folder, run.id, step.id, run.base, waits);
       if (wt.error) return note(events, { kind: "failed", step: step.id, line: wt.error });
       ({ path: cwd, branch } = wt);
