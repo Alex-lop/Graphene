@@ -794,7 +794,32 @@ function graph(s: StateX, dir: "across" | "down") {
   wired = { out: new Set(), in: new Set() };
   // a session's or a run's card of more children than a column holds (`FAN`): one trunk a column into them (layout.ts `trunk`)
   const kids = new Map<string, Spot[]>();
-  if (!down && (s.sessions || s.runInfo)) for (const [a, b] of g.edges) if (lay.boxes[b]) kids.set(a, [...(kids.get(a) ?? []), lay.boxes[b]!]);
+  if (s.sessions || s.runInfo) for (const [a, b] of g.edges) if (lay.boxes[b]) kids.set(a, [...(kids.get(a) ?? []), lay.boxes[b]!]);
+  // laid downward, a card whose children stand in more than one row: one neutral trunk in the gutter left of them, a
+  // rail over each row clear of its badges, and a short drop into each card, the drop alone in its line's colour
+  const above = new Map(g.boxes.map((b) => [b.id, b.above ?? 0]));
+  const railOf = (q: Spot) => q.y - (above.get(q.id) ?? 0) - 12;
+  const downFan = (a: string) => {
+    const ks = kids.get(a) ?? [];
+    return down && new Set(ks.map((k) => k.y)).size > 1 ? ks : null;
+  };
+  for (const [a, ks] of kids) {
+    const p = lay.boxes[a], fan = downFan(a);
+    if (!p || !fan) continue;
+    const foot = level === "compact" ? p.h : p.h - SUB_H, x1 = p.x + p.w / 2, y1 = p.y + foot, gut = Math.min(...ks.map((k) => k.x)) - 16;
+    const rows = [...new Set(ks.map((k) => k.y))].sort((m, n) => m - n), first = Math.min(...ks.filter((k) => k.y === rows[0]).map(railOf));
+    let d = `M${x1},${y1}V${first}`;
+    for (const y of rows) {
+      const row = ks.filter((k) => k.y === y), r = Math.min(...row.map(railOf)), xs = row.map((k) => k.x + k.w / 2);
+      d += y === rows[0] ? `M${Math.min(x1, ...xs)},${r}H${Math.max(x1, ...xs)}` : `M${gut},${first}V${r}H${Math.max(...xs)}`;
+    }
+    const key = `${a}>fan`;
+    seenEdges.add(key);
+    let path = edgeEls.get(key);
+    if (!path) { path = el("path", { class: "edge" }); edgeEls.set(key, path); edges.appendChild(path); }
+    path.setAttribute("d", `${d}M${x1},${first}H${gut}`);
+    path.setAttribute("class", "edge trunk");
+  }
   for (const [a, b] of g.edges) {
     const p = lay.boxes[a], q = lay.boxes[b];
     if (!p || !q) continue;
@@ -804,8 +829,8 @@ function graph(s: StateX, dir: "across" | "down") {
     wired.out.add(a); wired.in.add(b);
     let path = edgeEls.get(key);
     if (!path) { path = el("path", { class: "edge" }); edgeEls.set(key, path); edges.appendChild(path); }
-    const fan = (kids.get(a)?.length ?? 0) > FAN ? kids.get(a)! : null;
-    const d = fan ? rounded(trunk(p.x + D.w, p.y + portY(), q.x, q.y + portY(), Math.min(...fan.map((k) => k.x)), Math.min(...fan.map((k) => k.y)) - 14), 8) : edgeD(p, q, down, blocks);
+    const fan = !down && (kids.get(a)?.length ?? 0) > FAN ? kids.get(a)! : null;
+    const d = downFan(a) ? `M${q.x + q.w / 2},${railOf(q)}V${q.y}` : fan ? rounded(trunk(p.x + D.w, p.y + portY(), q.x, q.y + portY(), Math.min(...fan.map((k) => k.x)), Math.min(...fan.map((k) => k.y)) - 14), 8) : edgeD(p, q, down, blocks);
     if (typeof d === "string") path.setAttribute("d", d); else round.push({ path, ...d });
     path.setAttribute("class", `edge ${kind}`);
   }
