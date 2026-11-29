@@ -36,7 +36,7 @@ test("a step's diff against the base, its merge into the base, and a second step
   assert.equal(await mergeBranch(dir, "main", a.branch), "");
   assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
   assert.match((await git(dir, ["log", "-1", "--format=%s %p"])).out, /^Merge branch 'graphene\/r1\/s1' \w+ \w+/); // --no-ff: a merge commit
-  assert.equal(await mergeBranch(dir, "main", b.branch), "conflicts in app.py");
+  assert.equal(await mergeBranch(dir, "main", b.branch), `conflicts in app.py: merge ${b.branch} by hand in a terminal, then Merge all`);
   assert.equal((await git(dir, ["status", "--porcelain"])).out, "");
   assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
 });

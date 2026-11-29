@@ -165,6 +165,8 @@ export interface RunInfo {
   merged: string[];
   check: { command: string; verdict: "passed" | "failed" | "running" | ""; line: string };
   conflict: string;
+  /** The steps whose merge did not go (each says so on its card and is offered Merge again); [] when none. */
+  conflicts?: string[];
 }
 
 /** A session on a page: one agent conversation, as Claude Code or Codex records it on disk. `status`: needs you
@@ -381,7 +383,7 @@ function parseRunInfo(v: unknown): RunInfo | null {
            plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error) },
            stopAfterPlan: r.stopAfterPlan !== false, started: str(r.started), ended: str(r.ended), base: str(r.base), worktrees: int(r.worktrees, 0),
            merged: strs(r.merged), check: { command: str(check.command), verdict: one(check.verdict, ["passed", "failed", "running", ""] as const, ""), line: str(check.line) },
-           conflict: str(r.conflict) };
+           conflict: str(r.conflict), conflicts: strs(r.conflicts) };
 }
 
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);

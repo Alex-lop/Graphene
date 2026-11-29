@@ -38,7 +38,7 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.equal(s.tasks[0]!.note, "0:42 · 4 steps · 1 question");
   assert.equal(s.goal, "export the inventory");
   assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
-    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "" });
+    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [] });
   assert.equal(s.totals?.waiting, 0, "a drafted step waits for nothing: nothing has started");
   assert.equal(s.totals?.done, 1);
 });
@@ -139,5 +139,7 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.equal(said({ checked: "running" }).note, "checking the whole goal…");
   assert.equal(said({ check: null }).note, "the plan names no check");
   const merge = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s2" ? { ...x, state: "done", conflict: "conflicts in app.py" } : x)) }), new Map(), NOW);
-  assert.equal(merge.tasks.find((t) => t.id === "r1/s2")!.note, "conflicts in app.py", "a merge that did not go, in one line");
+  const s2 = merge.tasks.find((t) => t.id === "r1/s2")!;
+  assert.deepEqual([s2.state, s2.why, s2.note], ["came back", "conflicts in app.py", ""], "a merge that did not go: not landed, its own line, the step's last words not replaced");
+  assert.deepEqual(merge.runInfo!.conflicts, ["s2"]);
 });

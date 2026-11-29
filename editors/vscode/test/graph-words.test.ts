@@ -82,6 +82,11 @@ test("the pane's key changes with the selected task, its question and its needs,
   const asked = { ...state, questions: [{ id: "q9", text: "which?", options: ["a"], default: "a", about: "farewell", asked: "" } as never] };
   assert.notEqual(paneKey(asked, "farewell", false), key);
   assert.notEqual(paneKey(state, "farewell", true), key); // a replay offers other acts
+  // a run's step merged: its card is as it was, its pane drops Merge
+  const info = { id: "r", stage: "review", planning: false, plan: { seconds: 1, steps: 2, questions: 0, error: "" }, stopAfterPlan: true, started: "", ended: "",
+                 base: "main", worktrees: 1, merged: [], check: { command: "", verdict: "", line: "" }, conflict: "" } as const;
+  const ran = { ...state, runInfo: { ...info, merged: [] } };
+  assert.notEqual(paneKey({ ...ran, runInfo: { ...info, merged: ["farewell"] } }, "farewell", false), paneKey(ran, "farewell", false));
   assert.equal(paneKey(state, null, false), "");
   assert.equal(paneKey(state, "nope", false), "");
 });
@@ -652,6 +657,9 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
   assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
   assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);
+  // a merge that did not go: Merge again on its card (drawn as not landed), and Merge all still counts it
+  assert.deepEqual(stepActs(step("came back"), { ...at("review"), conflicts: ["s2"] }).map((b) => [b.act, b.main]), [["merge", true]]);
+  assert.equal(runMain({ ...at("review", ["s1"]), conflicts: ["s2"] }, [step("came back")])?.act, "mergeAll");
   // a step that left the machine (its push, its pull request) is done there: nothing of it is merged back
   const pushed = { id: "r1/s4", state: "done", needs_you: false, leaves: true, card: { kind: "step" } } as never;
   assert.deepEqual(stepActs(pushed, at("review")), []);

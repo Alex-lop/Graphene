@@ -258,6 +258,8 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     try {
       const next = await launchAct(this.launcher, run, m);
       if (next) this.changedRun(next);
+      const refused = (m.act === "merge" || m.act === "mergeAll") && next ? next.steps.filter((s) => s.conflict && (m.act === "mergeAll" || stepOf(run, m.id) === s.id)) : [];
+      for (const s of refused) void vscode.window.showWarningMessage(`Graphene: ${s.title}: ${s.conflict}.`);
       // what the steps will meet first (a folder Claude Code does not trust yet, changes not committed): said once, on Run
       if (m.act === "run" && next?.note) void vscode.window.showInformationMessage(`Graphene: ${next.note}.`);
     } catch (e) { void vscode.window.showErrorMessage(`Graphene: ${(e as Error).message}`); }

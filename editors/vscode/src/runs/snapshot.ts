@@ -75,10 +75,11 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   // what the whole goal's check waits for: the work on this machine, so not a step that leaves it (it comes after)
   const waitedFor = new Set(run.steps.filter((s) => !s.leaves).flatMap((s) => s.waits_for));
   for (const s of run.steps) {
-    const id = taskId(run, s.id), w = WORD[s.state];
+    // a merge that did not go: not drawn as landed, the conflict its own line, and its last words kept as they were
+    const id = taskId(run, s.id), w = s.conflict ? WORD.failed : WORD[s.state];
     const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
-    Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why,
-                       note: s.why || s.conflict || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
+    Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why || s.conflict,
+                       note: s.why || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
     const rest = m ? fold(t, m, now) : [];
@@ -115,6 +116,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
     started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
     check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
+    conflicts: steps.filter((s) => s.conflict).map((s) => s.id),
   };
   return parseState(JSON.stringify({
     schema: 1, graphene: "", repo: run.folder, goal: run.goal, asked: run.goal, tasks, edges, questions: qs, goals: [], news: [],

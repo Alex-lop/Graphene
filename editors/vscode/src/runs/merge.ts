@@ -29,7 +29,7 @@ export async function mergeBranch(folder: string, base: string, branch: string):
   const files = (await git(folder, ["diff", "--name-only", "--diff-filter=U"])).out.split("\n").filter(Boolean);
   if (files.length) {
     await git(folder, ["merge", "--abort"]);
-    return `conflicts in ${files.join(", ")}`;
+    return `conflicts in ${files.join(", ")}: merge ${branch} by hand in a terminal, then Merge all`;
   }
   return overwritten(m.said) || m.err || "the merge did not go";
 }

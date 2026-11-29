@@ -663,7 +663,7 @@ export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" |
   }
   // a run whose steps stopped or failed and that has none at work offers nothing here: each such step's Retry
   if (r.stage === "run") return tasks.some((t) => t.card?.kind === "step" && t.state === "running") ? { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" } : null;
-  const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
+  const left = tasks.filter((t) => t.card?.kind === "step" && (t.state === "done" || r.conflicts?.includes(stepPart(t.id))) && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
   return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
                             title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
 }
@@ -681,6 +681,7 @@ function checkGoal(r: RunInfo): Button | null {
 export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card" | "leaves">, r: RunInfo): Button[] {
   if (t.card?.kind === "check") { const b = checkGoal(r); return b ? [b] : []; }
   if (r.stage === "plan" || t.card?.kind !== "step") return [];
+  if (r.conflicts?.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: true, title: `try the merge onto ${r.base} again, once the conflict is settled by hand: a conflict said in one line` }];
   if (t.state === "came back") return [
     { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },
     { label: "Resume", act: "resume", icon: "play", title: "its own session again, in a terminal: claude --resume" },
@@ -759,7 +760,7 @@ export function paneKey(s: StateX, selected: string | null, replay: boolean): st
   const t = s.tasks.find((x) => x.id === selected);
   if (!t) return "";
   const name = (id: string) => s.tasks.find((x) => x.id === id)?.title ?? id;
-  return JSON.stringify([t, questionOn(s, t.id) ?? null, replay, t.needs.map(name), t.parent ? s.goals.find((g) => g.id === t.parent)?.title : ""]);
+  return JSON.stringify([t, questionOn(s, t.id) ?? null, replay, s.runInfo ? [s.runInfo.stage, s.runInfo.merged, s.runInfo.conflicts, s.runInfo.check] : null, t.needs.map(name), t.parent ? s.goals.find((g) => g.id === t.parent)?.title : ""]);
 }
 
 /** The order Tab walks the boxes in: wave by wave, then down each wave, as the eye reads the graph. */
