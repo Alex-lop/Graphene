@@ -16,6 +16,7 @@ test("a page's message is an act it knows, about a card or a session it draws, a
   assert.deepEqual(checkPage({ type: "act", act: "takeOff", id: session.id }, s), { type: "act", act: "takeOff", id: session.id });
   assert.deepEqual(checkPage({ type: "act", act: "addSession", id: "anything" }, s), { type: "act", act: "addSession", id: "" });
   assert.deepEqual(checkPage({ type: "act", act: "replay" }, null), { type: "act", act: "replay", id: "" });
+  assert.deepEqual(checkPage({ type: "act", act: "newRun", id: "x" }, null), { type: "act", act: "newRun", id: "" }, "New run…, from an empty page");
   assert.deepEqual(checkPage({ type: "act", act: "openFile", id: card.id, file: card.changed[0] }, s), { type: "act", act: "openFile", id: card.id, file: card.changed[0] });
   for (const bad of [null, "terminal", {}, { type: "act" }, { type: "act", act: "start", id: "" }, { type: "act", act: "run", id: card.id },
                      { type: "act", act: "terminal", id: "no such card" }, { type: "act", act: "resume", id: card.id }, { type: "act", act: "takeOff", id: "" },

@@ -341,6 +341,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       case "addSession": return this.add(page);
       case "takeOff": page.remove(m.id); this.tick(); return page.refresh(this.lives, true, this.git(page));
       case "replay": return this.playRecorded(page);
+      case "newRun": return void vscode.commands.executeCommand("graphene.newRun");
       case "terminal": return this.terminal(page, m.id);
       case "resume": return this.resume(page, m.id);
       case "openFile": return this.openFile(page, m.id, m.file ?? "");

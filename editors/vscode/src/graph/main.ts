@@ -372,6 +372,7 @@ function render() {
     div("notice-head", sessions() ? "No session here yet." : "Nothing is planned yet.", $("notice")); // what is so, then what to do about it
     if (sessions()) {
       $("notice").append(START_AGENT);
+      button({ label: "New run…", act: "newRun", title: "a goal, planned into steps by Claude Code in this folder: nothing starts until you press Run", icon: "play", main: true }, "", $("notice"));
       button({ label: "Replay a recorded session", act: "replay", title: "a real Claude Code session, recorded in a scratch repository: watch it draw", icon: "play", main: false }, "", $("notice"));
     }
     if (!replaying()) $("notice").append(ASK_AGENT);
