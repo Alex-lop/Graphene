@@ -3,6 +3,7 @@
 import { ASK, NOT_CURSOR } from "../home/who.ts"; // Home's words for the agents, said the same on the graph
 import type { Layout } from "../layout.ts";
 import type { PageAct } from "../sessions/acts.ts";
+import type { RunAct } from "../runs/edit.ts";
 import { inScope } from "../owners.ts";
 import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type RunInfo, type State, type Task, type Totals, type Usage } from "../state.ts";
 
@@ -15,7 +16,8 @@ export type StateX = Omit<State, "tasks"> & { replay?: Replay; stand_in?: boolea
 
 export type Act = "add-after" | "add-under" | "link" | "unlink" | "drop" | "accept" | "tell" | "start" | "run" | "stop" | "cockpit"
   | "openDiff" | "compareForks" | "pickFork" | "signOff" | "sendBack" | "answer" | "handBack" | "set" | "draw" | "saveWorkflow" | "markDone" | "demo"
-  | PageAct; // and what a page of sessions asks of its own host (sessions/acts.ts)
+  | PageAct // and what a page of sessions asks of its own host (sessions/acts.ts)
+  | RunAct; // and a run's page of its own (runs/edit.ts)
 
 /** The acts a replay offers none of: they change a plan, or they act outside the replay (the cockpit opens
  *  `graphene watch` in the person's own folder; openDiff and compareForks look the id up in the person's
@@ -548,7 +550,8 @@ export interface Button {
  *  else Run, filled while a task is ready. Start is held as Home's is: while a question with no default is open,
  *  and with Exact on (the host says) while any question is. Run is not, as Home's and `graphene run` are not: it
  *  leaves such a question open. None for no plan, or one all done: nothing to start. */
-export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions">, exact = false): Button | null {
+export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions"> & { runInfo?: RunInfo }, exact = false): Button | null {
+  if (s.runInfo) return runMain(s.runInfo, s.tasks);
   if (!s.tasks.length || (!s.run.going && s.tasks.every((t) => t.state === "done"))) return null;
   if (s.run.going) return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every agent: their tasks go back to the plan" };
   const n = (k: TaskX["state"]) => s.tasks.filter((t) => t.state === k).length;
@@ -562,6 +565,39 @@ export function mainAct(s: Pick<StateX, "run" | "tasks" | "questions">, exact = 
   const ready = n("ready");
   return { label: "Run", act: "run", icon: "play", main: ready > 0, off: !ready,
            title: !ready ? "nothing is ready to run" : `${answers ? `${answers}, then ` : ""}start an agent on every task that is ready` };
+}
+
+/** The acts a run's page asks of its own host as a run's (`{ type: "run" }`), not as the drawing's. */
+export const RUN_PRESS: readonly Act[] = ["run", "stop", "retry", "resume", "approve", "merge", "mergeAll", "checkGoal", "text", "drop"];
+
+/** A step's own id from its card's (`<run>/<step>`). */
+const stepPart = (id: string) => id.slice(id.indexOf("/") + 1);
+
+/** A run's one act in its header, as the canvas has it: Run at Plan (filled: it starts the steps), Stop while they
+ *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
+export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card">[]): Button | null {
+  if (r.stage === "plan") {
+    const off = r.planning || !r.plan.steps;
+    return { label: "Run", act: "run", icon: "play", main: !off, off,
+             title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };
+  }
+  if (r.stage === "run") return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" };
+  const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !r.merged.includes(stepPart(t.id))).length;
+  return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
+                            title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : null;
+}
+
+/** What a step's pane offers once its run has started: Retry and Resume for one that failed or stopped, the click
+ *  a step that leaves the machine waits for, Merge for a done step whose work is not back. */
+export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card">, r: RunInfo): Button[] {
+  if (r.stage === "plan" || t.card?.kind !== "step") return [];
+  if (t.state === "came back") return [
+    { label: "Retry", act: "retry", icon: "debug-step-back", main: true, title: "a new session for this step, the last one's last words in its prompt" },
+    { label: "Resume", act: "resume", icon: "play", title: "its own session again, in a terminal: claude --resume" },
+  ];
+  if (t.state === "ready" && t.needs_you) return [{ label: "Let it go", act: "approve", icon: "rocket", main: true, title: "it leaves your machine (a push, a pull request): it starts on this click, and not before" }];
+  if (t.state === "done" && r.base && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];
+  return [];
 }
 
 /** What Start and Run do to the plan's open questions: each with a default takes it, as `graphene run` and

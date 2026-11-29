@@ -626,3 +626,24 @@ test("what is worth a second look: the three kinds most worth it in the receipt'
   assert.equal(flagsFold(r({ ...f("delete"), note: "it ran rm" }, f("delete"))).shown[0]!.note, "it ran rm · 1 more like it");
   assert.deepEqual([flagsFold(r(f("delete"), f("delete"))).button, flagsFold(r(f("push"))).button], ["each of the 2", ""]); // nothing of another kind left, its others still folded
 });
+
+test("a run's one act in its header and a step's in its pane, as each stage has them (run fixtures)", async () => {
+  const { mainAct, runMain, stepActs, RUN_PRESS } = await import("../src/graph/words.ts");
+  const fx = (name: string) => parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8")) as StateX;
+  const plan = fx("run-plan"), work = fx("run-working"), review = fx("run-review");
+  assert.deepEqual([mainAct(plan)?.label, mainAct(plan)?.main], ["Run", true]);
+  assert.equal(runMain({ ...plan.runInfo!, planning: true }, plan.tasks)?.off, true, "nothing to run while it plans");
+  assert.equal(mainAct(work)?.label, "Stop");
+  const left = review.tasks.some((t) => t.card?.kind === "step" && t.state === "done" && !review.runInfo!.merged.includes(t.id.split("/")[1]!));
+  assert.equal(mainAct(review)?.label, left ? "Merge all" : undefined);
+  assert.equal(runMain({ ...review.runInfo!, base: "" }, review.tasks), null, "outside git nothing merges");
+  const step = (state: string, needs_you = false) => ({ id: "r1/s2", state, needs_you, card: { kind: "step" } }) as never;
+  const at = (stage: "plan" | "run" | "review", merged: string[] = []) => ({ ...work.runInfo!, stage, merged, base: "main" });
+  assert.deepEqual(stepActs(step("came back"), at("run")).map((b) => b.act), ["retry", "resume"]);
+  assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
+  assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
+  assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);
+  assert.deepEqual(stepActs(step("proposed"), at("plan")), []);
+  assert.deepEqual(stepActs(step("running"), at("run")), []);
+  for (const b of [...stepActs(step("came back"), at("run")), runMain(at("review"), [step("done")])!]) assert.ok(RUN_PRESS.includes(b.act), b.act);
+});
