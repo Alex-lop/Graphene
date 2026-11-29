@@ -284,7 +284,7 @@ try {
   await shot(page, "02-edited");
   result[2] = `renamed a step to "${newTitle}", answered "${answerSaid}"`;
   await f.locator("#b-run").click();
-  await until("the run at Run", async () => { const g = await read(f); return g.stages.find((s) => s.on)?.text.startsWith("Run") && steps(g).some(working); }, 30000);
+  await until("the run at Run", async () => { const g = await read(f); return g.stages.find((s) => s.on)?.text.startsWith("Run") && steps(g).some((c) => working(c) || needsYou(c)); }, 30000); // a folder new to Claude Code: its steps need you first, for its trust question
   // the folder is new to Claude Code: Run says, once, that each step's terminal asks to trust it first
   // as a toast; Cursor keeps it in its notification centre (its bell), which is opened to read it there
   const word = (where) => page.locator(`${where} .notification-list-item-message`).filter({ hasText: "trust" }).first().textContent({ timeout: 500 }).catch(() => "");

@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
@@ -217,9 +218,12 @@ test("a folder Claude Code was never told to trust (nor any folder above it) is 
   assert.equal(await trusted(join(folder, "sub"), home(TMP)), true); // a parent's answer holds below it
   assert.equal(await trusted(folder, home(join(TMP, "elsewhere"))), false);
   writeFileSync(join(folder, "app.py"), "x = 5\n");
-  const { l, run } = setup(folder, [plan("s1")], []);
-  const r = await l.start(run);
-  assert.deepEqual([r.note, states(r)], [`1 uncommitted change in the folder is not in the steps' worktrees; ${UNTRUSTED}`, { s1: "working" }]);
+  const { l, hook, run } = setup(folder, [plan("s1")], []);
+  let r = await l.start(run);
+  assert.deepEqual([r.note, states(r), r.steps[0]!.why], [`1 uncommitted change in the folder is not in the steps' worktrees; ${UNTRUSTED}`, { s1: "needs you" }, TRUST_ASK]);
+  hook(r.steps[0]!.session, "SessionStart"); // answered Yes: its session's first line
+  r = await l.tick("r1");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working" }, ""]);
 });
 
 test("a step's terminal is sent its id, its title, its hooks and its prompt from a file after --, each quoted for the shell", () => {

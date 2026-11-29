@@ -116,8 +116,9 @@ export class Launcher {
   async start(run: Run): Promise<Run> {
     await mkdir(this.dir, { recursive: true });
     const base = await baseOf(run.folder);
-    const note = [base ? await uncommitted(run.folder) : "", (await trusted(run.folder, this.home)) ? "" : UNTRUSTED].filter(Boolean).join("; ");
-    await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}) });
+    const untrusted = !(await trusted(run.folder, this.home));
+    const note = [base ? await uncommitted(run.folder) : "", untrusted ? UNTRUSTED : ""].filter(Boolean).join("; ");
+    await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}), ...(untrusted ? { untrusted } : {}) });
     return this.restore(run.id);
   }
 

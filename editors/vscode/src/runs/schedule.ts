@@ -7,6 +7,10 @@ import { ready, type Run, type Step, type StepState } from "./types.ts";
 const OVER: ReadonlySet<StepState> = new Set(["done", "failed", "stopped"]);
 const ANSWERED = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 
+/** What a step whose session has said nothing yet waits on, in a folder Claude Code was not told to trust: its own
+ *  question, whose highlighted answer is "No, exit" (2.1.332), asked before any hook runs. */
+export const TRUST_ASK = "Claude Code asks whether to trust this folder: in its terminal, arrow down to Yes, then Enter";
+
 /** Whether an event says a session waits on the person: a permission prompt on screen, or a question it asked. */
 const asks = (e: Extract<Ev, { hook: string }>) =>
   e.hook === "PermissionRequest" || (e.hook === "Notification" && (e.type === "permission_prompt" || e.type === "elicitation_dialog"));
@@ -20,11 +24,13 @@ export function fold(run: Run, events: Ev[]): Run {
   const bySession = new Map<string, Step>();
   const approved = new Set<string>();
   const turnEnded = new Set<string>();
+  const said = new Set<string>(); // the sessions that have written a line: past the trust question, if it asked
   let checked: Run["checked"] = "", checkLine = "", last = "";
   const end = (s: Step, state: StepState, at: string, why = "") => { s.state = state; s.ended = at; s.why = why; };
   for (const e of events) {
     last = e.at || last;
     if (e.hook !== undefined) {
+      said.add(e.session);
       const s = bySession.get(e.session);
       if (!s || s.session !== e.session) continue;
       // A step whose check failed, told more in its own terminal, is at work again, and checked again at its turn's end.
@@ -68,6 +74,7 @@ export function fold(run: Run, events: Ev[]): Run {
   }
   const out: Run = { ...run, stage: run.stage === "plan" ? "plan" : "run", steps: run.steps.map((p) => steps.get(p.id)!), checked, checkLine };
   if (run.stage === "plan") return out;
+  for (const s of out.steps) if (run.untrusted && s.state === "working" && !said.has(s.session)) Object.assign(s, { state: "needs you", why: TRUST_ASK });
   const done = new Set(out.steps.filter((s) => s.state === "done").map((s) => s.id));
   for (const s of out.steps) {
     if (s.session || OVER.has(s.state)) continue;
