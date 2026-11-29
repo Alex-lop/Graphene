@@ -81,3 +81,25 @@ test("Claude Code: a reply's thinking and its words are two lines with one reaso
   assert.deepEqual(kinds(reply({ type: "text", text: "Fixed." })), ["say", "end"]);
   assert.deepEqual(kinds(reply({ type: "tool_use", id: "t1", name: "Read", input: {} }, "tool_use")), ["tool"]);
 });
+
+test("Claude Code: a reply's tokens, said on each of its lines, are counted once; a 1-hour cache write is told apart", () => {
+  const usage = { input_tokens: 3, cache_creation_input_tokens: 100, cache_read_input_tokens: 2000, output_tokens: 50, cache_creation: { ephemeral_1h_input_tokens: 100, ephemeral_5m_input_tokens: 0 }, speed: "standard" };
+  const line = (content: unknown[]) => JSON.stringify({ type: "assistant", timestamp: "2026-11-24T10:00:00.000Z", message: { id: "msg_1", model: "claude-opus-5-5", stop_reason: "tool_use", usage, content } });
+  const evs = [line([{ type: "thinking", thinking: "" }]), line([{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }])].flatMap(claudeLine);
+  const uses = evs.filter((e) => e.k === "use");
+  assert.equal(uses.length, 2); // a line each: the model counts the reply once (session-model.test.ts)
+  assert.deepEqual(uses[0], { k: "use", at: "2026-11-24T10:00:00.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", hour: 100, fast: false,
+                              usage: { input: 3, cacheWrite: 100, cacheRead: 2000, output: 50 } });
+  assert.deepEqual(claudeLine(JSON.stringify({ type: "assistant", message: { id: "m", content: [] } })).filter((e) => e.k === "use"), []); // no usage: nothing counted
+});
+
+test("Claude Code: an agent's prompt and what it hands back are kept whole, as written", () => {
+  const prompt = "  Review parser.py.\n\n<context>\nthe whole brief\n</context>\n";
+  const first = claudeLine(JSON.stringify({ type: "user", isSidechain: true, agentId: "a1", timestamp: "2026-11-24T10:00:00.000Z", message: { role: "user", content: prompt } }));
+  assert.deepEqual(first.filter((e) => e.k === "ask").map((e) => e.k === "ask" && e.text), [prompt]); // not trimmed: the exact text it was sent
+  const content = "x".repeat(5000);
+  const back = claudeLine(JSON.stringify({ type: "assistant", isSidechain: true, agentId: "a1", message: { id: "m", content: [
+    { type: "tool_use", id: "h", name: "SubagentHandback", input: { message: content } },
+    { type: "tool_use", id: "s", name: "StructuredOutput", input: { content } }] } }));
+  assert.deepEqual(back.map((e) => e.k === "tool" && [e.name, String(e.input.message ?? e.input.content).length]), [["SubagentHandback", 5000], ["StructuredOutput", 5000]]); // never slimmed
+});

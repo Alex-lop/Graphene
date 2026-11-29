@@ -2,7 +2,7 @@
 // line. The format is undocumented and changes between versions (read here as 2.1.317 to 2.1.331 write it), so
 // every field is optional, a line of a type this does not know says nothing, and nothing here throws.
 // Pure: a line in, events out.
-import { clip, json, kept, list, obj, slim, str, type Ev, type Raw } from "./events.ts";
+import { clip, FINAL, json, kept, list, obj, slim, str, type Ev, type Raw } from "./events.ts";
 
 /** What a person's line starts with when Claude Code wrote it for them: a slash command's echo, a `!` command's
  *  output, a reminder, a background task's notice, the summary a compacted session continues from. None is a
@@ -50,7 +50,13 @@ export function claudeLine(line: string): Ev[] {
   if (type === "assistant") {
     for (const b of list(content).map(obj)) {
       if (b.type === "text" && str(b.text).trim()) out.push({ k: "say", at, text: str(b.text), side, model: str(message.model) });
-      if (b.type === "tool_use" && str(b.id)) out.push({ k: "tool", at, id: str(b.id), name: str(b.name), input: slim(obj(b.input)), side });
+      // an agent's last call is what it returned: whole, whatever its fields are called
+      if (b.type === "tool_use" && str(b.id)) out.push({ k: "tool", at, id: str(b.id), name: str(b.name), input: FINAL.includes(str(b.name)) ? obj(b.input) : slim(obj(b.input)), side });
+    }
+    const u = obj(message.usage), n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    if (str(message.id) && "output_tokens" in u) {
+      out.push({ k: "use", at, side, msg: str(message.id), model: str(message.model), hour: n(obj(u.cache_creation).ephemeral_1h_input_tokens), fast: u.speed === "fast",
+                 usage: { input: n(u.input_tokens), cacheWrite: n(u.cache_creation_input_tokens), cacheRead: n(u.cache_read_input_tokens), output: n(u.output_tokens) } });
     }
     // the last line of a reply says why it stopped: by itself, or to wait for a tool. A reply's thinking is a line
     // of its own before its words, and carries the same reason: the turn ends once, with the words
@@ -76,7 +82,8 @@ export function claudeLine(line: string): Ev[] {
   // what Claude Code wrote into the person's turn is not a request: flagged so, or come from somewhere else
   const origin = str(obj(o.origin).kind);
   if (o.isMeta === true || o.isCompactSummary === true || (origin && origin !== "human")) return out;
-  const asked = slash(text) || (NOT_ASKED.test(text) ? "" : text.trim());
+  // an agent's first line is the prompt it was sent, kept as it was written
+  const asked = side && text.trim() && !NOT_ASKED.test(text) ? text : slash(text) || (NOT_ASKED.test(text) ? "" : text.trim());
   if (asked) out.push({ k: "ask", at, text: asked, side });
   return out;
 }
