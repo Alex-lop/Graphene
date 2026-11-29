@@ -94,7 +94,7 @@ async function runFrame(page) {
  *  its state as its mark and class say it, and its line as its label reads), the question badges, the regions. */
 const read = (f) => f.evaluate(() => {
   const lanes = document.querySelector("#lanes:not([hidden])");
-  const card = (g) => ({ id: g.dataset.id ?? "", label: g.getAttribute("aria-label") ?? "", mark: g.dataset.mark ?? "", cls: g.getAttribute("class") ?? "" });
+  const card = (g) => ({ id: g.dataset.id ?? "", label: g.getAttribute("aria-label") ?? "", mark: g.dataset.mark ?? "", cls: g.getAttribute("class") ?? "", tests: g.dataset.tests ?? "" });
   return {
     stages: [...document.querySelectorAll("#pipe .stage")].map((s) => ({ text: s.textContent.trim().replace(/^\d+/, "").replace(/\s+/g, " "), on: s.classList.contains("on") || s.getAttribute("aria-current") === "step" })),
     totals: document.querySelector("#totals")?.textContent.trim().replace(/\s+/g, " ") ?? "",
@@ -416,12 +416,13 @@ try {
     const status = sh("git", ["status", "--porcelain"], dir).trim();
     const ok = sh("python3", ["-m", "unittest"], dir);
     void ok;
-    if (!/passed/.test(goalCard.label)) throw new Error(`the whole goal's check did not pass: ${goalCard.label}`);
+    // its verdict is its border's (data-tests), its line under it empty once it ran (main.ts drawTask)
+    if (goalCard.tests !== "passed") throw new Error(`the whole goal's check did not pass: ${goalCard.label} (${goalCard.tests || "no verdict"})`);
     if (status) throw new Error(`the folder is not clean after the merges: ${status}`);
     await clickCard(f6, goalCard.id);
     await sleep(500);
     await shot(page, "06b-merged-goal-passed");
-    result[6] = `${receipts.length} receipts; ${merges.length} merges on main; whole goal: ${goalCard.label.split(": ").slice(1).join(": ")}; git status clean`;
+    result[6] = `${receipts.length} receipts; ${merges.length} merges on main; whole goal: ${goalCard.tests}; git status clean`;
 
     // 8. the push step waits for its click, and pushes only after it, to the bare repository under /tmp
     const g8 = await read(f6);
