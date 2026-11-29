@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPlan, planOf, ring, titled } from "../src/runs/plan.ts";
 import { claudeSetting, failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
-import { PLAN_SCHEMA, type Plan } from "../src/runs/types.ts";
+import { PLAN_SCHEMA, PLANNER, type Plan } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[] = [], over: Record<string, unknown> = {}) =>
   ({ id, title: `step ${id}`, prompt: `do ${id}`, files: [`${id}.py`], waits_for: waits, check: null, questions: [], leaves: false, ...over });
@@ -93,4 +93,9 @@ test("graphene.runs.claude: the planner's program and flags, in plan mode whatev
   assert.equal(claudeSetting("claude").line, "command claude");
   assert.deepEqual(claudeSetting("  ").args, []);
   assert.deepEqual(claudeSetting("/opt/wrap/cc --permission-mode=auto -x"), { bin: "/opt/wrap/cc", args: ["-x"], line: "/opt/wrap/cc --permission-mode=auto -x" });
+});
+
+test("the planner is told the whole goal's check runs before a step that leaves, so it checks the work and never a push", () => {
+  // a real plan checked `git fetch origin && test main = origin/main` before its push could run, and failed for it
+  for (const words of [PLANNER, PLAN_SCHEMA.properties.check.description]) assert.match(words, /before any step that leaves.*never a push/s);
 });
