@@ -8,7 +8,7 @@ import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, ty
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
-import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, stateMark, tailPath, tally, wanting, wantingLine, wrap,
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, ownChip, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
@@ -1520,7 +1520,8 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
   if (term) termButton(grp, t, grp.dataset.termY ? Number(grp.dataset.termY) : fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
   // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)
-  const whole = [footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
+  const own = ownChip(t, Infinity); // a step's own check that ran: its whole command and the line it ended on
+  const whole = [own ? own.hover : footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
   grp.querySelector(".pill.check")?.appendChild(el("title", {}, whole));
   grp.appendChild(el("title", {}, c.hover));
   cardEnds(grp, t, fh, down, cw);
@@ -1539,7 +1540,8 @@ function checkOf(t: TaskX): { goal: boolean; verdict: string; ran: boolean; chec
 
 /** What a card's check chip says (``n`` characters): its tests, what it ran, or the check it will run. */
 const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
-  const r = t.card?.receipt;
+  const r = t.card?.receipt, own = ownChip(t, n);
+  if (own) return own.words; // the check Graphene ran, over its session's tests
   if (r && r.tests === "unseen") return cutWhole([...new Set(r.checks.filter((c) => c.kind === "test" && c.verdict === "unseen").map((c) => c.tool))].join(", "), n); // its name alone: the amber says the rest
   if (receiptSays(t)) return receiptFoot(r, n, t.state === "running");
   return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";

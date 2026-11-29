@@ -3,7 +3,7 @@
 // chip's latest fact, and the one act a card wears. A mark is drawn only for what a field of the snapshot
 // says (state.ts); the words are words.ts's and `SAY`'s. No DOM here, so `node --test` reads them.
 import { SAY, type Goal, type Receipt } from "../state.ts";
-import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
+import { actsFor, asksYou, attemptsOf, checkWords, chipCommand, cut, filesChip, fitWidth, fitWords, provesNothing, sub, testsWords, writtenOf, type Button, type ForkX, type TaskX } from "./words.ts";
 
 /** The one mark a step's state wears, the same shape at every size: a circle is the run's own business
  *  (waiting, ready, working, landed, suggested), a diamond is the person (you, yours), a triangle is trouble (back). */
@@ -17,6 +17,15 @@ type Stated = Pick<TaskX, "state" | "needs_you" | "leaves"> & { card?: unknown; 
 export function ownCheck(t: { card?: unknown; checked?: { after: string | null } }): "passed" | "failed" | null {
   const a = t.checked?.after;
   return (t.card as { kind?: string } | undefined)?.kind === "step" && (a === "passed" || a === "failed") ? a : null;
+}
+
+/** The chip of a step whose own check ran, in ``n`` characters: its suite and verdict as a receipt's foot says them
+ *  (`unittest passed`), or, where it runs no suite known here, its command cut at whole words (`grep -q Usage…`), its
+ *  tick or cross before it. null where its check has not run. Its hover: the whole command and the line it ended on. */
+export function ownChip(t: Pick<TaskX, "card" | "check" | "checked" | "suite" | "checkLine">, n: number): { words: string; hover: string } | null {
+  const own = ownCheck(t);
+  if (!own || !t.check) return null;
+  return { words: t.suite ? cutWhole(`${t.suite} ${own}`, n) : chipCommand(t.check, n), hover: [t.check, t.checkLine].filter(Boolean).join(" · ") };
 }
 
 /** A card whose check chip is its receipt's tests: a session's card, or a run's step whose own check has not run
