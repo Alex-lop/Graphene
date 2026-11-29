@@ -89,10 +89,12 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   assert.deepEqual([states(r), r.steps[1]!.checked], [{ s1: "done", s2: "done", s3: "working" }, "passed"]);
   const t3 = host.made[2] as Fake;
   assert.ok(existsSync(join(t3.cwd, "a.py")) && existsSync(join(t3.cwd, "b.py"))); // the join sees both
+  commit(t3.cwd, "c.py", "c\n");
   hook(t3.session, "Stop");
   r = await l.tick("r1");
   assert.equal(r.stage, "review");
   assert.deepEqual((await l.diff(r, r.steps[0]!)).files, [{ path: "a.py", status: "A" }]);
+  assert.deepEqual((await l.diff(r, r.steps[2]!)).files, [{ path: "c.py", status: "A" }]); // the join's own work, not what it took in
 
   r = await l.mergeAll(r);
   assert.deepEqual(r.steps.map((s) => [s.merged, s.conflict]), [[true, ""], [true, ""], [true, ""]]);

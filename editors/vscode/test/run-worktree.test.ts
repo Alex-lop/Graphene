@@ -33,7 +33,8 @@ test("a step's worktree is inside the git folder, on its own branch, and the per
   commit(w.path, "a.py", "a\n");
   assert.equal((await git(dir, ["status", "--porcelain", "--ignored"])).out, "");
   assert.equal(await uncommitted(dir), "");
-  assert.deepEqual(await worktreeFor(dir, "r1", "s1", "main", []), w); // a retry works where the first try did
+  const again = await worktreeFor(dir, "r1", "s1", "main", []);
+  assert.deepEqual([again.path, again.branch, again.error], [w.path, w.branch, ""]); // a retry works where the first try did
 });
 
 test("a step that waits for two others starts with both their work; a conflict between them fails it in one line", async () => {

@@ -35,27 +35,27 @@ export const branchOf = (run: string, step: string): string => `graphene/${run}/
 
 /** A step's worktree, made if it is not there yet (a retry works in the one it had): its branch starts from the
  *  run's base and takes in the branches of the steps it waits for, so it sees their work. A merge that does not
- *  go is undone and said in one line, as the step's failure. */
+ *  go is undone and said in one line, as the step's failure. `from`: the commit its own work starts from. */
 export async function worktreeFor(folder: string, run: string, step: string, base: string, waits: string[]):
-  Promise<{ path: string; branch: string; error: string }> {
+  Promise<{ path: string; branch: string; error: string; from: string }> {
   const common = await git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const branch = branchOf(run, step);
-  if (!common.ok) return { path: "", branch, error: common.err };
+  if (!common.ok) return { path: "", branch, error: common.err, from: "" };
   const path = join(common.out.trim(), "graphene", run, step);
   if (!(await stat(path).catch(() => null))) {
     await mkdir(join(common.out.trim(), "graphene", run), { recursive: true });
     const exists = (await git(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
     const add = await git(folder, exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, base]);
-    if (!add.ok) return { path: "", branch, error: `no worktree: ${add.err}` };
+    if (!add.ok) return { path: "", branch, error: `no worktree: ${add.err}`, from: "" };
   }
   for (const w of waits) {
     const m = await git(path, ["merge", "--no-edit", w]);
     if (m.ok) continue;
     const files = (await git(path, ["diff", "--name-only", "--diff-filter=U"])).out.split("\n").filter(Boolean);
     await git(path, ["merge", "--abort"]);
-    return { path, branch, error: files.length ? `conflict taking in ${w}: ${files.join(", ")}` : `could not take in ${w}: ${m.err}` };
+    return { path, branch, error: files.length ? `conflict taking in ${w}: ${files.join(", ")}` : `could not take in ${w}: ${m.err}`, from: "" };
   }
-  return { path, branch, error: "" };
+  return { path, branch, error: "", from: (await git(path, ["rev-parse", "HEAD"])).out.trim() };
 }
 
 /** Takes a merged step's worktree away, and its branch if git agrees it is merged (`-d`, never `-D`). A worktree

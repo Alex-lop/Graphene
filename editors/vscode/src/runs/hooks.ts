@@ -24,7 +24,7 @@ export function hookSettings(file: string): { hooks: Record<string, unknown> } {
 /** What Graphene notes itself: a step's session started (or was resumed) and where, a step that could not start,
  *  its terminal closed, its check's result, a click on a step that leaves, a merge, the goal's check. */
 export type Own =
-  | { kind: "start"; step: string; session: string; worktree: string; branch: string; resume?: boolean }
+  | { kind: "start"; step: string; session: string; worktree: string; branch: string; resume?: boolean; from?: string }
   | { kind: "failed"; step: string; line: string }
   | { kind: "closed"; session: string }
   | { kind: "stopped"; step: string }

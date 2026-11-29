@@ -7,8 +7,9 @@ import { git } from "./worktree.ts";
 /** A step's work against the base: each file with git's letter for it (A, M, D, R…), and git's summary line. */
 export interface StepDiff { files: { path: string; status: string }[]; stat: string }
 
-export async function diffOf(folder: string, base: string, branch: string): Promise<StepDiff> {
-  const range = `${base}...${branch}`;
+/** `from`: for a step that took in the work of steps it waited for, the commit after that, so its diff is its own. */
+export async function diffOf(folder: string, base: string, branch: string, from = ""): Promise<StepDiff> {
+  const range = from ? `${from}..${branch}` : `${base}...${branch}`;
   const [names, stat] = await Promise.all([git(folder, ["diff", "--name-status", range]), git(folder, ["diff", "--shortstat", range])]);
   const files = names.out.split("\n").filter(Boolean).map((l) => {
     const [status = "", ...paths] = l.split("\t");

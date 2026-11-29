@@ -130,19 +130,20 @@ export class Launcher {
   /** A step's session: its worktree (in a repository), its prompt written down, its start noted, its terminal. */
   private async launch(run: Run, step: Step, words = ""): Promise<void> {
     const events = this.files(run).events;
-    let cwd = run.folder, worktree = "", branch = "";
+    let cwd = run.folder, worktree = "", branch = "", from = "";
     if (run.base) {
       const waits = step.waits_for.map((w) => run.steps.find((s) => s.id === w)?.branch || branchOf(run.id, w));
       const wt = await worktreeFor(run.folder, run.id, step.id, run.base, waits);
       if (wt.error) return note(events, { kind: "failed", step: step.id, line: wt.error });
       ({ path: cwd, branch } = wt);
+      if (step.waits_for.length) from = wt.from;
       worktree = cwd;
     }
     const session = randomUUID();
     const promptFile = join(this.dir, `${session}.prompt.md`);
     await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words }));
     this.sessions.set(session, run.id);
-    await note(events, { kind: "start", step: step.id, session, worktree, branch });
+    await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
     t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
   }
@@ -194,9 +195,12 @@ export class Launcher {
     return this.add(run.id, { kind: "approve", step: stepId });
   }
 
-  /** A step's work against the run's base. */
-  diff(run: Run, step: Step): Promise<StepDiff> {
-    return diffOf(run.folder, run.base, step.branch);
+  /** A step's work against the run's base; for a step that waited, against its start, so the work it took in
+   *  from the steps before it is theirs, not its own. */
+  async diff(run: Run, step: Step): Promise<StepDiff> {
+    let from = "";
+    for (const e of await this.events(run)) if (e.hook === undefined && e.kind === "start" && e.step === step.id && !e.resume) { from = e.from ?? ""; break; }
+    return diffOf(run.folder, run.base, step.branch, from);
   }
 
   /** Brings a done step's branch back onto the branch the run started from. Then its worktree goes, and its branch
