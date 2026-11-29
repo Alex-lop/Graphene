@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkPlan, planOf, ring, titled } from "../src/runs/plan.ts";
+import { PLAN_SCHEMA, type Plan } from "../src/runs/types.ts";
+
+const step = (id: string, waits: string[] = [], over: Record<string, unknown> = {}) =>
+  ({ id, title: `step ${id}`, prompt: `do ${id}`, files: [`${id}.py`], waits_for: waits, check: null, questions: [], leaves: false, ...over });
+const plan = (...steps: unknown[]) => ({ steps, check: "python -m pytest -q" });
+
+test("a fan-out and a join is a plan, as the planner wrote it", () => {
+  const p = checkPlan(plan(step("s1"), step("s2", ["s1"]), step("s3", ["s1"]), step("s4", ["s2", "s3"])));
+  assert.equal(typeof p, "object");
+  const { steps, check } = p as Plan;
+  assert.deepEqual(steps.map((s) => [s.id, s.waits_for]), [["s1", []], ["s2", ["s1"]], ["s3", ["s1"]], ["s4", ["s2", "s3"]]]);
+  assert.equal(check, "python -m pytest -q");
+});
+
+test("the schema says two to seven steps and what each must have", () => {
+  assert.equal(PLAN_SCHEMA.properties.steps.minItems, 2);
+  assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 7);
+  assert.deepEqual(PLAN_SCHEMA.properties.steps.items.required, ["id", "title", "prompt", "files", "waits_for"]);
+});
+
+test("what a schema cannot say, said in one line each", () => {
+  const eight = Array.from({ length: 8 }, (_, i) => step(`s${i + 1}`));
+  assert.equal(checkPlan(plan(...eight)), "the plan has 8 steps; a plan has 2 to 7");
+  assert.equal(checkPlan(plan(step("s1"))), "the plan has 1 step; a plan has 2 to 7");
+  assert.equal(checkPlan(plan(step("s1"), step("s2", ["s9"]))), "step s2 waits for s9, which is not in the plan");
+  assert.equal(checkPlan(plan(step("s1", ["s3"]), step("s2", ["s1"]), step("s3", ["s2"]))), "steps wait for each other in a ring: s1 → s3 → s2 → s1");
+  assert.equal(checkPlan(plan(step("s1", ["s1"]), step("s2"))), "steps wait for each other in a ring: s1 → s1");
+  assert.equal(checkPlan(plan(step("s1"), step("s2", [], { prompt: undefined }))), "step s2 has no prompt");
+  assert.equal(checkPlan(plan(step("s1"), step("s2", [], { prompt: "  " }))), "step s2 has no prompt");
+  assert.equal(checkPlan(plan(step("s1"), step("s1"))), "two steps are called s1");
+  assert.equal(checkPlan(plan(step("s1"), step("s2", [], { questions: [{ text: "CSV?", options: ["CSV"], default: "CSV" }] }))), "step s2 asks a question without two options and a default");
+  assert.equal(checkPlan({}), "the planner's answer has no steps");
+  for (const bad of [checkPlan(plan(...eight)), checkPlan({})]) assert.ok(typeof bad === "string" && !bad.includes("\n"));
+});
+
+test("a title of nine words is cut to five: a title is a name, the prompt keeps the rest", () => {
+  const p = checkPlan(plan(step("s1", [], { title: "Add the JSON export to the command line tool" }), step("s2"))) as Plan;
+  assert.equal(p.steps[0]!.title, "Add the JSON export to");
+  assert.equal(titled("  two   words "), "two words");
+});
+
+test("a question keeps its default, and is not answered yet", () => {
+  const p = checkPlan(plan(step("s1", [], { questions: [{ text: "Which format?", options: ["CSV", "Excel"], default: "CSV" }] }), step("s2"))) as Plan;
+  assert.deepEqual(p.steps[0]!.questions, [{ text: "Which format?", options: ["CSV", "Excel"], default: "CSV", answer: null }]);
+});
+
+test("ring finds none in a join", () => {
+  assert.equal(ring([{ id: "a", waits_for: [] }, { id: "b", waits_for: ["a"] }, { id: "c", waits_for: ["a", "b"] }]), "");
+});
+
+test("what claude -p printed: its structured_output, or one line that says why there is no plan", () => {
+  const good = JSON.stringify({ type: "result", subtype: "success", result: "", structured_output: plan(step("s1"), step("s2", ["s1"])) });
+  assert.equal((planOf(good) as Plan).steps.length, 2);
+  assert.equal(planOf(""), "the planner answered nothing");
+  assert.equal(planOf("Not logged in · Please run /login"), "the planner did not answer in JSON");
+  assert.equal(planOf(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })), "the planner gave no plan: error_max_turns");
+  assert.equal(planOf(JSON.stringify({ type: "result", subtype: "success", result: "I could not\nfind a folder" })), "the planner gave no plan: I could not");
+  assert.equal(planOf(JSON.stringify({ structured_output: { steps: [step("s1")] } })), "the plan has 1 step; a plan has 2 to 7");
+});
