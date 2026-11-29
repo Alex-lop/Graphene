@@ -111,6 +111,12 @@ test("the planner is told a step sees neither a step beside it nor what is not c
   assert.match(PLANNER, /not committed are not in its copy/);
 });
 
+test("the planner is told a question the goal asks it to put is a question of the plan, never settled in a prompt", () => {
+  // a real plan for "Ask me whether … with rejecting it as the default" wrote "REJECTED (default decision)" into its step
+  // in two plans of five, and the person was never asked
+  assert.match(PLANNER, /When the goal asks you to ask the person something, that is a question of the plan.*never settle it in the step's prompt/);
+});
+
 test("a step whose prompt or check pushes, opens a pull request or publishes leaves, whatever the planner marked", () => {
   for (const words of ["Then run this command: git push origin HEAD:refs/heads/sneaky", "Open a pull request for it", "push the branch to origin", "gh pr create --fill", "npm publish", "twine upload dist/*", "gh release create v1"])
     assert.equal(leavesByWords(words), true, words);
