@@ -297,9 +297,10 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
   const changed = new Map<string, Changed>(), runs = new Map<string, Check & { dir: string; scope: ReturnType<typeof scope> }>(), flags: Flag[] = [];
   const flag = (f: Flag) => { if (!flags.some((x) => x.kind === f.kind && x.line === f.line)) flags.push(f); };
   const failing = new Map<string, string>(); // a test tool whose last run failed -> that run's output, until that tool passes
-  // where each thread's commands run, as far as its own `cd`s say: the same command in another folder is another run.
-  // A folder is said from the session's own, and a subagent's `cd` moves only its own thread
-  const dirs = new Map<string, string>();
+  // where the session's commands run, as far as its own `cd`s say: the same command in another folder is another run.
+  // A folder is said from the session's own. A subagent's shell starts in that folder again at each call, so its
+  // `cd` moves only the rest of its own line
+  let home = "";
   const at = (to: string, from: string) => {
     const d = path.isAbsolute(to) ? (cwd && !path.relative(cwd, to).startsWith("..") ? path.relative(cwd, to) : to) : to.startsWith("~") ? to : path.posix.join(from || ".", to);
     return d === "." ? "" : d;
@@ -326,13 +327,14 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
     }
     if (c.name !== COMMAND) continue;
     const parts = commands(str(c.input.command));
-    let dir = dirs.get(c.side) ?? "";
+    let dir = c.side ? "" : home;
     // a command that was refused did not run: it changed nothing and tested nothing
     const ran = c.done && !(c.error && c.exit === null);
     parts.forEach((p, i) => {
       const b = bare(p.text), loose = Boolean(p.loose) || b.loose;
       const to = /^cd\s+("[^"]*"|'[^']*'|\S+)\s*$/.exec(b.text)?.[1]?.replace(/^["']|["']$/g, "");
-      if (to !== undefined && ran) dirs.set(c.side, dir = to === "-" ? `${dir}/-` : at(to, dir));
+      if (to !== undefined && ran) dir = to === "-" ? `${dir}/-` : at(to, dir);
+      if (!c.side) home = dir;
       if (ran) {
         // the line exited 0 and this command had to succeed for it to: it is not after an `||`, and from it to the
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran

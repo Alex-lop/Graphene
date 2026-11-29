@@ -277,10 +277,14 @@ test("a suite is matched by what it runs: a later run that covers an earlier one
   assert.equal(receipt([sh("pytest -q", 1, FAIL), sh("pytest | tail -1", 0, "done")], CWD).tests, "unseen");
 });
 
-test("a subagent's cd moves only its own thread, and a here-document's body is not read as commands", () => {
+test("a subagent's cd moves only the rest of its own line, and a here-document's body is not read as commands", () => {
   // the session's own runs, failed then passed, with an agent's cd between them: still one folder, one suite
   const r = receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("cd /elsewhere/clone", 0, "", { side: "agent-a" }), sh("pytest -q", 0, "2 passed in 0.1s")], CWD);
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
+  // its shell starts in the session's folder at each call: its `cd sub` then `pytest` is the session's pytest, and its own `cd sub && pytest` another
+  const a = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub", 0, "", { side: "agent-a" }), sh("pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
+  const b = receipt([sh("pytest", 1, "1 failed in 0.1s"), sh("cd sub && pytest", 0, "2 passed in 0.1s", { side: "agent-a" })], CWD);
+  assert.deepEqual([a.tests, b.tests], ["passed", "failed"]);
   // a here-document with a quote in it: the run after its end is a command, and its pass is seen
   const fed = commands("python3 - <<'EOF'\nprint('it''s; | && rm -rf /')\nEOF\nnode --test 2>&1 | grep pass");
   assert.deepEqual(fed.map((p) => p.text), ["python3 - <<'EOF'", "node --test 2>&1", "grep pass"]);
