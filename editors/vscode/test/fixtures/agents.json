@@ -537,11 +537,11 @@
   }
  ],
  "totals": {
-  "done": 2,
+  "done": 3,
   "working": 2,
   "waiting": 0,
   "needsYou": 0,
-  "tokens": 118400,
+  "tokens": 152000,
   "usd": 0.61
  }
 }

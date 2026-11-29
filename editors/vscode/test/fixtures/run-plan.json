@@ -546,9 +546,9 @@
   "conflict": ""
  },
  "totals": {
-  "done": 0,
+  "done": 1,
   "working": 0,
-  "waiting": 5,
+  "waiting": 0,
   "needsYou": 0,
   "tokens": 27300,
   "usd": 0.06

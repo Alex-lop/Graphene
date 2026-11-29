@@ -671,10 +671,10 @@
   "conflict": ""
  },
  "totals": {
-  "done": 4,
+  "done": 5,
   "working": 0,
   "waiting": 0,
-  "needsYou": 0,
+  "needsYou": 1,
   "tokens": 136500,
   "usd": 0.63
  }

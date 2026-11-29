@@ -517,3 +517,12 @@ test("a command step's box says what its pane says: the workflow fixture's two, 
   // reads no verdict of its own, so it cannot say one the card does not wear
   assert.doesNotMatch(readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8"), /checkWords|checked\.after/);
 });
+
+test("the frame's hand-written fixtures: the header's totals count the cards each one draws, as the legend does", () => {
+  for (const name of ["agents", "run-plan", "run-working", "run-review"]) {
+    const s = parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
+    const marks = s.tasks.filter((t) => t.card).map(stateMark), n = (...m: Mark[]) => marks.filter((x) => m.includes(x)).length;
+    assert.deepEqual(s.totals && [s.totals.done, s.totals.working, s.totals.waiting, s.totals.needsYou],
+                     [n("over"), n("working"), n("waiting", "ready"), n("you", "yours", "back")], name);
+  }
+});
