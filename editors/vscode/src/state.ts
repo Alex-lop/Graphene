@@ -113,8 +113,9 @@ export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; fl
  *  them. */
 export interface GitFacts { noted: boolean; compared: boolean; commits: number; dropped: number; unexplained: string[];
   /** The commits themselves, oldest first, as git's log says them (sessions/git.ts `Logged`): read by the snapshot for
-   *  its commit cards, and not carried to the page (absent once parsed). */
-  log?: { sha: string; at: string; subject: string }[] }
+   *  its commit cards, and not carried to the page (absent once parsed). `since`: when the note was taken (ISO), where
+   *  the log begins: a commit made before it is not in the log and was not reset away for that. */
+  log?: { sha: string; at: string; subject: string }[]; since?: string }
 
 /** A card that comes from a session's own file (sessions/), not from a plan. `says`: its state in a session's
  *  words (working, needs you, idle, done, interrupted, failed, not started), which the plan's `state` only

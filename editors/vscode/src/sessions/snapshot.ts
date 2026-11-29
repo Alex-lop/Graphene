@@ -40,8 +40,9 @@ export interface Group { turn: number; commits: Commit[]; pushed: boolean; from:
 /** A session's commits as groups, oldest first. A command that failed made none, unless git's own words say it did;
  *  an amend or a fixup is the commit before it, said again; a commit in another folder is not the session's. `log`:
  *  git's log since the session was first seen, where it was read: a commit in it that no call made (a script's, an
- *  agent's in a shell) joins in its time, and a call's commit that is not in it was reset or rebased away since. */
-export function groups(m: Model, log?: readonly { sha: string; at: string; subject: string }[]): Group[] {
+ *  agent's in a shell) joins in its time, and a call's commit made after `since` (when the session was first seen,
+ *  where the log begins) that is not in it was reset or rebased away since: of one made before, the log says nothing. */
+export function groups(m: Model, log?: readonly { sha: string; at: string; subject: string }[], since = ""): Group[] {
   const calls = [...m.calls.values()].filter((c) => c.name === COMMAND && c.done).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const turnAt = (at: string) => m.turns.filter((t) => t.at <= at).at(-1)?.n ?? m.turns[0]?.n ?? 0;
   const runs = calls.map((c) => {
@@ -59,12 +60,12 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
   };
   const upTo = (when: string) => { while (theirs.length && theirs[0]!.at <= when) { const x = theirs.shift()!; add(turnAt(x.at), { subject: x.subject, at: x.at, call: null, amended: 0, gone: false }); } };
   for (const { c, made, push } of runs) {
-    const when = c.endAt || c.at;
+    const when = c.endAt || c.at, gone = (subject: string) => Boolean(log) && Boolean(subject) && when > since && !logged.has(subject);
     upTo(when);
     for (const x of made) {
       const last = state.open?.commits.at(-1);
-      if (x.amend) { if (last) { last.amended++; if (x.subject && !/^(fixup|squash|amend)!/.test(x.subject)) Object.assign(last, { subject: x.subject, gone: Boolean(log) && !logged.has(x.subject) }); } continue; }
-      add(turnAt(c.at), { subject: x.subject || "a commit", at: when, call: c, amended: 0, gone: Boolean(log) && Boolean(x.subject) && !logged.has(x.subject) });
+      if (x.amend) { if (last) { last.amended++; if (x.subject && !/^(fixup|squash|amend)!/.test(x.subject)) Object.assign(last, { subject: x.subject, gone: gone(x.subject) }); } continue; }
+      add(turnAt(c.at), { subject: x.subject || "a commit", at: when, call: c, amended: 0, gone: gone(x.subject) });
     }
     if (push && state.open) { state.open.pushed = true; out.push(state.open); state.open = null; }
   }
@@ -189,7 +190,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
   };
   const tasks: RawTask[] = [], edges: Drawn["edges"] = [];
   // the session's commits, a card a group: the newest `GROUPS`, the older ones of a request folded into one card
-  const all = groups(m, git?.compared ? git.log : undefined), newest = new Set(all.slice(-GROUPS));
+  const all = groups(m, git?.compared ? git.log : undefined, git?.since), newest = new Set(all.slice(-GROUPS));
   const ran = [...m.calls.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   /** A card for commits that went together: titled by its lead (`lead`), its files and checks what was run for them
    *  since the group before it, its commits listed whole in its `full` and the last of them in its Activity. */

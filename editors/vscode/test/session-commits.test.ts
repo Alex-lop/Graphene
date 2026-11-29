@@ -132,3 +132,12 @@ test("a commit card says what git's log says of its commits, where the page's gi
   // and nothing of the log is carried to the page
   assert.equal("log" in snapshot([m], 0, new Map(), new Map([[m.id, facts]])).sessions![0]!.git!, false);
 });
+
+test("a page opened after the session's commits says none of them was reset: git's log begins where the session was first seen", async () => {
+  const m = await read("commits.jsonl");
+  const later = { noted: true, compared: true, commits: 0, dropped: 0, unexplained: [], log: [], since: "2026-11-24T10:04:00.000Z" };
+  const full = snapshot([m], at("2026-11-24T10:05:00.000Z"), new Map(), new Map([[m.id, later]])).tasks.filter((t) => t.card!.kind === "commit").map((t) => t.full).join("\n");
+  assert.doesNotMatch(full, /reset/);
+  // seen before them, the same log says the second request's two were reset away
+  assert.deepEqual(groups(m, LOG, "2026-11-24T09:59:00.000Z").flatMap((g) => g.commits.filter((c) => c.gone).map((c) => c.subject)), ["slug: lowercase words joined by hyphens", "docs: how a slug is made"]);
+});
