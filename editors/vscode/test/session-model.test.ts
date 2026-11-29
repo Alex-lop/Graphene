@@ -90,6 +90,10 @@ test("a session is a folder's by the cwd its lines say, in the folder or inside 
     mkdirSync(day, { recursive: true });
     writeFileSync(path.join(day, ROLLOUT), readFileSync(path.join(FIX, ROLLOUT), "utf8").replaceAll('"/work/app', `"${folder}`));
     copyFileSync(path.join(FIX, ROLLOUT), path.join(day, "rollout-2026-11-24T11-00-00-elsewhere.jsonl")); // another folder's
+    // a subagent's rollout, in the folder too: its session_meta names the thread that spawned it, whose page draws it
+    writeFileSync(path.join(day, "rollout-2026-11-24T10-00-14-01a20f92-0000-7000-8000-000000000002.jsonl"), `${JSON.stringify({ timestamp: "2026-11-24T10:00:14.000Z", type: "session_meta",
+      payload: { id: "01a20f92-0000-7000-8000-000000000002", source: { subagent: { thread_spawn: { parent_thread_id: "01a20f92-0000-7000-8000-000000000001", depth: 1, agent_path: "/root/check_the_docs" } } },
+                 cwd: folder, thread_source: "subagent", parent_thread_id: "01a20f92-0000-7000-8000-000000000001" } })}\n`);
     const all = await findAll(folder, { claude: path.join(home, "claude"), codex: path.join(home, "codex") });
     // ponytail: findCodex looks back 30 days from now; the fixture's day is asked for by its own date below
     const codex = findCodex(folder, path.join(home, "codex"), 2, Date.parse("2026-11-25T00:00:00Z"));
