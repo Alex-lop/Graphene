@@ -8,6 +8,10 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 /** The zoom's bounds: out to a fifth, where a plan of hundreds is still a shape, in to three times. */
 export const ZOOM_MIN = 0.2, ZOOM_MAX = 3;
+/** The least a page fits its drawing to by itself (on open, a reload, a pane opening or shutting, the tab's size
+ *  changing): a compact card's title (`ROW_TEXT`, 14 px) still 9 px tall on screen. The person's own zoom (the
+ *  buttons, a pinch, "fit all") goes on to `ZOOM_MIN`. */
+export const READ_MIN = 9 / 14;
 export const zoomK = (k: number) => (Number.isFinite(k) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k)) : 1);
 
 /** One move of the wheel (with ⌘ or Ctrl) or of a pinch: a quarter in or out at most, as a button's step is,
@@ -92,6 +96,20 @@ export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Z
   const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
   if (r.whole) return { level: "compact", ...r };
   return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
+}
+
+/** A session's or a run's page laid downward and larger than its canvas: from its top, centred across, at its own
+ *  size; where ``b`` (the card that matters, its badge included) is not whole there, moved onto it, and drawn smaller
+ *  where the room over ``foot`` is too short to hold it whole at its own size, down to ``least`` (``whole`` false
+ *  under that: it is then at ``least``, on the card's top). */
+export function downAt(canvas: Size, drawing: Size, foot: number, b?: Rect, least = READ_MIN): Zoom & { whole: boolean } {
+  const room = { w: canvas.w, h: Math.max(1, canvas.h - foot) }, m = 12;
+  const want = b ? Math.min(1, (room.h - 2 * m) / Math.max(1, b.h)) : 1, k = Math.max(least, want);
+  const start = { k, tx: (room.w - drawing.w * k) / 2, ty: 0 };
+  if (!b) return { ...hold(start, room, drawing), whole: true };
+  // too tall even at `least`: its top in view, the rest a scroll
+  const z = b.h * k > room.h - 2 * m ? hold({ ...start, tx: onto(start, room, drawing, b, m).tx, ty: m - b.y * k }, room, drawing) : onto(start, room, drawing, b, m);
+  return { ...z, whole: want >= least };
 }
 
 /** A session's or a run's page: its frames at least this far from the window's sides and top. */
