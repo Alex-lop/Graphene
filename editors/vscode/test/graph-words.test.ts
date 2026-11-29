@@ -593,7 +593,7 @@ test("the Stop after the plan switch is set by the host's state, never by its ow
   assert.doesNotMatch(click, /setAttribute\("aria-checked"/, "the host keeps it (runs/): until then a flip would be a switch that looks set and is not");
 });
 
-import { failedWords, receiptLine } from "../src/graph/words.ts";
+import { failedWords, flagsWords, receiptLine } from "../src/graph/words.ts";
 import type { Receipt } from "../src/state.ts";
 
 const UTC = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() + d.getTimezoneOffset() * 60_000); }; // the clock read as UTC, whatever the machine's zone
@@ -608,4 +608,14 @@ test("a failed receipt's header says which run failed, and when: the last failur
   // with no time recorded, the command alone; and a receipt that did not fail says its tests as a card does
   assert.equal(failedWords({ ...r, checks: [run("pytest", "failed", "")] }), "pytest failed (pytest)");
   assert.equal(failedWords({ ...r, tests: "passed", checks: [run("pytest", "passed", "")] }), "pytest passed");
+});
+
+test("what is worth a second look: the three kinds most worth it in the receipt's rank, each counted, then how many more", () => {
+  const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
+  const r = (...flags: Receipt["flags"]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
+  assert.equal(flagsWords(r(f("force", "git push --force origin fix"), f("hard reset"), f("test edited after it failed"), ...Array.from({ length: 30 }, () => f("delete")), f("pull request"), ...Array.from({ length: 5 }, () => f("push")))),
+               "force push · hard reset · a test edited after it failed · +36 more");
+  assert.equal(flagsWords(r(f("outside the folder"), f("outside the folder"), f("force", "git commit --no-verify"), f("delete"), f("delete"), f("delete"), f("push"))), "a write outside the folder ×2 · force flag · delete ×3 · +1 more");
+  assert.equal(flagsWords(r(f("push"))), "push");
+  assert.equal(flagsWords(r()), "");
 });

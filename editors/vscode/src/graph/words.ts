@@ -424,8 +424,24 @@ export function failedWords(r: Receipt, clock?: (iso: string) => Date): string {
   return `${testsWords(r)} (${at ? `${at}: ` : ""}${cut(bad.command, 48)})`;
 }
 
-/** How many things a receipt has that are worth a second look, in words: `1 to look at`; nothing for none. */
-export const flagsWords = (r: Receipt): string => (r.flags.length ? `${r.flags.length} to look at` : "");
+/** A flag's kind as a card says it. */
+const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
+  "outside the folder": "a write outside the folder", force: "force flag", "hard reset": "hard reset", "test edited after it failed": "a test edited after it failed",
+  "written by two sessions": "a file two sessions wrote", delete: "delete", "pull request": "pull request", push: "push",
+};
+/** What a receipt has that is worth a second look, in words: the three kinds most worth it (the receipt ranks its
+ *  flags), each with how many times when more than once, then how many more: `force push · hard reset · delete ×3 ·
+ *  +4 more`. Nothing for none. */
+export function flagsWords(r: Receipt): string {
+  const kinds = [...new Set(r.flags.map((f) => f.kind))], shown = kinds.slice(0, 3);
+  const words = shown.map((k) => {
+    const n = r.flags.filter((f) => f.kind === k).length;
+    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force push" : FLAG_WORD[k];
+    return n > 1 ? `${word} ×${n}` : word;
+  });
+  const more = r.flags.filter((f) => !shown.includes(f.kind)).length;
+  return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
+}
 
 /** A receipt in a line: how many files, the tests (a failure with the run that decided it), what to look at. With
  *  no file written by a tool call it says that, and not that nothing changed: a command may have changed a file, and
