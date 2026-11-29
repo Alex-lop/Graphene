@@ -275,3 +275,23 @@ test("a workflow whose agent was cut off is over once its run's record says so: 
   assert.deepEqual(says(), [["go", "done"], ["flow c1", "done"], ["check", "done"], ["flow c2", "stopped"], ["check", "stopped"]]);
   rmSync(dir, { recursive: true });
 });
+
+test("an agent's file read again from its start keeps its tokens, its calls and its note", async () => {
+  const dir = scratch(), file = path.join(dir, "s7.jsonl"), sub = path.join(dir, "s7", "subagents"), agent = path.join(sub, "agent-q2.jsonl");
+  mkdirSync(sub, { recursive: true });
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s7", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  const reply = (id: string) => line({ type: "assistant", isSidechain: true, agentId: "q2", message: { id, model: "claude-opus-5-5", stop_reason: "tool_use",
+    content: [{ type: "tool_use", id: `b${id}`, name: "Bash", input: { command: "ls" } }], usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 } } });
+  const first = line({ type: "user", isSidechain: true, agentId: "q2", message: { role: "user", content: "look" } });
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } }));
+  writeFileSync(agent, first + reply("m1") + reply("m2"));
+  writeFileSync(path.join(sub, "agent-q2.meta.json"), JSON.stringify({ agentType: "Explore", finished: true }));
+  const f = new Follow({ agent: "claude", file, id: "s7", cwd: "/work/app", mtime: 0, size: 1 });
+  const side = () => f.model.sides.get("q2")!, now = () => [side().spend.usage.output, side().calls.length, side().meta?.type, side().file === agent];
+  await f.read();
+  assert.deepEqual(now(), [200, 2, "Explore", true]);
+  writeFileSync(agent, first + reply("m1")); // shorter: read from its start
+  await f.read();
+  assert.deepEqual(now(), [100, 1, "Explore", true]);
+  rmSync(dir, { recursive: true });
+});

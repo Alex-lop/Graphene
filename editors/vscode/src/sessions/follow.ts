@@ -49,9 +49,9 @@ export class Follow {
     try { m.touched = (await stat(this.found.file)).mtimeMs; } catch { /* gone: its read says so */ }
     if (this.found.agent !== "claude") return changed;
     for (const s of await this.subagents()) {
-      const side = sideOf(m, s.id);
+      if (await this.take(s.tail, s.id, s)) changed = true;
+      const side = sideOf(m, s.id); // after the read: a file read again from its start has a thread made anew
       if (!side.file) { side.run = s.run; side.file = s.file; changed = true; }
-      if (await this.take(s.tail, s.id)) changed = true;
       if (s.done) continue;
       // while it may still be at work: when its file was last written, and its own note beside it, which says the
       // call that launched it and, once it is over, that it finished
@@ -80,14 +80,21 @@ export class Follow {
   }
 
   /** A file's new lines into the model. A subagent's lines are its thread's whatever they say of themselves. */
-  private async take(tail: Tail, side: string): Promise<boolean> {
+  private async take(tail: Tail, side: string, file?: SideFile): Promise<boolean> {
     const m = this.model;
     let resets = tail.resets;
     // a file that was rewritten is read from its start: what was read of it before is forgotten first, or its
     // requests would be drawn twice. The session's own file takes its subagents' with it: they are read again too
     const again = () => {
       resets = tail.resets;
-      if (side) return void m.sides.delete(side);
+      if (side) {
+        // its thread, its calls and its counted replies go, and its note is read again
+        m.sides.delete(side);
+        for (const [id, c] of m.calls) if (c.side === side) m.calls.delete(id);
+        for (const k of m.counted.keys()) if (k.startsWith(`${side}:`)) m.counted.delete(k);
+        if (file) { file.done = false; file.tries = 0; }
+        return;
+      }
       reset(m);
       this.sides.clear();
     };
