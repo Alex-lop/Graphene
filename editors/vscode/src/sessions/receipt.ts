@@ -5,11 +5,12 @@
 // exit code of 0, and never against an exit code that says otherwise. A flag is a fact with the line that
 // shows it (what was run, never what it did), and a guess is labelled as a guess. Pure: calls in, a receipt out.
 import * as path from "node:path";
-import type { Changed, Check, Flag, FlagKind, Receipt } from "../state.ts";
+import { ranked, type Changed, type Check, type Flag, type FlagKind, type Receipt } from "../state.ts";
 import { COMMAND, str, WRITES } from "./events.ts";
 import type { Call } from "./model.ts";
 
 export type { Changed, Check, Flag, FlagKind, Receipt, Tests } from "../state.ts";
+export { FLAGS as RANK, ranked } from "../state.ts"; // the order a receipt's flags are said in: the most worth a look first
 
 /** A path as a person reads it, and whether it is outside the session's folder. */
 function place(file: string, cwd: string): { file: string; outside: boolean } {
@@ -359,7 +360,7 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
   // every command's last run has its say: a pass of one does not clear another's failure, and a run that ran no
   // test is not a test that ran
   const checks = [...runs.values()].map(({ dir: _, scope: __, ...x }): Check => x), tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
-  return { changed: [...changed.values()], checks, flags,
+  return { changed: [...changed.values()], checks, flags: ranked(flags),
            tests: !tests.length ? "none" : tests.some((x) => x.verdict === "failed") ? "failed" : tests.every((x) => x.verdict === "passed") ? "passed" : "unseen" };
 }
 

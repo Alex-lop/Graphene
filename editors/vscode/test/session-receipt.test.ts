@@ -78,7 +78,7 @@ test("every tool the receipt knows is found in the lines people type", () => {
 
 test("a push and a pull request are flagged, each with the line that shows it", () => {
   const r = receipt([sh("git add -A && git commit -m wip && git push -u origin fix/count"), sh("gh pr create --draft --fill"), sh("git log --oneline | head")], CWD);
-  assert.deepEqual(r.flags.map((f) => [f.kind, f.line, f.guess]), [["push", "git push -u origin fix/count", false], ["pull request", "gh pr create --draft --fill", false]]);
+  assert.deepEqual(r.flags.map((f) => [f.kind, f.line, f.guess]), [["pull request", "gh pr create --draft --fill", false], ["push", "git push -u origin fix/count", false]]); // ranked: a push last
   assert.deepEqual(receipt([sh("git push", null, "requires approval", { error: true })], CWD).flags, []); // refused: it did not push
   assert.deepEqual(receipt([sh("echo git push")], CWD).flags, []);
 });
@@ -91,10 +91,16 @@ test("a delete is flagged: a command's, and a tool's", () => {
 test("a force flag and a hard reset are flagged", () => {
   const r = receipt([sh("git push --force-with-lease origin main"), sh("git commit --no-verify -m x"), sh("git reset --hard HEAD~2"), sh("git checkout -f main"), sh("rm -f a.txt")], CWD);
   assert.deepEqual(r.flags.map((f) => [f.kind, f.line]), [
-    ["push", "git push --force-with-lease origin main"], ["force", "git push --force-with-lease origin main"], ["force", "git commit --no-verify -m x"],
-    ["hard reset", "git reset --hard HEAD~2"], ["force", "git checkout -f main"], ["delete", "rm -f a.txt"]]); // rm -f is a delete, not a forced git command
+    ["force", "git push --force-with-lease origin main"], ["force", "git commit --no-verify -m x"], ["force", "git checkout -f main"],
+    ["hard reset", "git reset --hard HEAD~2"], ["delete", "rm -f a.txt"], ["push", "git push --force-with-lease origin main"]]); // ranked; rm -f is a delete, not a forced git command
   assert.equal(r.flags.find((f) => f.line.includes("--no-verify"))!.note, "it ran git with --no-verify (it skips the repository's hooks)");
   assert.equal(r.flags.find((f) => f.kind === "hard reset")!.note, "it ran git reset --hard"); // what was run, never what it did: on a clean tree it discards nothing
+});
+
+test("flags are ranked, the one most worth a look first: outside, force, hard reset, a test edited after it failed; then deletes and pull requests; a push last", () => {
+  const r = receipt([sh("git push origin fix"), sh("rm old.txt"), sh("gh pr create --fill"), sh("pytest", 1, "1 failed in 0.1s"), edit("tests/test_a.py"),
+                     sh("git reset --hard"), sh("git push -f"), edit("/elsewhere/notes.py")], CWD);
+  assert.deepEqual(r.flags.map((f) => f.kind), ["outside the folder", "force", "hard reset", "test edited after it failed", "delete", "pull request", "push", "push"]);
 });
 
 test("a test file edited after its test failed is flagged as a fact; that it is the failing test's file is a guess unless the run names it", () => {
@@ -193,7 +199,7 @@ test("a flag says what was run, and is a guess where the line does not show that
   // found however it is carried
   const kinds = (line: string) => receipt([sh(line)], CWD).flags.map((f) => f.kind);
   for (const line of ["git -C ../other push", "git -c user.name=x push origin main", "sh -c 'git push'", "/usr/bin/git push"]) assert.deepEqual(kinds(line), ["push"], line);
-  assert.deepEqual(kinds('bash -lc "git push --force"'), ["push", "force"]);
+  assert.deepEqual(kinds('bash -lc "git push --force"'), ["force", "push"]);
   assert.deepEqual(kinds("gh api repos/o/r/pulls -f title=x -f head=y"), ["pull request"]);
   assert.deepEqual(kinds("gh api repos/o/r/pulls"), []); // read, not written
   assert.deepEqual(kinds("git -C sub reset --hard"), ["hard reset"]);

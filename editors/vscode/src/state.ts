@@ -382,7 +382,11 @@ function parseRunInfo(v: unknown): RunInfo | null {
 }
 
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
-const FLAGS: readonly FlagKind[] = ["push", "pull request", "delete", "force", "hard reset", "test edited after it failed", "written by two sessions", "outside the folder"];
+/** Every flag a receipt knows, the one most worth a second look first: a write outside the folder, a force flag, a
+ *  hard reset, a test edited after it failed; then a file two sessions wrote, deletes and pull requests; a push last. */
+export const FLAGS: readonly FlagKind[] = ["outside the folder", "force", "hard reset", "test edited after it failed", "written by two sessions", "delete", "pull request", "push"];
+/** Flags in that order, and in the order they were found within a kind. */
+export const ranked = (flags: readonly Flag[]): Flag[] => [...flags].sort((a, b) => FLAGS.indexOf(a.kind) - FLAGS.indexOf(b.kind));
 
 function parseReceipt(v: unknown): Receipt | null {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
@@ -393,7 +397,7 @@ function parseReceipt(v: unknown): Receipt | null {
                                                               verdict: one(c.verdict, ["passed", "failed", "unseen", "none"] as const, "unseen"), why: str(c.why), at: str(c.at) })),
     tests: one(r.tests, ["passed", "failed", "none", "unseen"] as const, "none"),
     // a kind this build does not know is not a flag it can word: left out, never guessed at
-    flags: list(r.flags).filter((f) => FLAGS.includes(f.kind as FlagKind)).map((f) => ({ kind: f.kind as FlagKind, line: str(f.line), note: str(f.note), guess: bool(f.guess) })),
+    flags: ranked(list(r.flags).filter((f) => FLAGS.includes(f.kind as FlagKind)).map((f) => ({ kind: f.kind as FlagKind, line: str(f.line), note: str(f.note), guess: bool(f.guess) }))),
   };
 }
 
