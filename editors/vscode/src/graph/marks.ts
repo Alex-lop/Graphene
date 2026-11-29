@@ -275,6 +275,8 @@ export interface FilesLine { tone: "plain" | "working" | "back"; mark: string; t
 export function filesLine(t: Pick<TaskX, "state" | "scope" | "files" | "filesN" | "touched" | "changed" | "stops" | "outside"> & { command?: string | null; card?: unknown }): FilesLine {
   if (t.command) return { tone: "plain", mark: "", text: "", refused: "" };
   // a session's card: nothing it may change, only what it has written so far
+  // a run's step that has written nothing yet: the files it will likely touch, as the canvas's chip under its title
+  if (t.card && !t.changed.length && (t.card as { kind?: string }).kind === "step" && t.scope.length) return { tone: "plain", mark: "file", text: filesChip(t.scope), refused: "" };
   if (t.card) return { tone: t.state === "running" ? "working" : "plain", mark: t.changed.length ? "edit" : "", text: filesChip(t.changed), refused: "" };
   if (t.state === "came back" && t.outside.length) return { tone: "back", mark: "close", text: `wrote ${filesChip(t.outside)}`, refused: "" };
   const wrote = t.state === "running" ? writtenOf(t) : "";

@@ -199,7 +199,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
     bs.push({ id: PLAN + d.id, band: d.parent ?? "", w, h });
     for (const n of d.needs) if (writing.has(n)) edges.push([PLAN + n, PLAN + d.id]); else if (s.tasks.some((t) => t.id === n)) edges.push([n, PLAN + d.id]);
   }
-  const hasGoal = Boolean(s.goal) && s.tasks.length > 0;
+  const hasGoal = Boolean(s.goal) && s.tasks.length > 0 && !s.runInfo; // a run's goal is its last card, its check (runs/snapshot.ts)
   if (hasGoal) {
     const n = goalLines(s.goal, lv);
     bs.push(lv === "compact" ? { id: GOAL, band: "", w: GOAL_ROW_W, h: Math.max(GOAL_ROW_H, 19 * n + 27) } : { id: GOAL, band: "", w: GOAL_W, h: Math.max(BOX_H, 20 * n + 56) + (rootOf(s)?.check ? FOOT_H : 0) });
@@ -210,6 +210,9 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
     for (const e of crossing) edges.splice(edges.indexOf(e), 1);
     for (const b of new Set(crossing.map(([, x]) => x))) edges.push([GOAL, b]);
   }
+  // a run's page: the line out of this machine starts at the whole goal's card, its last here, as the canvas draws it
+  const goalCard = s.runInfo && s.tasks.find((t) => t.card?.kind === "check" && !away.has(t.id));
+  if (goalCard) for (const e of edges.filter(([a, b]) => away.has(b) && !away.has(a))) e[0] = goalCard.id;
   return { boxes: bs, edges, goal: hasGoal ? GOAL : null };
 }
 
@@ -1194,7 +1197,8 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   if (t.card?.receipt) grp.dataset.tests = t.card.receipt.tests; else delete grp.dataset.tests; // a session's card: its border says its tests once it is over (graph.css)
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check
-  const waits = t.card && t.state === "waiting" ? waitsFor(t, state?.tasks ?? []) : "";
+  const waits = t.card?.kind === "check" && t.note ? t.note // the whole goal's: when it runs, then what it said
+    : t.card && t.state === "waiting" ? waitsFor(t, state?.tasks ?? []) : "";
   const lineIn = (n: number) => (waits ? cutWhole(waits, n) : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
