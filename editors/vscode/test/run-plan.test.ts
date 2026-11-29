@@ -72,10 +72,10 @@ test("a plan whose goal asked the person a question and that carries none is a p
   const q = { text: "Divide by zero?", options: ["raise ValueError", "return None"], default: "raise ValueError" };
   const out = (...steps: unknown[]) => JSON.stringify({ type: "result", subtype: "success", result: "", structured_output: plan(...steps) });
   // as one haiku plan in twenty came back: the question written into a step's prompt, none in its questions
-  const lost = planOf(out(step("s1", [], { prompt: "Add divide(a, b); follow the user's answer to the question." }), step("s2", ["s1"])), goal) as Plan;
-  assert.deepEqual([lost.steps.length, lost.unasked], [2, UNASKED]);
-  assert.equal((planOf(out(step("s1", [], { questions: [q] }), step("s2", ["s1"])), goal) as Plan).unasked, undefined, "it carries the question");
-  assert.equal((planOf(out(step("s1"), step("s2", ["s1"]))) as Plan).unasked, undefined, "no goal given: nothing to say");
+  const lost = planOf(out(step("s1", [], { prompt: "Add divide(a, b); follow the user's answer to the question." }), step("s2", ["s1"]))) as Plan;
+  assert.deepEqual([lost.steps.length, unasked(goal, lost.steps)], [2, UNASKED], "still a plan: its page says so (snapshot.ts)");
+  assert.equal(unasked(goal, (planOf(out(step("s1", [], { questions: [q] }), step("s2", ["s1"]))) as Plan).steps), "", "it carries the question");
+  assert.equal(unasked("", lost.steps), "", "no goal given: nothing to say");
   assert.equal(unasked("Rename the counter, then check with me before the README changes", [{ questions: [] }]), UNASKED);
   assert.equal(unasked("Ask the user which format the export takes", [{ questions: [] }]), UNASKED);
   assert.deepEqual([unasked("Don't ask me anything, use your judgement", [{ questions: [] }]), unasked("Do not ask me: pick CSV", [{ questions: [] }])], ["", ""]);
