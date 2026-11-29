@@ -2715,6 +2715,8 @@ function receiptTabs(body: HTMLElement, t: TaskX, on: "changed" | "checks") {
     if (state?.replay) b.disabled = true; // a recording's files are not here to open
     b.addEventListener("click", () => api.postMessage({ type: "act", act: "openFile", id: t.id, file: c.file }));
   }
+  // a finished step's check under its files: one tab says what it changed and whether that worked
+  if (t.state === "done") body.append(...sections.filter((x) => title(x).startsWith("Tests")));
   body.append(...sections.filter((x) => title(x) !== "Changed" && !title(x).startsWith("Tests")));
 }
 
@@ -2735,7 +2737,7 @@ function costTab(body: HTMLElement, t: TaskX) {
   if (!parts) return void div("dim", "its file counts no tokens", sec);
   const bar = div("bar", undefined, sec);
   for (const p of parts.parts) { const i = bar.appendChild(document.createElement("i")); i.className = `bar-${p.key}`; i.style.width = `${p.pct}%`; }
-  div("checkrow dim", parts.line, sec);
+  bar.title = parts.line; // the shares in its hover: the rows under it say the same in tokens
   const u = c.usage!, kv = div("pr-kv", undefined, body);
   row("Reading", `${kilo(u.input + u.cacheRead)} (${kilo(u.cacheRead)} from cache)`, kv);
   row("Writing", kilo(u.output), kv);

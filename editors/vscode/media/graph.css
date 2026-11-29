@@ -902,3 +902,11 @@ body[data-run] .task.st-proposed .box { stroke: color-mix(in srgb, var(--propose
 :is(body[data-source="sessions"], body[data-run]) #zoom { padding: 2px; }
 :is(body[data-source="sessions"], body[data-run]) #legend.dots { padding: 0 12px; }
 .help-sub { margin: 12px 0 6px; } /* the marks under the keys, on a session's or a run's page */
+/* a session's or a run's pane, as the canvas's: one quiet column in 12.5 px, its section labels in small capitals and
+   muted, and its tabs in a row where every tab's word stays whole at the pane's narrowest (280 px) */
+:is(body[data-source="sessions"], body[data-run]) #details .d-title { font-size: 14px; }
+:is(body[data-source="sessions"], body[data-run]) #details .d-body { font-size: 12.5px; }
+:is(body[data-source="sessions"], body[data-run]) #details .sc h3 { font-variant: all-small-caps; letter-spacing: 0.04em; font-size: 12.5px; font-weight: 500; color: var(--dim); }
+:is(body[data-source="sessions"], body[data-run]) #details .tabs { gap: 2px 10px; flex-wrap: wrap; }
+:is(body[data-source="sessions"], body[data-run]) #details button.tab { font-size: 12px; white-space: nowrap; }
+:is(body[data-source="sessions"], body[data-run]) #details .sc h3 em { font-variant: normal; letter-spacing: 0; font-size: 12px; }
