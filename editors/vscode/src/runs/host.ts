@@ -26,6 +26,7 @@ export interface Launcher { start: Launch; stop: Launch; retry: Launch; resume: 
 export const RUN_PAGE = "graphene.runPage";
 const PAGED = "graphene.runs.paged"; // the runs whose page is open, for a reload to bring back
 const READ_MS = 1000;
+const WENT = "the window closed while it planned";
 /** The acts of the drawing that change a drafted plan. */
 const EDITS = ["link", "unlink", "drop", "add-after", "answer", "set"];
 
@@ -46,6 +47,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private readonly texts = new Map<string, string>(); // a plan opened as text: its file -> the run's id
   private readonly subs: vscode.Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
+  private closing = false; // the window is going: a planner cancelled now was not cancelled by the person
   private readonly changed = new vscode.EventEmitter<void>();
   /** A run was kept: Home lists the folder's runs again. */
   readonly onDidChange = this.changed.event;
@@ -120,8 +122,10 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const run = runs.find((r) => tabTitle(r.goal) === panel.title) ?? runs[0];
     if (!run) return panel.dispose();
     // a plan that was being made when the window went: its planner went with it
-    if (!run.planner.ended && !this.planning.has(run.id)) await this.store.save(Object.assign(run, { planner: { ...run.planner, ended: now(), error: "the window reloaded while it planned" } }));
+    const lost = !run.planner.ended || run.planner.error === WENT;
+    if (!run.planner.ended && !this.planning.has(run.id)) await this.store.save(Object.assign(run, { planner: { ...run.planner, ended: now(), error: WENT } }));
     this.adopt(panel, run.id);
+    if (lost && run.stage === "plan" && !run.steps.length) this.offerAgain(run.id, WENT);
   }
 
   private plan(run: Run) {
@@ -133,12 +137,15 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
       this.planning.delete(run.id);
       const was = this.runs.get(run.id);
       if (!was || was.planner.session !== session) return; // planned again since
-      const planner = { ...was.planner, ended: now(), error: typeof r === "string" ? r : "" };
+      const planner = { ...was.planner, ended: now(), error: typeof r === "string" ? (r === "cancelled" && this.closing ? WENT : r) : "" };
       await this.save(typeof r === "string" ? { ...was, planner } : { ...was, planner, steps: r.steps.map(drafted), check: r.check });
-      if (typeof r === "string" && r !== "cancelled") {
-        void vscode.window.showWarningMessage(`No plan: ${r}`, "Try Again").then((pick) => { if (pick) void this.replan(run.id); });
-      }
+      if (typeof r === "string" && r !== "cancelled") this.offerAgain(run.id, r);
     });
+  }
+
+  /** A plan that did not come, said in one line, with Try Again. */
+  private offerAgain(id: string, why: string) {
+    void vscode.window.showWarningMessage(`No plan: ${why}`, "Try Again").then((pick) => { if (pick) void this.replan(id); });
   }
 
   private async replan(id: string) {
@@ -234,6 +241,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   }
 
   dispose() {
+    this.closing = true;
     for (const p of this.planning.values()) p.cancel(); // our own children, by their pids
     clearInterval(this.timer);
     for (const s of this.subs) s.dispose();
