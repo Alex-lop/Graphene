@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -691,17 +691,27 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     // a session's or a run's page: fitted where it is whole at DOWN_FIT, else at its own size from its top card, on the
     // card in hand only (zoom.ts DOWN_FIT)
     const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
-    const id = page ? (selected && full.lay.boxes[selected] ? selected : undefined) : matters(full.lay);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
     const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
-    const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, p = id ? full.lay.boxes[id] : undefined, at = p ? onto(start, room, size, p) : hold(start, room, size);
-    // from its top, the rest a scroll down; scrolled to the card that matters, so that the canvas's top and foot
-    // cut no card through its words, as a plan wider than its canvas is moved across (zoom.ts `settle`, turned)
+    // the card that matters: on a session's or a run's page the card in hand, else the one that needs you, else
+    // those at work, else the first not done yet, else the drawing's start; its badge with it
+    const id = page ? [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]) : matters(full.lay);
+    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = page ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
+    // from its top at its own size, the rest a scroll down; on a page, a canvas too short for that card whole (a
+    // pane under it in a short tab) draws it smaller down to DOWN_FIT, and under that as its compact card, down
+    // to READ_MIN (zoom.ts `downAt`). The card in hand clear of the buttons; any other only whole on the canvas, so
+    // that the drawing's start stays where it shows that card too
+    const clear = id === selected ? f : 0;
+    let at: Placed = full, p = keep(full), k1 = page ? downAt(pane, size, clear, p, DOWN_FIT) : null;
+    if (k1 && !k1.whole && p) { at = rows ??= place(s, down, "compact", 1); p = keep(at); k1 = downAt(pane, sizeOf(at.lay), clear, p); }
+    const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, zt = k1 ?? (p ? onto(start, room, size, p) : hold(start, room, size)), dsize = sizeOf(at.lay);
+    // scrolled to the card in hand, so that the canvas's top and foot cut no card through its words, as a plan
+    // wider than its canvas is moved across (zoom.ts `settle`, turned); another card is only brought whole on
     const turn = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
-    const ty = at.ty < 0 ? settle({ k: 1, tx: at.ty, ty: at.tx }, { w: pane.h - f, h: room.w }, { w: size.h, h: size.w }, Object.values(full.lay.boxes).map(turn), p && turn(p)).tx : at.ty;
-    return { level: "full", at: full, zoom: { ...at, ty }, whole: false };
+    const ty = zt.ty < 0 && (!page || clear) ? settle({ k: zt.k, tx: zt.ty, ty: zt.tx }, { w: pane.h - f, h: room.w }, { w: dsize.h, h: dsize.w }, Object.values(at.lay.boxes).map(turn), p && turn(p)).tx : zt.ty;
+    return { level: at === full ? "full" : "compact", at, zoom: { k: zt.k, tx: zt.tx, ty }, whole: false };
   }
   const page = Boolean(s.sessions || s.runInfo);
   // a session's or a run's page opened with its pane: the whole graph refitted into the width left, down to 80%;
