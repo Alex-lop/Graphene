@@ -104,10 +104,11 @@ test("the planner is told to name files from the folder's root: a step works in 
   assert.match(PLANNER, /paths from the folder's root, never by an absolute path/);
 });
 
-test("the planner is told a step does not see a step beside it, so its check passes on its own work", () => {
+test("the planner is told a step sees neither a step beside it nor what is not committed, so its check passes on its own work", () => {
   // a real plan fixed a failing test in one step and added a test in another beside it, checked by the whole suite:
   // that step's check could never pass in its worktree, and its Retry neither
   assert.match(PLANNER, /never that of a step running beside it: so its check must pass on that alone/);
+  assert.match(PLANNER, /not committed are not in its copy/);
 });
 
 test("a step whose prompt or check pushes, opens a pull request or publishes leaves, whatever the planner marked", () => {
