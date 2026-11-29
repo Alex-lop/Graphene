@@ -262,7 +262,9 @@ try {
   await until("the step renamed on its card", async () => (await read(f)).cards.some((c) => c.id === renamed.id && titleOf(c) === newTitle), 15000);
   say(`renamed ${titleOf(renamed)} to ${newTitle}`);
   let answerSaid = "";
-  if (g1.badges.length) { // across: its badge opens its step's pane, where an option is a click
+  // whole cards across: its badge opens its step's pane, where an option is a click; compact cards (a plan read from
+  // afar) or laid downward, a card wears the question as its own line, and the header's chip asks it
+  if (await f.locator(".q-badge").count()) {
     await f.locator(".q-badge").first().click();
     const pick = f.locator('#details .pr-chips button[aria-pressed="false"]').first();
     await pick.waitFor({ timeout: 10000 });
@@ -272,7 +274,7 @@ try {
       const g = await read(f), chosen = await f.locator('#details .pr-chips button[aria-pressed="true"]').first().textContent().catch(() => "");
       return chosen.trim() === answerSaid && g.badges.some((b) => b.endsWith(`· ${answerSaid}`));
     }, 15000);
-  } else { // downward: the header's chip opens the question, an option a click; answered, the chip goes
+  } else { // the header's chip opens the question, an option a click; answered, the chip goes
     await f.locator("#b-ask").click();
     const def = (await f.locator("#asked .q-if").textContent()).replace(/^If unanswered: /, "").trim();
     const pick = f.locator("#asked .q-opts button").filter({ hasNotText: def }).filter({ hasNotText: "own words" }).first();
