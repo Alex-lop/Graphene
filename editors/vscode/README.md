@@ -53,8 +53,8 @@ else to install.
    is done; in a git repository each works in its own worktree. **Needs you** comes from hooks Graphene passes to
    that session alone with `--settings`: nothing in your own settings changes. A step that pushes, opens a pull
    request or publishes waits, in the **leaves your machine** region, for your click. One that fails or stops offers
-   **Retry** (a new session, told the old one's last words) and **Resume**. **Stop** and **Merge all** are in the
-   header.
+   **Retry** (a new session, told the old one's last words and the check that failed) and **Resume**; one whose
+   check failed, **Merge anyway**, which takes its work as it is. **Stop** and **Merge all** are in the header.
 3. **Review.** Each step's receipt and diff, a button that merges it into the branch the run started from (a
    conflict said in one line), and the goal's check, run once after the merges.
 4. **A session of your own.** Start Claude Code or Codex in any folder, git or not, in a terminal or in its own

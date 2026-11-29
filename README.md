@@ -76,7 +76,7 @@ Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci &
    **Run**, and answer each step's prompts in its terminal, in your own permission mode. In a folder Claude Code
    has not been told to trust, each step's terminal asks first, and its highlighted answer is No: arrow down to
    Yes, then Enter. A step that pushes, opens a pull request or publishes waits for your click; one that fails or
-   stops offers **Retry** and **Resume**.
+   stops offers **Retry** and **Resume**, and one whose check failed **Merge anyway** too.
 2. **A session of your own.** Start Claude Code or Codex in any folder (git or not), in a terminal or in its own
    panel. A few seconds after its first line a page opens beside your file, and the file keeps the keyboard.
    (`graphene.graph.openOnStart` turns that off.)
