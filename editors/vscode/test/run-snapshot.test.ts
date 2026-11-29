@@ -29,6 +29,7 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.deepEqual(s4.scope, ["s4.py"]);
   assert.equal(s4.check, "pytest -q");
   assert.equal(s4.card?.says, "drafted");
+  assert.deepEqual(s.tasks.slice(1, 5).map((t) => t.note), ["", "waits for step s1", "waits for step s1", "waits for step s2 and step s3"], "a drafted step says what it waits for");
   assert.equal(stateMark(s4), "suggested", "the canvas's dashed ring");
   const check = s.tasks.at(-1)!;
   assert.equal(check.command, "python -m pytest -q");

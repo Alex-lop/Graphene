@@ -1225,7 +1225,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check
   const waits = t.card?.kind === "check" && t.note ? t.note // the whole goal's: when it runs, then what it said
-    : t.card && t.state === "waiting" ? waitsFor(t, state?.tasks ?? []) : "";
+    : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : ""; // drafted too: the plan says what waits for what
   const lineIn = (n: number) => (waits ? cutWhole(waits, n) : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet

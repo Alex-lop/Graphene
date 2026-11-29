@@ -78,7 +78,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     const id = taskId(run, s.id), w = WORD[s.state];
     const t = base(id, s.title, s.prompt, "step", s.session, w, s.state, s.prompt, "step");
     Object.assign(t, { scope: s.files, needs: s.waits_for.map((x) => taskId(run, x)), check: s.check, leaves: s.leaves, why: s.why,
-                       note: s.why || s.conflict || (s.state === "waiting" ? `waits for ${titles(run, s.waits_for)}` : "") });
+                       note: s.why || s.conflict || ((s.state === "waiting" || s.state === "drafted") && s.waits_for.length ? `waits for ${titles(run, s.waits_for)}` : "") });
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
     const rest = m ? fold(t, m, now) : [];
