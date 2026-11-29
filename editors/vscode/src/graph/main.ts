@@ -695,23 +695,25 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
     const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
-    // the card that matters: on a session's or a run's page the card in hand, else the one that needs you, else
-    // those at work, else the first not done yet, else the drawing's start; its badge with it
-    const id = page ? [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]) : matters(full.lay);
-    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = page ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
+    // the card that matters: on a session's or a run's page in a narrow tab the card in hand, else the one that needs
+    // you, else those at work, else the first not done yet, else the drawing's start; its badge with it. Wider (laid
+    // downward under PAGE_DOWN) it opens as it did: on the card in hand only, at its own size
+    const near = page && narrow();
+    const id = !page ? matters(full.lay) : !near ? (selected && full.lay.boxes[selected] ? selected : undefined) : [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]);
+    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = near ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
     // from its top at its own size, the rest a scroll down; on a page, a canvas too short for that card whole (a
     // pane under it in a short tab) draws it smaller down to DOWN_FIT, and under that as its compact card, down
     // to READ_MIN (zoom.ts `downAt`). The card in hand clear of the buttons; any other only whole on the canvas, so
     // that the drawing's start stays where it shows that card too
     // (a narrow tab's canvas fades into the ground over its foot, buttons or none: graph.css `#canvas::after`)
     const clear = id === selected ? (narrow() ? Math.max(f, PAGE_FOOT) : f) : 0;
-    let at: Placed = full, p = keep(full), k1 = page ? downAt(pane, size, clear, p, DOWN_FIT) : null;
+    let at: Placed = full, p = keep(full), k1 = near ? downAt(pane, size, clear, p, DOWN_FIT) : null;
     if (k1 && !k1.whole && p) { at = rows ??= place(s, down, "compact", 1); p = keep(at); k1 = downAt(pane, sizeOf(at.lay), clear, p); }
     const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, zt = k1 ?? (p ? onto(start, room, size, p) : hold(start, room, size)), dsize = sizeOf(at.lay);
     // scrolled to the card in hand, so that the canvas's top and foot cut no card through its words, as a plan
     // wider than its canvas is moved across (zoom.ts `settle`, turned); another card is only brought whole on
     // within the room `downAt` placed it in (a narrow tab's faded foot, where the buttons are not drawn)
-    const ty = zt.ty < 0 && (!page || clear) ? settleDown(zt, pane, page ? clear : f, dsize, Object.values(at.lay.boxes), p) : zt.ty;
+    const ty = zt.ty < 0 && (!near || clear) ? settleDown(zt, pane, near ? clear : f, dsize, Object.values(at.lay.boxes), p) : zt.ty;
     return { level: at === full ? "full" : "compact", at, zoom: { k: zt.k, tx: zt.tx, ty }, whole: false };
   }
   const page = Boolean(s.sessions || s.runInfo);
