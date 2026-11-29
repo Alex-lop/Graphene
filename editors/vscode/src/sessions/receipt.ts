@@ -205,6 +205,12 @@ const TOOLS: readonly Tool[] = [
   { tool: "tsc", kind: "check", is: /^tsc\b/, dry: /\s(--help|-h|--version|-v|--showConfig)(\s|$)/, says: says(null, /error TS\d+/) },
   { tool: "mypy", kind: "check", is: /^mypy\b/, says: says(/Success: no issues found/, /Found \d+ errors?/) },
 ];
+/** The tool a simple command runs, as a receipt names its suite. */
+const toolOf = (text: string): Tool | undefined => TOOLS.find((t) => t.is.test(bare(text).text));
+/** The suites a command line runs, by the names a receipt gives them (`python3 -m unittest discover` is `unittest`,
+ *  `npm ci && npm test` is `npm test`); "" where it runs none known here (`grep -q Usage README.md`). */
+export const suiteOf = (command: string): string =>
+  [...new Set(commands(command).map((p) => toolOf(p.text)?.tool).filter(Boolean))].join(", ");
 
 /** clip() (events.ts) keeps a long output's start and its end: what it took out, it marks so. */
 const clipped = (c: Call): boolean => c.out.includes("\n…\n") || c.err.includes("\n…\n");
@@ -252,7 +258,7 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
  *  tests in 0.001s, OK`): the first failure, else the last pass; "" for either where it runs no tool known here, or
  *  its output sums nothing up. */
 export function summary(command: string, out: string): { failed: string; passed: string } {
-  const said = commands(command).map((p) => TOOLS.find((t) => t.is.test(bare(p.text).text))?.says(out) ?? {});
+  const said = commands(command).map((p) => toolOf(p.text)?.says(out) ?? {});
   return { failed: said.find((s) => s.failed)?.failed ?? "", passed: said.filter((s) => s.passed).at(-1)?.passed ?? "" };
 }
 
@@ -390,7 +396,7 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
                  note: sure ? `it ran ${f.ran}` : only ? `it ran ${f.ran}${alone}` : `${f.ran} is on a line ${line}: whether it ran, or worked, is not seen` });
         }
       }
-      const tool = TOOLS.find((x) => x.is.test(b.text));
+      const tool = toolOf(p.text);
       if (!tool || !ran || tool.dry?.test(unquoted(b.text))) return; // a run that lists, compiles or prints help runs no test
       const v = verdict(tool, c, parts, i, loose);
       // the last run of a suite decides: a run replaces every earlier one it covers, whatever their spelling
