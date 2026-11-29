@@ -347,6 +347,16 @@ test("No to the trust question: the step is stopped, its line says where it exit
   assert.doesNotMatch(prompt, /earlier try|trust/);
 });
 
+test("in a folder not trusted, any exit before a line is said as a guess at the trust question, never as fact: a missing claude ends the same way", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1")], []);
+  let r = await l.start(run);
+  execFileSync("sh", ["-c", `${(host.made[0] as Fake).sent[0]!.replace(/^command claude /, "no-such-claude-here ")} 2>/dev/null`], { cwd: r.steps[0]!.worktree });
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.equal(r.steps[0]!.why, EXITED_AT_TRUST);
+  assert.match(EXITED_AT_TRUST, /^Claude Code exited before it wrote a line, most likely at its question .+\(its terminal says why\): if so, Retry/);
+});
+
 test("a step's start line notes its Claude Code's exit itself, once it has run, in a real shell: in any editor, the step is stopped", async () => {
   const folder = repo();
   const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);

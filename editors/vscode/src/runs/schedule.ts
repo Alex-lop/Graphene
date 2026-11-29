@@ -9,8 +9,10 @@ const ANSWERED = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "Post
 
 /** A step's one line when its Claude Code ended before its turn did, and when it has said nothing at all. */
 export const EXITED = "Claude Code exited before its turn ended";
-/** The same, when it had said nothing in a folder it was not told to trust: it exited at that question (No, or Esc). */
-export const EXITED_AT_TRUST = "Claude Code exited at its question whether to trust this folder: Retry, then in its terminal arrow down to Yes, then Enter";
+/** The same, when it had said nothing in a folder it was not told to trust: most likely No (or Esc) at that question,
+ *  a guess, as a missing `claude`, a sign-in or a crash end the same way; its terminal says which (2.1.332 prints
+ *  "Claude Code didn't start because this folder isn't trusted."). */
+export const EXITED_AT_TRUST = "Claude Code exited before it wrote a line, most likely at its question whether to trust this folder (its terminal says why): if so, Retry, then in its terminal arrow down to Yes, then Enter";
 export const SILENT = "Claude Code has written nothing since it was started: look at its terminal";
 
 /** What a step whose session has said nothing yet waits on, in a folder Claude Code was not told to trust: its own
