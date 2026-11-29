@@ -90,9 +90,20 @@ export function checkPlan(v: unknown): Plan | string {
   return { steps, check: typeof p.check === "string" && p.check.trim() ? p.check.trim() : null };
 }
 
+/** A goal that asks the person something: "ask me", "ask the user", "check with me"; not "don't ask me". */
+const ASKS = /\b(?:ask\s+(?:me|us|the\s+user)|check\s+with\s+(?:me|us|the\s+user))\b/gi;
+export const UNASKED = "the goal asked for a question and the plan has none";
+/** A plan whose goal asks the person a question and whose steps carry none, in one line; "" for any other. A planner
+ *  that writes the question into a step's prompt ("follow the user's answer") leaves nothing drawn and nobody asked. */
+export function unasked(goal: string, steps: readonly Pick<PlanStep, "questions">[]): string {
+  const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,12}$/i.test(goal.slice(0, m.index)));
+  return asks && !steps.some((s) => s.questions.length) ? UNASKED : "";
+}
+
 /** What `claude -p --output-format json --json-schema` printed, as a Plan or one line: the structured answer is
- *  its `structured_output`; a run that ended in an error says so in `result`. */
-export function planOf(stdout: string): Plan | string {
+ *  its `structured_output`; a run that ended in an error says so in `result`. A plan with no question its goal asked
+ *  for is a plan, and says so (`unasked`). */
+export function planOf(stdout: string, goal = ""): Plan | string {
   let out: Raw | null;
   try { out = obj(JSON.parse(stdout.trim().split("\n").at(-1) ?? "")); } catch { out = null; }
   if (!out) return stdout.trim() ? "the planner did not answer in JSON" : "the planner answered nothing";
@@ -101,7 +112,9 @@ export function planOf(stdout: string): Plan | string {
     const why = typeof out.result === "string" && out.result.trim() ? out.result.trim().split("\n")[0]!.slice(0, 160) : String(out.subtype ?? "no plan");
     return `the planner gave no plan: ${why}`;
   }
-  return checkPlan(typeof answer === "string" ? safeParse(answer) : answer);
+  const plan = checkPlan(typeof answer === "string" ? safeParse(answer) : answer);
+  const why = typeof plan === "string" ? "" : unasked(goal, plan.steps);
+  return why && typeof plan !== "string" ? { ...plan, unasked: why } : plan;
 }
 
 const safeParse = (s: string): unknown => { try { return JSON.parse(s); } catch { return null; } };

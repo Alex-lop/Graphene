@@ -22,8 +22,9 @@ export interface PlanStep {
   leaves: boolean;
 }
 
-/** A plan: two to seven steps, and the command that checks the whole goal once every step has landed. */
-export interface Plan { steps: PlanStep[]; check: string | null }
+/** A plan: two to seven steps, and the command that checks the whole goal once every step has landed. `unasked`: the
+ *  goal asked the person a question and no step carries one, in one line (plan.ts `unasked`); absent when not. */
+export interface Plan { steps: PlanStep[]; check: string | null; unasked?: string }
 
 export const MIN_STEPS = 2, MAX_STEPS = 7, TITLE_WORDS = 5;
 

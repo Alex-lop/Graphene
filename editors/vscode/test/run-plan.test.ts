@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkPlan, leavesByWords, planOf, ring, titled } from "../src/runs/plan.ts";
+import { checkPlan, leavesByWords, planOf, ring, titled, unasked, UNASKED } from "../src/runs/plan.ts";
 import { claudeSetting, failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
 import { PLAN_SCHEMA, PLANNER, type Plan } from "../src/runs/types.ts";
 
@@ -65,6 +65,21 @@ test("what claude -p printed: its structured_output, or one line that says why t
   assert.equal(planOf(JSON.stringify({ type: "result", subtype: "error_max_turns", is_error: true })), "the planner gave no plan: error_max_turns");
   assert.equal(planOf(JSON.stringify({ type: "result", subtype: "success", result: "I could not\nfind a folder" })), "the planner gave no plan: I could not");
   assert.equal(planOf(JSON.stringify({ structured_output: { steps: [step("s1")] } })), "the plan has 1 step; a plan has 2 to 7");
+});
+
+test("a plan whose goal asked the person a question and that carries none is a plan that says so, not one accepted in silence", () => {
+  const goal = "Add divide(a, b). Ask me whether divide by zero raises ValueError or returns None, with raising ValueError as the default.";
+  const q = { text: "Divide by zero?", options: ["raise ValueError", "return None"], default: "raise ValueError" };
+  const out = (...steps: unknown[]) => JSON.stringify({ type: "result", subtype: "success", result: "", structured_output: plan(...steps) });
+  // as one haiku plan in twenty came back: the question written into a step's prompt, none in its questions
+  const lost = planOf(out(step("s1", [], { prompt: "Add divide(a, b); follow the user's answer to the question." }), step("s2", ["s1"])), goal) as Plan;
+  assert.deepEqual([lost.steps.length, lost.unasked], [2, UNASKED]);
+  assert.equal((planOf(out(step("s1", [], { questions: [q] }), step("s2", ["s1"])), goal) as Plan).unasked, undefined, "it carries the question");
+  assert.equal((planOf(out(step("s1"), step("s2", ["s1"]))) as Plan).unasked, undefined, "no goal given: nothing to say");
+  assert.equal(unasked("Rename the counter, then check with me before the README changes", [{ questions: [] }]), UNASKED);
+  assert.equal(unasked("Ask the user which format the export takes", [{ questions: [] }]), UNASKED);
+  assert.deepEqual([unasked("Don't ask me anything, use your judgement", [{ questions: [] }]), unasked("Do not ask me: pick CSV", [{ questions: [] }])], ["", ""]);
+  assert.equal(unasked("Add a task list: the agent can ask means of payment later", [{ questions: [] }]), "", "no one is asked: not ask me");
 });
 
 test("the planner's command line: plan mode, the schema, its words, the id Graphene picked, and the goal after --", () => {

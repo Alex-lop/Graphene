@@ -55,7 +55,7 @@ export function startPlanner(folder: string, goal: string, session: string, bin 
   child.stderr.on("data", (b: Buffer) => { err += b; if (err.length > 64_000) err = err.slice(-64_000); });
   const done = new Promise<Plan | string>((resolve) => {
     child.on("error", (e: NodeJS.ErrnoException) => resolve(e.code === "ENOENT" ? "Claude Code is not installed here: no claude on this editor's PATH or in ~/.local/bin" : `the planner did not start: ${e.message}`));
-    child.on("close", (code) => resolve(cancelled ? "cancelled" : out.trim() ? planOf(out) : failed(code, err)));
+    child.on("close", (code) => resolve(cancelled ? "cancelled" : out.trim() ? planOf(out, goal) : failed(code, err)));
   });
   return { pid: child.pid, done, cancel: () => { cancelled = true; if (child.pid && child.exitCode === null) { try { process.kill(child.pid); } catch { /* it ended */ } } } };
 }
