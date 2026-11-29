@@ -1,10 +1,175 @@
-// A step's command lines and where its session's file will be (src/runs/launch.ts).
+// A run going, with a stand-in for the editor's terminals and a real git in a temporary folder (src/runs/launch.ts).
+// The sessions' hooks are played by writing their lines into the run's events file, as the hook would.
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resumeLine, sessionFile, startLine } from "../src/runs/launch.ts";
+import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal } from "../src/runs/launch.ts";
+import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
+
+Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
+const tmp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `gr-${name}-`)));
+const commit = (cwd: string, file: string, text: string) => {
+  writeFileSync(join(cwd, file), text);
+  execFileSync("git", ["add", "-A"], { cwd });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qm", `write ${file}`], { cwd });
+};
+function repo(): string {
+  const dir = tmp("launch");
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  commit(dir, "app.py", "x = 1\n");
+  return dir;
+}
+
+type Fake = Terminal & { cwd: string; sent: string[] };
+class Stand implements Host {
+  made: Fake[] = [];
+  private closers: ((t: Terminal) => void)[] = [];
+  terminal(o: { name: string; cwd: string; session: string }): Terminal {
+    const t: Fake = { ...o, sent: [], send(x) { this.sent.push(x); }, show() {}, dispose: () => { this.made = this.made.filter((m) => m !== t); for (const c of this.closers) c(t); } };
+    this.made.push(t);
+    return t;
+  }
+  terminals() { return this.made; }
+  onClose(cb: (t: Terminal) => void) { this.closers.push(cb); return { dispose() {} }; }
+  watch() { return { dispose() {} }; }
+}
+class Memory implements Store {
+  runs = new Map<string, Run>();
+  async list() { return [...this.runs.values()]; }
+  async load(id: string) { return structuredClone(this.runs.get(id) ?? null); }
+  async save(r: Run) { this.runs.set(r.id, structuredClone(r)); }
+  async remove(id: string) { this.runs.delete(id); }
+}
+
+const plan = (id: string, waits_for: string[] = [], more: Partial<PlanStep> = {}): PlanStep =>
+  ({ id, title: `Step ${id}`, prompt: `Do ${id}.`, files: [], waits_for, check: null, questions: [], leaves: false, ...more });
+const runIn = (folder: string, steps: PlanStep[]): Run => ({
+  schema: 1, id: "r1", goal: "g", folder, created: "t0", stage: "plan", planner: { session: "", started: "", ended: "", error: "" },
+  stopAfterPlan: true, steps: steps.map(drafted), check: "test -f a.py && test -f b.py && echo goal ok", checked: "", checkLine: "", base: "", started: "", ended: "",
+});
+const states = (r: Run) => Object.fromEntries(r.steps.map((s) => [s.id, s.state]));
+async function until(get: () => Promise<Run>, ok: (r: Run) => boolean): Promise<Run> {
+  for (let i = 0; i < 100; i++) { const r = await get(); if (ok(r)) return r; await new Promise((res) => setTimeout(res, 30)); }
+  return get();
+}
+
+function setup(folder: string, steps: PlanStep[]) {
+  const host = new Stand(), store = new Memory(), dir = tmp("store");
+  const l = new Launcher(host, store, dir, () => {});
+  const hook = (session: string, hook_event_name: string, more: object = {}) =>
+    appendFileSync(l.files({ id: "r1" }).events, JSON.stringify({ at: new Date().toISOString(), e: { session_id: session, hook_event_name, ...more } }) + "\n");
+  return { host, store, dir, l, hook, run: runIn(folder, steps) };
+}
+
+test("Run: a fan-out starts at once, each in its terminal and worktree; the join starts on both their work; the goal's check after the merges", async () => {
+  const folder = repo();
+  const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2", [], { check: "test -f b.py" }), plan("s3", ["s1", "s2"])]);
+  let r = await l.start(run);
+  assert.deepEqual([r.stage, r.base, states(r)], ["run", "main", { s1: "working", s2: "working", s3: "waiting" }]);
+  const [t1, t2] = host.made as Fake[];
+  assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".git/graphene/r1/s1")]);
+  const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
+  assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
+  assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nWhen you are done, commit your work in this folder with git.");
+  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' "\$\(cat '.+\.prompt\.md'\)"$/);
+  assert.ok(JSON.parse(readFileSync(settings, "utf8")).hooks.PermissionRequest);
+
+  commit(t1!.cwd, "a.py", "a\n");
+  commit(t2!.cwd, "b.py", "b\n");
+  hook(t1!.session, "PermissionRequest");
+  r = await l.tick("r1");
+  assert.equal(r.steps[0]!.state, "needs you");
+  hook(t1!.session, "PostToolUse");
+  hook(t1!.session, "Stop", { last_assistant_message: "Wrote a.py." });
+  hook(t2!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[2]!.state === "working");
+  assert.deepEqual([states(r), r.steps[1]!.checked], [{ s1: "done", s2: "done", s3: "working" }, "passed"]);
+  const t3 = host.made[2] as Fake;
+  assert.ok(existsSync(join(t3.cwd, "a.py")) && existsSync(join(t3.cwd, "b.py"))); // the join sees both
+  hook(t3.session, "Stop");
+  r = await l.tick("r1");
+  assert.equal(r.stage, "review");
+  assert.deepEqual((await l.diff(r, r.steps[0]!)).files, [{ path: "a.py", status: "A" }]);
+
+  r = await l.mergeAll(r);
+  assert.deepEqual(r.steps.map((s) => [s.merged, s.conflict]), [[true, ""], [true, ""], [true, ""]]);
+  assert.ok(!existsSync(t1!.cwd)); // a merged step's worktree goes
+  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: folder }).toString(), "");
+  r = await l.checkGoal(r);
+  assert.deepEqual([r.checked, r.checkLine], ["passed", "goal ok"]);
+});
+
+test("a closed terminal stops its step; Retry is a new session told the old one's last words; Resume is the same session", async () => {
+  const folder = repo();
+  const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  const first = r.steps[0]!.session;
+  hook(first, "Stop", { last_assistant_message: "Two tests still fail." });
+  hook(first, "UserPromptSubmit"); // the person kept talking to it: a done step stays done
+  r = await l.tick("r1");
+  assert.equal(r.steps[0]!.state, "done");
+  host.made[1]!.dispose();
+  r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "stopped");
+  assert.equal(r.steps[1]!.why, "its terminal closed before its turn ended");
+
+  const old = r.steps[1]!.session;
+  hook(old, "Stop", { last_assistant_message: "Half of it is done." }); // too late: it was stopped
+  r = await l.retry(r, "s2");
+  assert.notEqual(r.steps[1]!.session, old);
+  assert.deepEqual([r.steps[1]!.attempts.length, r.steps[1]!.state], [2, "working"]);
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[1]!.session}.prompt.md`), "utf8");
+  assert.match(prompt, /An earlier try at this step ended with these words:\nHalf of it is done\./);
+
+  host.made.at(-1)!.dispose();
+  r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "stopped");
+  r = await l.resume(r, "s2");
+  const t = host.made.at(-1) as Fake;
+  assert.deepEqual([t.sent, r.steps[1]!.state, r.steps[1]!.attempts.length], [[resumeLine({ session: r.steps[1]!.session, settings: l.files(r).settings })], "working", 2]);
+});
+
+test("a step that leaves asks for its click and starts only after it", async () => {
+  const { host, l, hook, run } = setup(repo(), [plan("s1"), plan("s2", ["s1"], { leaves: true })]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop");
+  r = await l.tick("r1");
+  assert.deepEqual([states(r), host.made.length], [{ s1: "done", s2: "asks" }, 1]);
+  r = await l.approve(r, "s2");
+  assert.deepEqual([r.steps[1]!.state, host.made.length], ["working", 2]);
+});
+
+test("a folder that is not a git repository runs its steps one at a time, in the folder, with no word of git", async () => {
+  const folder = tmp("plain");
+  const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  assert.deepEqual([r.base, states(r), (host.made[0] as Fake).cwd], ["", { s1: "working", s2: "waiting" }, folder]);
+  assert.equal(readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8"), "Do s1.");
+  hook(r.steps[0]!.session, "Stop");
+  r = await l.tick("r1");
+  assert.deepEqual(states(r), { s1: "done", s2: "working" });
+});
+
+test("a reload in the middle: a new launcher on the same storage gives the same run back, and runs the check its turn was waiting for", async () => {
+  const folder = repo();
+  const { host, store, dir, l, hook, run } = setup(folder, [plan("s1", [], { check: "echo '1 passed'" }), plan("s2")]);
+  let r = await l.start(run);
+  hook(r.steps[1]!.session, "PermissionRequest");
+  hook(r.steps[0]!.session, "Stop");
+  l.dispose();
+  const again = new Launcher(host, store, dir, () => {});
+  r = await until(() => again.restore("r1"), (x) => x.steps[0]!.state === "done");
+  assert.deepEqual([states(r), r.steps[0]!.checkLine], [{ s1: "done", s2: "needs you" }, "1 passed"]);
+});
+
+test("uncommitted changes are said on the run in one line, and nothing is refused", async () => {
+  const folder = repo();
+  writeFileSync(join(folder, "app.py"), "x = 5\n");
+  const { l, run } = setup(folder, [plan("s1"), plan("s2")]);
+  const r = await l.start(run);
+  assert.deepEqual([r.note, states(r)], ["1 uncommitted change in the folder is not in the steps' worktrees", { s1: "working", s2: "working" }]);
+});
 
 test("a step's terminal is sent its id, its title, its hooks and its prompt from a file, each quoted for the shell", () => {
   assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md" }),

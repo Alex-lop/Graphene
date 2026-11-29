@@ -4,12 +4,16 @@
 // loses nothing. The editor is behind `Host`, so all of this runs in a test with a stand-in terminal.
 // Nothing here refuses, delays or holds an agent: each step runs in the person's own permission mode, and they
 // answer its prompts in its terminal. The one wait is a step that leaves the machine: it starts on a click.
-import { realpath } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { encoded } from "../sessions/find.ts";
-import { quote } from "./hooks.ts";
-import type { Step } from "./types.ts";
+import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./hooks.ts";
+import { diffOf, mergeBranch, runCheck, type StepDiff } from "./merge.ts";
+import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
+import type { Run, Step, Store } from "./types.ts";
+import { baseOf, branchOf, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
 
 /** One of the editor's terminals. `session`: the session Graphene started in it ("" for anyone else's). */
 export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void }
@@ -40,3 +44,189 @@ export const sessionFile = async (cwd: string, session: string, home = homedir()
 /** The terminal a step's session runs in: the one Graphene made for it, else one named after it. */
 export const terminalOf = (host: Host, step: Step): Terminal | undefined =>
   (step.session && host.terminals().find((t) => t.session === step.session)) || host.terminals().find((t) => t.name === step.title);
+
+/** Starts, watches and brings back a run's steps. `dir`: the extension's own storage, where each run's events file,
+ *  hooks settings and prompts are kept (never the person's repository). `onChange` gets the run each time it is
+ *  folded again; the store is written first. */
+export class Launcher {
+  private watching = new Map<string, { dispose(): void }>();
+  private sessions = new Map<string, string>(); // session → run
+  private checking = new Set<string>();
+  private queue = new Map<string, Promise<unknown>>();
+  private closing: { dispose(): void };
+
+  private host: Host;
+  private store: Store;
+  private dir: string;
+  private onChange: (run: Run) => void;
+  private claude: string;
+
+  constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude") {
+    this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude;
+    this.closing = host.onClose((t) => {
+      const run = this.sessions.get(t.session);
+      if (run) void this.add(run, { kind: "closed", session: t.session });
+    });
+  }
+
+  files(run: { id: string }) {
+    return { events: join(this.dir, `${run.id}.events.jsonl`), settings: join(this.dir, `${run.id}.settings.json`) };
+  }
+
+  async events(run: { id: string }): Promise<Ev[]> {
+    return parseEvents(await readFile(this.files(run).events, "utf8").catch(() => ""));
+  }
+
+  /** Run: the run leaves Plan, its base is the folder's branch, and the steps that can start, start. */
+  async start(run: Run): Promise<Run> {
+    await mkdir(this.dir, { recursive: true });
+    const base = await baseOf(run.folder);
+    const note = base ? await uncommitted(run.folder) : "";
+    await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}) });
+    return this.restore(run.id);
+  }
+
+  /** Takes up a run again (after a reload): watches its file, and folds it. A check that never ran, runs. */
+  async restore(id: string): Promise<Run> {
+    const files = this.files({ id });
+    await writeSettings(files.settings, files.events);
+    if (!this.watching.has(id)) this.watching.set(id, this.host.watch(files.events, () => void this.tick(id)));
+    return this.tick(id);
+  }
+
+  /** The run as its events say, and whatever is due now: checks of turns that ended, steps that became ready. One
+   *  at a time a run, so two lines that come together never start a step twice. */
+  tick(id: string): Promise<Run> {
+    const go = (this.queue.get(id) ?? Promise.resolve()).then(() => this.step(id));
+    this.queue.set(id, go.catch(() => undefined));
+    return go;
+  }
+
+  private async step(id: string): Promise<Run> {
+    const stored = await this.store.load(id);
+    if (!stored) throw new Error(`no run ${id}`);
+    let run = fold(stored, await this.events(stored));
+    for (const s of run.steps) if (s.session) this.sessions.set(s.session, id);
+    for (const s of toCheck(run)) {
+      if (this.checking.has(s.session)) continue;
+      this.checking.add(s.session);
+      void runCheck(s.check!, s.worktree || run.folder).then((r) => this.add(id, { kind: "check", session: s.session, ok: r.ok, line: r.line }));
+    }
+    for (const s of next(run)) {
+      await this.launch(run, s);
+      run = fold(stored, await this.events(stored));
+      if (!run.base) break;
+    }
+    await this.store.save(run);
+    this.onChange(run);
+    return run;
+  }
+
+  private async add(id: string, own: Own): Promise<Run> {
+    await note(this.files({ id }).events, own);
+    return this.tick(id);
+  }
+
+  /** A step's session: its worktree (in a repository), its prompt written down, its start noted, its terminal. */
+  private async launch(run: Run, step: Step, words = ""): Promise<void> {
+    const events = this.files(run).events;
+    let cwd = run.folder, worktree = "", branch = "";
+    if (run.base) {
+      const waits = step.waits_for.map((w) => run.steps.find((s) => s.id === w)?.branch || branchOf(run.id, w));
+      const wt = await worktreeFor(run.folder, run.id, step.id, run.base, waits);
+      if (wt.error) return note(events, { kind: "failed", step: step.id, line: wt.error });
+      ({ path: cwd, branch } = wt);
+      worktree = cwd;
+    }
+    const session = randomUUID();
+    const promptFile = join(this.dir, `${session}.prompt.md`);
+    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words }));
+    this.sessions.set(session, run.id);
+    await note(events, { kind: "start", step: step.id, session, worktree, branch });
+    const t = this.host.terminal({ name: step.title, cwd, session });
+    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, claude: this.claude }));
+  }
+
+  /** The run as it is now: as stored (the caller's copy may be older), folded with its events. */
+  private async now(run: Run): Promise<Run> {
+    return fold((await this.store.load(run.id)) ?? run, await this.events(run));
+  }
+
+  private async find(run: Run, stepId: string): Promise<{ run: Run; step: Step }> {
+    const now = await this.now(run);
+    const step = now.steps.find((s) => s.id === stepId);
+    if (!step) throw new Error(`no step ${stepId}`);
+    return { run: now, step };
+  }
+
+  /** Stops every step at work: its terminal closes, and it is stopped. */
+  async stop(run: Run): Promise<Run> {
+    const now = await this.now(run);
+    for (const s of now.steps.filter((s) => s.state === "working" || s.state === "needs you")) {
+      await note(this.files(run).events, { kind: "stopped", step: s.id });
+      terminalOf(this.host, s)?.dispose();
+    }
+    return this.tick(run.id);
+  }
+
+  /** A new session for a step that failed or stopped, the old one's last words in its prompt. */
+  async retry(run: Run, stepId: string): Promise<Run> {
+    const { run: now, step } = await this.find(run, stepId);
+    const words = (step.session && lastWords(await this.events(run), step.session)) || step.checkLine || step.why;
+    if (step.session) terminalOf(this.host, step)?.dispose();
+    await this.launch(now, step, words);
+    return this.tick(run.id);
+  }
+
+  /** The step's own session again, in a terminal: `claude --resume`, with its hooks. */
+  async resume(run: Run, stepId: string): Promise<Run> {
+    const { step } = await this.find(run, stepId);
+    if (!step.session) return this.retry(run, stepId);
+    await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: step.worktree, branch: step.branch, resume: true });
+    const t = terminalOf(this.host, step) ?? this.host.terminal({ name: step.title, cwd: step.worktree || run.folder, session: step.session });
+    t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude }));
+    t.show();
+    return this.tick(run.id);
+  }
+
+  /** The click a step that leaves the machine waits for. */
+  approve(run: Run, stepId: string): Promise<Run> {
+    return this.add(run.id, { kind: "approve", step: stepId });
+  }
+
+  /** A step's work against the run's base. */
+  diff(run: Run, step: Step): Promise<StepDiff> {
+    return diffOf(run.folder, run.base, step.branch);
+  }
+
+  /** Brings a done step's branch back onto the branch the run started from. Then its worktree goes, and its branch
+   *  if git agrees it is merged; a conflict leaves both, and the folder as it was. */
+  async merge(run: Run, stepId: string): Promise<Run> {
+    const { run: now, step } = await this.find(run, stepId);
+    if (!now.base || !step.branch || step.merged) return now;
+    const line = await mergeBranch(now.folder, now.base, step.branch);
+    if (!line) await removeWorktree(now.folder, step.worktree, step.branch);
+    return this.add(run.id, { kind: "merged", step: step.id, ok: !line, line });
+  }
+
+  /** Every done step that is not merged yet, in the plan's order; a conflict does not stop the others. */
+  async mergeAll(run: Run): Promise<Run> {
+    let now = await this.now(run);
+    for (const s of now.steps) if (s.state === "done" && !s.merged && s.branch) now = await this.merge(now, s.id);
+    return now;
+  }
+
+  /** The whole goal's check, once, in the folder. */
+  async checkGoal(run: Run): Promise<Run> {
+    if (!run.check) return run;
+    await this.add(run.id, { kind: "goal", ok: null, line: "" });
+    const r = await runCheck(run.check, run.folder);
+    return this.add(run.id, { kind: "goal", ok: r.ok, line: r.line });
+  }
+
+  dispose(): void {
+    this.closing.dispose();
+    for (const w of this.watching.values()) w.dispose();
+    this.watching.clear();
+  }
+}

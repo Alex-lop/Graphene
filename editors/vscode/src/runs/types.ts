@@ -112,7 +112,8 @@ export interface Step extends PlanStep {
  *  every step is over, then Review. `planner`: the planning session (its id is picked too, so it is a card at the
  *  run's start), when it began and ended, and in one line why a plan did not come or did not parse. `base`: the
  *  branch the run started from ("" for a folder that is not a git repository: its steps run one at a time).
- *  `check`: the whole goal's command; `checked`, `checkLine`: its result after the merges. */
+ *  `check`: the whole goal's command; `checked`, `checkLine`: its result after the merges. `note`: one line the run
+ *  says on its own (uncommitted changes in the folder are not in its worktrees); absent when there is none. */
 export interface Run {
   schema: 1;
   id: string;
@@ -129,6 +130,7 @@ export interface Run {
   base: string;
   started: string;
   ended: string;
+  note?: string;
 }
 
 /** A plan's step as a run's step, before anything ran. */
