@@ -41,6 +41,15 @@ test("a half-written file does not lose the run", async () => {
   assert.deepEqual((await store.list()).map((r) => r.id), ["r1"]);
 });
 
+test("saves of one run in the same tick all land, and the last one asked for is kept", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "gr-store-"));
+  const store = new FileStore(dir);
+  const big = aRun({ goal: "x".repeat(200_000) }), small = aRun({ goal: "the last one" });
+  for (let i = 0; i < 2; i++) await Promise.all([store.save(big), store.save(small)]);
+  assert.equal((await new FileStore(dir).load("r1"))?.goal, "the last one");
+  assert.deepEqual(await readdir(dir), ["r1.json"], "no temporary file left behind");
+});
+
 test("a run's id names a file in the folder and nothing outside it", async () => {
   const store = new FileStore(await mkdtemp(path.join(tmpdir(), "gr-store-")));
   await assert.rejects(store.save(aRun({ id: "../x" })));

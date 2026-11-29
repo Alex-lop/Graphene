@@ -2,6 +2,7 @@
 // whole through a temporary file and a rename, so a write cut off half way leaves the run as it was. Never the
 // person's repository. No VS Code here: the host hands it the folder, so `node --test` reads it.
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 import { drafted, type Run, type Step, type Store } from "./types.ts";
 
@@ -20,6 +21,7 @@ export function runOf(v: unknown): Run | null {
 
 export class FileStore implements Store {
   readonly dir: string;
+  private queue: Promise<unknown> = Promise.resolve();
   constructor(dir: string) { this.dir = dir; }
 
   private file(id: string): string {
@@ -37,11 +39,17 @@ export class FileStore implements Store {
     try { return runOf(JSON.parse(await readFile(this.file(id), "utf8"))); } catch { return null; }
   }
 
-  async save(run: Run): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    const to = this.file(run.id), tmp = `${to}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tmp, JSON.stringify(run, null, 1));
-    await rename(tmp, to);
+  /** Saves one after another, in the order they were asked for, so the last save is the one kept. */
+  save(run: Run): Promise<void> {
+    const write = async () => {
+      await mkdir(this.dir, { recursive: true });
+      const to = this.file(run.id), tmp = `${to}.${randomUUID()}.tmp`;
+      await writeFile(tmp, JSON.stringify(run, null, 1));
+      await rename(tmp, to);
+    };
+    const done = this.queue.then(write, write);
+    this.queue = done.catch(() => undefined);
+    return done;
   }
 
   async remove(id: string): Promise<void> {
