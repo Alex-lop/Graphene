@@ -115,3 +115,14 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
 }
 
 const titles = (run: Run, ids: readonly string[]): string => ids.map((id) => run.steps.find((s: Step) => s.id === id)?.title ?? id).join(" and ");
+
+/** A run in one line, as Home lists it: `planning…`, `no plan: why`, `Plan · 3 steps · 1 question`, `Run · 1 of 3
+ *  done`, `Review · 3 of 3 done`. */
+export function runLine(run: Run): string {
+  const p = run.planner;
+  if (p.error) return `no plan: ${p.error}`;
+  if (!p.ended) return "planning…";
+  const qs = run.steps.flatMap((s) => s.questions).filter((q) => q.answer === undefined || q.answer === null).length;
+  if (run.stage === "plan") return ["Plan", plural(run.steps.length, "step"), qs ? plural(qs, "question") : ""].filter(Boolean).join(" · ");
+  return `${run.stage === "run" ? "Run" : "Review"} · ${run.steps.filter((s) => s.state === "done").length} of ${run.steps.length} done`;
+}

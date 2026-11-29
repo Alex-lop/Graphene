@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clock, runSnapshot } from "../src/runs/snapshot.ts";
+import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 import { stateMark } from "../src/graph/marks.ts";
 import { read } from "./sessions.ts";
@@ -88,4 +88,13 @@ test("a step's session folds in: its receipt on the step's card, its agents as c
 test("clock", () => {
   assert.equal(clock(42), "0:42");
   assert.equal(clock(727), "12:07");
+});
+
+test("a run in Home's one line", () => {
+  assert.equal(runLine(run()), "Plan · 4 steps · 1 question");
+  assert.equal(runLine(run({ planner: { session: "", started: "x", ended: "", error: "" } })), "planning…");
+  assert.equal(runLine(run({ planner: { session: "", started: "x", ended: "y", error: "the planner answered nothing" } })), "no plan: the planner answered nothing");
+  const going = run({ stage: "run" });
+  going.steps[0]!.state = "done";
+  assert.equal(runLine(going), "Run · 1 of 4 done");
 });
