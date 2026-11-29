@@ -223,9 +223,10 @@ export async function close(session) {
   if (session.app.name === "cursor") rmSync(cursorProjectDir(session.folder), { recursive: true, force: true });
 }
 
-/** Where Cursor keeps a folder's agent data: its path with dashes for slashes, under ~/.cursor/projects. */
+/** Where Cursor keeps a folder's agent data, under ~/.cursor/projects: its path with each run of non-letters one
+ *  dash, as Cursor names it and src/sessions/find.ts cursorNames looks for it (/tmp/gr-a_b-1 is tmp-gr-a-b-1). */
 export function cursorProjectDir(folder) {
-  return path.join(homedir(), ".cursor", "projects", folder.replace(/^\//, "").replace(/\//g, "-"));
+  return path.join(homedir(), ".cursor", "projects", folder.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
 }
 
 /** Cursor 3 on a fresh profile: a log-in wall covers the window, and its agent layout keeps the primary

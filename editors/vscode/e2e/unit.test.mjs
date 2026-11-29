@@ -49,6 +49,9 @@ test("shell keeps a quoted argument whole, as the driver's `sh` line needs", () 
 
 test("Cursor's project dir for a folder: its path with dashes, under ~/.cursor/projects", () => {
   assert.equal(L.cursorProjectDir("/tmp/shots-cursor-sGsk18/wordkit"), `${process.env.HOME}/.cursor/projects/tmp-shots-cursor-sGsk18-wordkit`);
+  // every run of non-letters is one dash, as Cursor names it and find.ts cursorNames looks for it
+  assert.equal(L.cursorProjectDir("/tmp/gr-a_b-1"), `${process.env.HOME}/.cursor/projects/tmp-gr-a-b-1`);
+  assert.equal(L.cursorProjectDir("/tmp/gr-a25--1"), `${process.env.HOME}/.cursor/projects/tmp-gr-a25-1`);
 });
 
 test("a sample's summary: nearest-rank percentiles, the mean rounded", () => {
