@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, talks, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, labelOff, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -2076,19 +2076,19 @@ function applyZoom() {
   labelsWhole();
 }
 
-/** Where the page placed itself (not after a person's own pan or zoom), a region's label is whole on the canvas and
- *  clear of the zoom's buttons and the legend, or it is not shown: never half under them, nor cut by the canvas's
- *  side. Measured in the plan's own units through the zoom, so a glide under way does not mislead it. */
+/** Where the page placed itself (not after a person's own pan or zoom), a region's label is not shown half under the
+ *  zoom's buttons, the legend or the minimap (`labelOff`). Measured in the plan's own units through the zoom, so a
+ *  glide under way does not mislead it. */
 function labelsWhole() {
-  const canvas = $("canvas"), at = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight;
+  const at = $("canvas").getBoundingClientRect();
   const over = [$("zoom"), $("legend"), $("minimap")].filter((e) => !e.hidden && e.offsetHeight).map((e) => {
     const r = e.getBoundingClientRect();
-    return { x0: r.left - at.left, y0: r.top - at.top, x1: r.right - at.left, y1: r.bottom - at.top };
+    return { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height };
   });
   for (const t of Array.from(document.querySelectorAll<SVGTextElement>("#regions .region-label"))) {
     if (moved) { t.classList.remove("off"); continue; }
-    const b = t.getBBox(), x0 = b.x * zoom.k + zoom.tx, y0 = b.y * zoom.k + zoom.ty, x1 = x0 + b.width * zoom.k, y1 = y0 + b.height * zoom.k;
-    t.classList.toggle("off", x0 < 0 || y0 < 0 || x1 > w || y1 > h || over.some((o) => x0 < o.x1 && x1 > o.x0 && y0 < o.y1 && y1 > o.y0));
+    const b = t.getBBox();
+    t.classList.toggle("off", labelOff({ x: b.x * zoom.k + zoom.tx, y: b.y * zoom.k + zoom.ty, w: b.width * zoom.k, h: b.height * zoom.k }, over));
   }
 }
 

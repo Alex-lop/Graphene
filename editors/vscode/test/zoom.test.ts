@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, settleDown, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, labelOff, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, settleDown, switchK, TO_COMPACT, TO_FULL, wheelK,
          READ_MIN, ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -338,4 +338,15 @@ test("settled after downAt in the same room, the last card in hand keeps clear o
     const canvas = { w: 500, h }, last = rows.at(-1)!, z = downAt(canvas, drawing, fade, last), ty = settleDown(z, canvas, fade, drawing, rows, last);
     assert.ok(last.y * z.k + ty >= -1e-9 && (last.y + last.h) * z.k + ty <= h - fade + 1e-9, `${h} px: whole over the fade`);
   }
+});
+
+test("a region's label half under the zoom's buttons, the legend or the minimap is hidden; one the canvas's side cuts shows, as before", () => {
+  const zoom = { x: 600, y: 360, w: 64, h: 44 }, legend = { x: 16, y: 380, w: 300, h: 24 };
+  assert.equal(labelOff({ x: 560, y: 370, w: 120, h: 14 }, [zoom, legend]), true, "half under the zoom's buttons");
+  assert.equal(labelOff({ x: 200, y: 386, w: 120, h: 14 }, [zoom, legend]), true, "on the legend");
+  assert.equal(labelOff({ x: -6, y: 20, w: 260, h: 14 }, [zoom, legend]), false, "its first letter cut at the left: shown");
+  assert.equal(labelOff({ x: 820, y: -4, w: 260, h: 14 }, [zoom, legend]), false, "cut at the top and the right: shown");
+  assert.equal(labelOff({ x: 400, y: 300, w: 120, h: 14 }, [zoom, legend]), false, "clear of both");
+  assert.equal(labelOff({ x: 536, y: 346, w: 64, h: 14 }, [zoom]), false, "touching the buttons' corner is not under them");
+  assert.equal(labelOff({ x: 400, y: 370, w: 120, h: 14 }, []), false, "nothing over the canvas");
 });

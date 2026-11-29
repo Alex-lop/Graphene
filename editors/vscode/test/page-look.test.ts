@@ -27,11 +27,11 @@ test("in a narrow tab 320 px tall or less the pane's head stays at its top over 
   assert.ok(!/\n {2}#details/.test(short), "strict mode's pane as it was");
 });
 
-test("where the page placed itself a region's label is whole, clear of the zoom's buttons and the legend, or not shown; after a person's own pan every label shows", () => {
+test("where the page placed itself a region's label half under the zoom's buttons or the legend is not shown (zoom.ts labelOff); after a person's own pan every label shows", () => {
   const whole = between(main, "function labelsWhole(", "\n}\n");
   assert.match(whole, /if \(moved\) \{ t\.classList\.remove\("off"\); continue; \}/, "a person's own pan or zoom: shown");
   assert.match(whole, /\$\("zoom"\), \$\("legend"\), \$\("minimap"\)/, "the buttons, the legend and the minimap cover it");
-  assert.match(whole, /x0 < 0 \|\| y0 < 0 \|\| x1 > w \|\| y1 > h/, "and the canvas's sides cut it");
+  assert.match(whole, /labelOff\(/, "decided by labelOff, which a cut at the canvas's side does not hide");
   assert.match(between(main, "function applyZoom(", "\n}\n"), /labelsWhole\(\);/, "each time the view is placed");
   assert.match(css, /\.region-label\.off \{ visibility: hidden; \}/, "hidden, still in the page for a reader of its words");
 });
