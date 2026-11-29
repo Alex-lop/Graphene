@@ -24,14 +24,18 @@ export const commit = (cwd: string, file: string, text: string) => {
   execFileSync("git", [...ID, "commit", "-qm", `write ${file}`], { cwd });
 };
 
-test("a step's worktree is inside the git folder, on its own branch, and the person's git status stays empty", async () => {
+test("a step's worktree is in the folder's own .graphene/, not in .git/, on its own branch, and the person's git status stays empty", async () => {
   const dir = repo();
   assert.equal(await baseOf(dir), "main");
   const w = await worktreeFor(dir, "r1", "s1", "main", []);
-  assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".git", "graphene", "r1", "s1"), "graphene/r1/s1", ""]);
+  assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".graphene", "steps", "r1", "s1"), "graphene/r1/s1", ""]);
+  const common = (await git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).out.trim();
+  assert.ok(!w.path.startsWith(common)); // Claude Code takes every edit under .git/ for a protected one
   assert.ok(existsSync(join(w.path, "app.py")));
   commit(w.path, "a.py", "a\n");
-  assert.equal((await git(dir, ["status", "--porcelain", "--ignored"])).out, "");
+  writeFileSync(join(w.path, "loose.py"), "\n");
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, "");
+  assert.equal((await git(dir, ["status", "--porcelain", "--ignored"])).out, "!! .graphene/\n"); // ignored as a whole, never listed as a change
   assert.equal(await uncommitted(dir), "");
   const again = await worktreeFor(dir, "r1", "s1", "main", []);
   assert.deepEqual([again.path, again.branch, again.error], [w.path, w.branch, ""]); // a retry works where the first try did
@@ -56,7 +60,7 @@ test("a step that waits for two others starts with both their work; a conflict b
 test("a step id the planner wrote stays one part of the path and the branch", async () => {
   const dir = repo();
   const w = await worktreeFor(dir, "r1", "../../x y", "main", []);
-  assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".git", "graphene", "r1", "x-y"), "graphene/r1/x-y", ""]);
+  assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".graphene", "steps", "r1", "x-y"), "graphene/r1/x-y", ""]);
 });
 
 test("uncommitted changes are said in one line; a merged worktree and its branch go, a dirty one stays", async () => {
@@ -68,5 +72,8 @@ test("uncommitted changes are said in one line; a merged worktree and its branch
   writeFileSync(join(w.path, "left.py"), "\n");
   await removeWorktree(dir, w.path, w.branch);
   assert.ok(existsSync(w.path));
+  const clean = await worktreeFor(dir, "r2", "s1", "main", []);
+  await removeWorktree(dir, clean.path, clean.branch);
+  assert.ok(!existsSync(join(dir, ".graphene", "steps", "r2"))); // a run's folder goes with its last worktree
   assert.equal(await baseOf(mkdtempSync(join(tmpdir(), "gr-nogit-"))), "");
 });

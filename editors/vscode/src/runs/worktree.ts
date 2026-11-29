@@ -1,11 +1,12 @@
-// Where a step works. In a git repository, a worktree of its own inside the repository's git folder
-// (<git dir>/graphene/<run>/<step>, on branch graphene/<run>/<step>): git's status never lists what is under its
-// own folder, so the person's changes stay theirs, and as the path is inside the folder they trust, Claude Code
-// asks no question about trust (`claude -w` was tried on 2.1.332: it puts the worktree in .claude/worktrees/,
-// which `git status` then lists, so it is not used). Never a force flag.
+// Where a step works. In a git repository, a worktree of its own inside the folder, under Graphene's own .graphene/
+// (<top>/.graphene/steps/<run>/<step>, on branch graphene/<run>/<step>), which ignores itself with a .gitignore of its
+// own as the engine's store does: `git status` stays empty, so the person's changes stay theirs, and as the path is
+// inside the folder they trust, Claude Code asks nothing about trust again. Not inside .git/: Claude Code 2.1.332
+// treats every edit there as protected, so a person in acceptEdits mode was asked Yes/No on every file. Not
+// `claude -w`: it puts the worktree in the repository's .claude/, which is the person's. Never a force flag.
 import { execFile } from "node:child_process";
-import { mkdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rmdir, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 /** Git in a folder: its output, or its error's last line. Never throws. */
 export function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> {
@@ -41,12 +42,14 @@ export const branchOf = (run: string, step: string): string => `graphene/${part(
  *  go is undone and said in one line, as the step's failure. `from`: the commit its own work starts from. */
 export async function worktreeFor(folder: string, run: string, step: string, base: string, waits: string[]):
   Promise<{ path: string; branch: string; error: string; from: string }> {
-  const common = await git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const top = await git(folder, ["rev-parse", "--show-toplevel"]);
   const branch = branchOf(run, step);
-  if (!common.ok) return { path: "", branch, error: common.err, from: "" };
-  const path = join(common.out.trim(), "graphene", part(run), part(step));
+  if (!top.ok) return { path: "", branch, error: top.err, from: "" };
+  const own = join(top.out.trim(), ".graphene");
+  const path = join(own, "steps", part(run), part(step));
   if (!(await stat(path).catch(() => null))) {
-    await mkdir(join(common.out.trim(), "graphene", part(run)), { recursive: true });
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(join(own, ".gitignore"), "*\n", { flag: "wx" }).catch(() => undefined); // one there already stays
     const exists = (await git(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
     const add = await git(folder, exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, base]);
     if (!add.ok) return { path: "", branch, error: `no worktree: ${add.err}`, from: "" };
@@ -61,8 +64,10 @@ export async function worktreeFor(folder: string, run: string, step: string, bas
   return { path, branch, error: "", from: (await git(path, ["rev-parse", "HEAD"])).out.trim() };
 }
 
-/** Takes a merged step's worktree away, and its branch if git agrees it is merged (`-d`, never `-D`). A worktree
- *  with changes nobody committed stays. */
+/** Takes a merged step's worktree away, its run's folder once it is empty, and its branch if git agrees it is merged
+ *  (`-d`, never `-D`). A worktree with changes nobody committed stays. */
 export async function removeWorktree(folder: string, path: string, branch: string): Promise<void> {
-  if (path && (await git(folder, ["worktree", "remove", path])).ok && branch) await git(folder, ["branch", "-d", branch]);
+  if (!path || !(await git(folder, ["worktree", "remove", path])).ok) return;
+  await rmdir(dirname(path)).catch(() => undefined);
+  if (branch) await git(folder, ["branch", "-d", branch]);
 }

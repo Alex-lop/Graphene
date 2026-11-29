@@ -70,7 +70,7 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   let r = await l.start(run);
   assert.deepEqual([r.stage, r.base, states(r)], ["run", "main", { s1: "working", s2: "working", s3: "waiting" }]);
   const [t1, t2] = host.made as Fake[];
-  assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".git/graphene/r1/s1")]);
+  assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".graphene/steps/r1/s1")]);
   const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
   assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
   assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nWhen you are done, commit your work in this folder with git.");
