@@ -96,7 +96,9 @@ export const UNASKED = "the goal asked for a question and the plan has none";
 /** A plan whose goal asks the person a question and whose steps carry none, in one line; "" for any other. A planner
  *  that writes the question into a step's prompt ("follow the user's answer") leaves nothing drawn and nobody asked. */
 export function unasked(goal: string, steps: readonly Pick<PlanStep, "questions">[]): string {
-  const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,12}$/i.test(goal.slice(0, m.index)));
+  // "don't ask me", "do not ever ask me", "never ask me", "ask me nothing"; not "if it isn't clear ask me"
+  const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)(?:\s+(?:ever|to|please))?\s+$/i.test(goal.slice(0, m.index))
+    && !/^\s+(?:nothing|no\s+questions?)\b/i.test(goal.slice(m.index + m[0].length)));
   return asks && steps.length && !steps.some((s) => s.questions.length) ? UNASKED : ""; // no step: no plan to say it of
 }
 

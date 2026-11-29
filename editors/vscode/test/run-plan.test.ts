@@ -80,6 +80,8 @@ test("a plan whose goal asked the person a question and that carries none is a p
   assert.equal(unasked("Ask the user which format the export takes", [{ questions: [] }]), UNASKED);
   assert.deepEqual([unasked("Don't ask me anything, use your judgement", [{ questions: [] }]), unasked("Do not ask me: pick CSV", [{ questions: [] }])], ["", ""]);
   assert.equal(unasked("Add a task list: the agent can ask means of payment later", [{ questions: [] }]), "", "no one is asked: not ask me");
+  assert.equal(unasked("If it isn't clear ask me which format", [{ questions: [] }]), UNASKED, "the n't is the format's, not the asking's");
+  assert.deepEqual(["Ask me nothing; just add the export", "Never ask me, pick CSV", "Please do not ever ask me"].map((g) => unasked(g, [{ questions: [] }])), ["", "", ""]);
 });
 
 test("the planner's command line: plan mode, the schema, its words, the id Graphene picked, and the goal after --", () => {
