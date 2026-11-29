@@ -250,3 +250,14 @@ test("Resume on a step whose check failed is its open terminal, never typed into
   r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "working");
   assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checkLine], ["done", "found"]);
 });
+
+test("Stop ends each working step's Claude Code before its terminal closes, and the step is stopped", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  const stopped: string[] = [];
+  for (const t of host.made) t.stop = () => { stopped.push(t.session); t.dispose(); };
+  const sessions = r.steps.map((s) => s.session);
+  r = await l.stop(r);
+  assert.deepEqual([stopped, states(r), host.made.length], [sessions, { s1: "stopped", s2: "stopped" }, 0]);
+});

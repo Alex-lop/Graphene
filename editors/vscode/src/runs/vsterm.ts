@@ -14,6 +14,14 @@ const wrap = (t: vscode.Terminal): Terminal => ({
   send: (text) => t.sendText(text, true),
   show: () => t.show(false),
   dispose: () => t.dispose(),
+  // The first Ctrl-C interrupts Claude Code's turn and the tool it runs; the terminal closing is what ends Claude Code
+  // (a second Ctrl-C 300 ms on did not, in 0.9 s, on 2.1.332).
+  // ponytail: fixed gaps, as a person's keys would be; a shell integration end-of-command would say when it left.
+  stop: () => {
+    t.sendText("\x03", false);
+    setTimeout(() => t.sendText("\x03", false), 300);
+    setTimeout(() => t.dispose(), 1200);
+  },
 });
 
 export const editorHost: Host = {

@@ -16,8 +16,10 @@ import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
 import type { Run, Step, Store } from "./types.ts";
 import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
 
-/** One of the editor's terminals. `session`: the session Graphene started in it ("" for anyone else's). */
-export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void }
+/** One of the editor's terminals. `session`: the session Graphene started in it ("" for anyone else's). `stop`: its
+ *  Claude Code ended (its turn interrupted, the tool it runs with it, then the session left) and the terminal closed;
+ *  where it is missing, `dispose` alone. */
+export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void; stop?(): void }
 
 /** What the launcher needs of the editor. */
 export interface Host {
@@ -196,12 +198,14 @@ export class Launcher {
     return { run: now, step };
   }
 
-  /** Stops every step at work: its terminal closes, and it is stopped. */
+  /** Stops every step at work: its Claude Code ends and its terminal closes (its session can be resumed), and it is
+   *  stopped. Closing the terminal alone left a tool call in flight to finish (a commit landed 5 s after Stop). */
   async stop(run: Run): Promise<Run> {
     const now = await this.now(run);
     for (const s of now.steps.filter((s) => s.state === "working" || s.state === "needs you")) {
       await note(this.files(run).events, { kind: "stopped", step: s.id });
-      terminalOf(this.host, s)?.dispose();
+      const t = terminalOf(this.host, s);
+      if (t?.stop) t.stop(); else t?.dispose();
     }
     return this.tick(run.id);
   }
