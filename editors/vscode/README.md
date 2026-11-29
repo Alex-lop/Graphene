@@ -7,6 +7,8 @@ a few steps, what waits on what, a question with its default. Change it where it
 step is one Claude Code session in the editor's own terminal, and steps that can run at once each get a git
 worktree. **Review** shows each step's diff and receipt, merges it on a click, and runs the goal's check.
 
+![A run at work in VS Code. Across the top: the goal, then Plan, Run with 2 working, and Review, and the run's totals: 1 done, 3 working, 3 waiting, 369k tokens, about $0.12. In the region "This machine · 2 worktrees, one per agent": the plan, then "Subtract, renamed" and "Add multiply and divide" at work side by side, the second with the agent it launched, "Write test_muldiv.py unittest file" on haiku, beside it; "Write README listing functions" says it waits for "Subtract, renamed" and one more; the whole goal's check runs once every step has landed, and "asks you" stands before the push. On the right, the agent's pane open on its Prompt tab](media/run.png)
+
 **Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and
 draws that session as a graph, with nothing to set up. Click a card for its terminal. When it finishes, each card
 carries a receipt: the files it changed and whether its tests passed.
