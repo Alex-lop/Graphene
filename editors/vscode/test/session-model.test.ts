@@ -61,7 +61,7 @@ test("a subagent's thread is found by its call's result, by its own file's note,
 test("Codex: a rollout reads into the same model, its commands by their exit codes and a patch by its files", async () => {
   const m = await read(ROLLOUT, "codex");
   assert.equal(m.id, "01a20f92-0000-7000-8000-000000000001");
-  assert.deepEqual([m.cwd, m.branch, m.head.slice(0, 7)], ["/work/app", "main", "25af821"]);
+  assert.deepEqual([m.cwd, m.branch, m.head.slice(0, 7), m.model], ["/work/app", "main", "25af821", "gpt-5.6-sol"]); // its model from the turn's turn_context
   assert.equal(m.turns.length, 1); // the environment Codex writes into the person's turn is not a request
   const calls = m.turns[0]!.calls;
   assert.deepEqual(calls.map((c) => [c.name, c.input.command ?? c.input.file_path, c.exit, c.error]), [

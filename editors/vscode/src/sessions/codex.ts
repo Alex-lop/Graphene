@@ -24,6 +24,8 @@ export function codexLine(line: string): Ev[] {
     const git = obj(p.git);
     return [{ k: "meta", id: str(p.id) || undefined, cwd: str(p.cwd) || undefined, branch: str(git.branch) || undefined, head: str(git.commit_hash) || undefined }];
   }
+  // the model a turn runs on, said at its start: a model the person picks mid-session is the newest turn's
+  if (type === "turn_context") return str(p.model) ? [{ k: "meta", model: str(p.model) }] : [];
   if (type === "event_msg" && kind === "task_complete") return [{ k: "end", at, side: "" }];
   if (type === "event_msg" && kind === "turn_aborted") return [{ k: "stop", at, side: "" }];
   // a model call's tokens: its own (`last_token_usage`), counted once by the session's running total, which only grows.

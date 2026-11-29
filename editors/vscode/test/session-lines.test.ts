@@ -65,6 +65,7 @@ test("Codex: the records of what ran, in Claude Code's names: a command by its e
   const evs = lines("rollout-2026-11-24T10-00-00-01a20f92-0000-7000-8000-000000000001.jsonl").flatMap(codexLine);
   assert.deepEqual(evs[0], { k: "meta", id: "01a20f92-0000-7000-8000-000000000001", cwd: "/work/app", branch: "main", head: "25af821668c07e663e06a4bba858439a3cb4fe7e" });
   assert.deepEqual(kinds(evs.slice(1)), [
+    "meta", // the turn's turn_context: its model
     "ask slug() keeps punctuation. Strip it, add a test, and run the tests.", // the environment Codex writes into the person's turn is no request
     "say", "tool Bash", "result", "tool Edit", "result", "tool Write", "result", "tool Bash", "result",
     "tool Agent", "result", // a subagent is launched and left running: the call itself is answered at once
@@ -76,6 +77,8 @@ test("Codex: the records of what ran, in Claude Code's names: a command by its e
   assert.deepEqual(tools.map((e) => e.k === "tool" && (e.input.command ?? e.input.file_path ?? e.input.description)),
                    ["cat slug.py", "/work/app/slug.py", "/work/app/test_punctuation.py", "python3 -m unittest", "check the docs", "python3 -m unittest"]);
   assert.deepEqual(codexLine('{"type":"event_msg","payload":{"type":"turn_aborted"},"timestamp":"t"}'), [{ k: "stop", at: "t", side: "" }]);
+  // its model is said at each turn's start, not on its replies
+  assert.deepEqual(codexLine('{"type":"turn_context","payload":{"turn_id":"t1","model":"gpt-5.6-sol","effort":"medium"},"timestamp":"t"}'), [{ k: "meta", model: "gpt-5.6-sol" }]);
 });
 
 test("a call keeps what a card reads of it, never a file's text or megabytes of output", () => {

@@ -1,5 +1,6 @@
 {"timestamp": "2026-11-24T10:00:00.000Z", "ordinal": 0, "type": "session_meta", "payload": {"session_id": "01a20f92-0000-7000-8000-000000000001", "id": "01a20f92-0000-7000-8000-000000000001", "timestamp": "2026-11-24T10:00:00.000Z", "cwd": "/work/app", "originator": "codex_exec", "cli_version": "0.170.0", "source": "exec", "git": {"commit_hash": "25af821668c07e663e06a4bba858439a3cb4fe7e", "branch": "main"}}}
 {"timestamp": "2026-11-24T10:00:01.000Z", "ordinal": 1, "type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn1", "started_at": 1795557621}}
+{"timestamp": "2026-11-24T10:00:01.500Z", "ordinal": 1, "type": "turn_context", "payload": {"turn_id": "turn1", "cwd": "/work/app", "approval_policy": "on-request", "model": "gpt-5.6-sol", "effort": "medium"}}
 {"timestamp": "2026-11-24T10:00:02.000Z", "ordinal": 2, "type": "response_item", "payload": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "You are Codex."}]}}
 {"timestamp": "2026-11-24T10:00:03.000Z", "ordinal": 3, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>\n  <cwd>/work/app</cwd>\n</environment_context>"}]}}
 {"timestamp": "2026-11-24T10:00:04.000Z", "ordinal": 4, "type": "world_state", "payload": {}}

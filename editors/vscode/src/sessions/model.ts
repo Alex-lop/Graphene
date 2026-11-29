@@ -139,6 +139,7 @@ export function fold(m: Model, ev: Ev): void {
     m.head ||= ev.head ?? "";
     if (ev.branch) m.branch = ev.branch;
     if (ev.title) m.title = ev.title;
+    if (ev.model) m.model = ev.model; // Codex says its model apart from its replies, at each turn's start
     return;
   }
   if (ev.at) { m.first ||= ev.at; if (ev.at > m.last) m.last = ev.at; }
