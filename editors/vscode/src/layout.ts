@@ -198,13 +198,20 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
   colW.forEach((w, k) => { columns.push(x); x += (w + o.gapX) * wide[k]!; });
   const width = Math.max(x - o.gapX + o.padX, o.padX * 2);
   // row heights per band: a row is as tall as its tallest box
-  const rowH = new Map<string, number[]>();
+  // and its cards' tops in line: a card with a badge over it and one without, side by side, share their top, the row
+  // as tall as its tallest card and its tallest badge (`above`)
+  const rowH = new Map<string, number[]>(), rowLift = new Map<string, number[]>();
   for (const band of bandIds) rowH.set(band, Array.from({ length: bandRows.get(band) ?? 0 }, () => o.boxH));
+  for (const band of bandIds) rowLift.set(band, Array.from({ length: bandRows.get(band) ?? 0 }, () => 0));
+  for (const id of tasks) {
+    const r = rowOf.get(id) ?? 0, ls = rowLift.get(by.get(id)!.band)!;
+    ls[r] = Math.max(ls[r] ?? 0, lift.get(id) ?? 0);
+  }
   for (const id of tasks) {
     const b = by.get(id)!;
     const hs = rowH.get(b.band)!;
     const r = rowOf.get(id) ?? 0;
-    hs[r] = Math.max(hs[r] ?? o.boxH, b.h ?? o.boxH);
+    hs[r] = Math.max(hs[r] ?? o.boxH, (b.h ?? o.boxH) - (lift.get(id) ?? 0) + rowLift.get(b.band)![r]!);
   }
   // a line inside a sub-goal past a card on its last row: it goes round the card, under it, and the band has the room
   // for it at its foot, so the line stays inside it and is not drawn along its edge
@@ -237,7 +244,7 @@ export function layout(boxes: Box[], edges: Edge[], opts: Options = {}): Layout 
       }
       const hs = rowH.get(b.band)!;
       const r = rowOf.get(id) ?? 0;
-      const top = (bandTop.get(b.band) ?? o.padY) + hs.slice(0, r).reduce((s, hh) => s + hh + o.gapY, 0);
+      const top = (bandTop.get(b.band) ?? o.padY) + hs.slice(0, r).reduce((s, hh) => s + hh + o.gapY, 0) + rowLift.get(b.band)![r]! - (lift.get(id) ?? 0);
       const side = sideOf.get(id) ?? 0;
       placed[id] = { id, x: spread.has(id) ? columns[k + side]! : columns[k]! + side * (colW[k]! + o.gapX), y: top, w, h, rank: k, band: b.band };
     }

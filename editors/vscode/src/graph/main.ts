@@ -599,10 +599,12 @@ function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
   if (down || !(s.sessions || s.runInfo)) return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: AWAY_GAP });
   if (lv === "compact") return placeAt(s, down, lv, k, { gapX: DIMS[lv].gapX, gate: ROOMY.at(-1)!.gate });
   const tab = tabSize(); // as `opening` fits it: `EDGE` clear of the window's sides and top
-  return roomiest(ROOMY.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), { w: tab.w - 2 * EDGE, h: tab.h - EDGE }, PAGE_FOOT);
+  // a fan too tall for the tab in columns of `FAN` tries columns of three, wider and a row shorter, before its cards fall to rows
+  const tries = [...ROOMY, ...ROOMY.map((r) => ({ ...r, fan: 3 }))];
+  return roomiest(tries.map((room) => placeAt(s, down, lv, k, room)), (p) => sizeOf(p.lay), { w: tab.w - 2 * EDGE, h: tab.h - EDGE }, PAGE_FOOT);
 }
 
-function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: number; gate: number }): Placed {
+function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: number; gate: number; fan?: number }): Placed {
   const d = { ...DIMS[lv], gapX: room.gapX }, h = d.h, canvas = Boolean(!down && (s.sessions || s.runInfo));
   const port = lv === "compact" ? ROW_H / 2 : FRAME_H / 2;
   const g = boxes(s, lv);
@@ -613,7 +615,7 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   const opts = { goal: g.goal, boxW: canvas && lv === "full" ? Math.min(d.w, ...g.boxes.map((b) => b.w ?? d.w)) : d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: badged ? Math.max(d.gapY, BADGE_GAP) : d.gapY, bandGap: d.bandGap,
                  // a run's page, across: room round the plan for its region's label and a question's badge over its step
                  ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined,
-                 ...(canvas ? { centre: true, port, fan: FAN } : {}) };
+                 ...(canvas ? { centre: true, port, fan: room.fan ?? FAN } : {}) };
   // the flow is the default: left to right by what waits on what, each card where its lines put it. Tasks that wait
   // on nothing stand one over another in their column. Only a plan the tab would not hold whole at its own size is
   // wrapped: its loose tasks then stand `STACK` high and side by side, where that fits better than the tower did

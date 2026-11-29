@@ -343,3 +343,14 @@ test("the line under a canvas card wraps on words onto two lines and never drops
   assert.deepEqual(waits, ["waits for “Export the visible rows” and 1 more"]);
   assert.deepEqual(lineUnder(() => "x".repeat(400), facts, 60, width).join(" "), facts, "with no room at all, its facts alone");
 });
+
+test("a fan's columns share one row pitch with their tops in line, a badge over one card and none over its neighbour", () => {
+  const kids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const boxes = [{ id: "p", band: "" }, ...kids.map((id) => ({ id, band: "", ...(id === "f" || id === "c" ? { above: 30 } : {}) }))];
+  const l = layout(boxes, kids.map((k) => ["p", k] as Edge), { boxW: 100, boxH: 40, gapX: 50, gapY: 16, fan: 4 });
+  for (const [x, y] of [["a", "e"], ["b", "f"], ["c", "g"], ["d", "h"]] as const) assert.equal(l.boxes[x]!.y, l.boxes[y]!.y, `${x} and ${y} share a top`);
+  const pitch = (k: string, m: string) => l.boxes[m]!.y - l.boxes[k]!.y;
+  assert.equal(pitch("a", "b"), pitch("e", "f"));
+  assert.equal(pitch("b", "c"), pitch("f", "g"));
+  assert.ok(pitch("b", "c") >= 40 + 30 + 16, "room for the badge over c and the gap under b");
+});
