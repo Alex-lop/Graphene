@@ -1513,7 +1513,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.
   // A drafted one too: the plan says what waits for what. The whole goal's: when it runs; once it ran, what it said is in
   // its foot, and its line has nothing to add
-  const waits = goal ? (ran ? "" : t.note) : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(t, state?.tasks ?? []) : "";
+  // a step that leaves waits on the card its line comes from, the whole goal's, never one two columns away
+  const from = t.leaves ? state?.tasks.find((x) => x.card?.kind === "check") : undefined;
+  const waits = goal ? (ran ? "" : t.note) : t.card && (t.state === "waiting" || t.state === "proposed") ? waitsFor(from ? { needs: [from.id] } : t, state?.tasks ?? []) : "";
   const planCard = t.card?.kind === "plan" && Boolean(t.note); // the plan's count is its chip, not a line under it
   const badge = state ? badgeOf(state, t) : null; // what it asks is said whole over it, not again under it
   const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal || planCard || badge?.kind === "ask" ? "" : cardLine(t, n, asked));

@@ -550,7 +550,7 @@ test("a run's stages say each stage's time and count, at the stage the run is at
   assert.equal(runStages({ ...info, merged: [], stage: "plan", plan: { ...info.plan, error: "the plan did not parse" } }, [])[0]!.note, "the plan did not parse");
   const review = runStages({ ...info, stage: "review", merged: ["a", "b"], check: { command: "pytest", verdict: "passed", line: "" } }, tasks);
   assert.deepEqual(review.map((x) => x.at), ["done", "done", "now"]);
-  assert.equal(review[2]!.note, "2 merged · check passed · 1 asks you");
+  assert.equal(review[2]!.note, "2 merged · check passed", "the pill alone says who needs you");
   assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("e", "running", { needs_you: true })])[1]!.note, "1 done");
 });
 
@@ -695,11 +695,11 @@ test("a model's chip reads short and whole, and a session card's line ends on a 
 });
 
 import { clickAsks } from "../src/graph/words.ts";
-test("a step that waits for its click says, over it, that it asks you and what it will do", () => {
-  assert.equal(clickAsks({ title: "Push", full: "Push main to origin. Then stop." }), "asks you · Push main to origin");
+test("a step that waits for its click says, over it, what it will do, whole: the pill on its line says it asks you", () => {
+  assert.equal(clickAsks({ title: "Push", full: "Push main to origin. Then stop." }), "Push main to origin");
   assert.equal(clickAsks({ title: "Open a draft PR", full: "Push the branch and open a draft pull request whose body lists what each step changed and how it was checked" }),
-    "asks you · Push the branch and open a draft pull request whose body lists…");
-  assert.equal(clickAsks({ title: "Open a draft PR", full: "" }), "asks you · Open a draft PR");
+    "Push the branch and open a draft PR");
+  assert.equal(clickAsks({ title: "Open a draft PR", full: "" }), "Open a draft PR");
 });
 
 test("a line into a done card with no pass seen is plain; green only into a tick", () => {

@@ -114,9 +114,10 @@ export function commandWord(command: string): string {
 
 /** A step past the "leaves your machine" line that is the person's move now: approving it runs its command. */
 export const asksYou = (t: Pick<TaskX, "leaves" | "state">): boolean => t.leaves && t.state === "yours";
-/** The badge over a run's step that waits for its click: that it asks you, and what it will do, its prompt's first
- *  clause ended on a word (`asks you · Push the branch and open a draft pull request`). */
-export const clickAsks = (t: Pick<TaskX, "full" | "title">): string => `asks you · ${wordCut((t.full || t.title).split(/[.:;]\s/)[0]!.replace(/\.$/, ""), 64)}`;
+/** The badge over a run's step that waits for its click: what the click will do, whole, its prompt's first clause
+ *  before any `whose` or `that` (`Push the branch and open a draft PR`); the pill on its line says it asks you. */
+export const clickAsks = (t: Pick<TaskX, "full" | "title">): string =>
+  wordCut((t.full || t.title).split(/[.:;]\s|,?\s+(?:whose|which|that|so that|with|listing)\s/)[0]!.replace(/\.$/, "").replace(/\bpull request\b/g, "PR"), 56);
 
 // ---- the pane's Scope tab: what a step may do, as a person reads it ----
 
@@ -905,7 +906,7 @@ export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "nee
     : `${done} of ${steps.length} done`;
   const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
-    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : "", asks ? `${asks} asks you` : ""].filter(Boolean).join(" · ");
+    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ") || (asks ? `${asks} asks you` : ""); // the pill says who needs you
   const at = (k: Stage["key"]): Stage["at"] => {
     const order = ["plan", "run", "review"], i = order.indexOf(k), now = order.indexOf(r.stage);
     return i < now ? "done" : i === now ? "now" : "next";
