@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
+import { checkLines, checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -154,6 +155,23 @@ test("a step merged over its own check that failed wears its cross, never its se
   const t1 = runSnapshot(run({ stage: "run" }), new Map(), NOW).tasks.find((x) => x.id === "r1/s1")!;
   t1.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t1.card>["receipt"]>;
   assert.equal(receiptSays(t1), true, "a step whose own check has not run: its session's tests stand");
+});
+
+test("a step's own check says it ran where the step worked, never in a clean copy: launch.ts runs it in the worktree or the folder", () => {
+  const s4 = (checked: "passed" | "", state: "done" | "working") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.equal(checkMark(s4("passed", "done")).words, "passed after the work, where the step worked");
+  assert.equal(checkMark(s4("", "working")).words, "runs where the step worked when the agent says done");
+  assert.doesNotMatch(checkLines(s4("passed", "done")).map((x) => x.line).join(" · "), /clean copy/);
+});
+
+test("a step merged though its check failed keeps that cross on its chip and says so under it, though its session's tests passed", () => {
+  const s4 = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", session: "u4", check: "pytest", checked: "failed", checkLine: "1 failed", merged: true, why: MERGED_ANYWAY } : x)) }), new Map(), NOW)
+    .tasks.find((t) => t.id === "r1/s4")!;
+  s4.card!.receipt = { tests: "passed", checks: [] } as unknown as NonNullable<typeof s4.card>["receipt"]; // its session ran pytest tests/test_a.py, passed
+  assert.equal(receiptSays(s4), false, "the chip is the step's own check, not the session's tests");
+  assert.deepEqual([checkMark(s4).box, s4.note], ["failed", "merged though its check failed"], "its cross, and the line under its card");
 });
 
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {

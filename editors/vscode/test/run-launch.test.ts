@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { goalDue } from "../src/runs/edit.ts";
-import { EXITED, EXITED_AT_TRUST, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
+import { EXITED, EXITED_AT_TRUST, MERGED_ANYWAY, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
@@ -293,7 +293,7 @@ test("a step whose check failed, merged on the person's click, is taken as it is
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
   assert.equal(r.stage, "run");
   r = await l.merge(r, "s1");
-  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checked, r.steps[0]!.merged, r.stage], ["done", "failed", true, "review"]);
+  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checked, r.steps[0]!.merged, r.stage, r.steps[0]!.why], ["done", "failed", true, "review", MERGED_ANYWAY]);
   assert.ok(existsSync(join(folder, "a.py")));
   assert.equal(goalDue(r), true, "the whole goal's check runs after, as for any merge");
 });

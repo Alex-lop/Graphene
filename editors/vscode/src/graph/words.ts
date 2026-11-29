@@ -241,7 +241,7 @@ export function stopsOf(t: Pick<TaskX, "id" | "title" | "stops">, tasks: readonl
 }
 
 /** Done when: the check's result on the code as it was, and after the work. */
-export function checkWords(t: Pick<TaskX, "check" | "checked" | "state">): { tone: "red" | "warn" | "ok" | "dim"; line: string }[] {
+export function checkWords(t: Pick<TaskX, "check" | "checked" | "state"> & { card?: TaskX["card"] }): { tone: "red" | "warn" | "ok" | "dim"; line: string }[] {
   if (!t.check) return [{ tone: "dim", line: "no check: your approval finishes it" }];
   const before: Record<string, [("red" | "warn" | "ok" | "dim"), string]> = {
     red: ["red", "failed before the work, so it can tell"],
@@ -251,9 +251,11 @@ export function checkWords(t: Pick<TaskX, "check" | "checked" | "state">): { ton
     landed: ["dim", "passed when it landed; reopened, it passes until the check is changed"],
   };
   const b = before[t.checked.before ?? ""] ?? ["dim", "not run on the code as it is yet: it runs once before the work starts"];
-  const a: [("red" | "warn" | "ok" | "dim"), string] = t.checked.after === "passed" ? ["ok", "passed after the work, in a clean copy"]
+  // a run's step is checked where it worked (its worktree, or the folder with no git: launch.ts `step`), never a clean copy
+  const where = t.card?.kind === "step" ? "where the step worked" : "in a clean copy";
+  const a: [("red" | "warn" | "ok" | "dim"), string] = t.checked.after === "passed" ? ["ok", `passed after the work, ${where}`]
     : t.checked.after === "failed" ? ["red", "failed after the work"]
-    : ["dim", t.state === "running" ? "runs in a clean copy when the agent says done" : "runs in a clean copy after the work"];
+    : ["dim", t.state === "running" ? `runs ${where} when the agent says done` : `runs ${where} after the work`];
   return [{ tone: b[0], line: b[1] }, { tone: a[0], line: a[1] }];
 }
 

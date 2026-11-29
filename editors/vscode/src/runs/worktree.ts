@@ -7,6 +7,7 @@
 import { execFile } from "node:child_process";
 import { mkdir, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, matchesGlob } from "node:path";
+import { porcelain } from "../sessions/git.ts";
 
 /** Git in a folder: its output, its error's last line, and all it said on stderr. Never throws. */
 export function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string; said: string }> {
@@ -28,8 +29,9 @@ export async function baseOf(folder: string): Promise<string> {
  *  are not in it. A step whose files name one of them is said too: its merge will wait on that file being
  *  committed or stashed. "" when it is clean. */
 export async function uncommitted(folder: string, steps: readonly { title: string; files: readonly string[] }[] = []): Promise<string> {
-  const s = await git(folder, ["status", "--porcelain"]);
-  const files = s.ok ? s.out.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1)!.replace(/^"|"$/g, "")) : [];
+  // each file, never a new folder as one `dir/`, and as it is named (not `caf\303\251.js`), so a step's files can match it
+  const s = await git(folder, ["status", "--porcelain", "-z", "--untracked-files=all"]);
+  const files = s.ok ? porcelain(s.out) : [];
   if (!files.length) return "";
   const named = files.length <= 3 ? and(files) : `${files.slice(0, 2).join(", ")} and ${files.length - 2} more files`;
   const line = `${named} ${files.length === 1 ? "is" : "are"} changed and not committed: the steps' worktrees start from the last commit, without ${files.length === 1 ? "it" : "them"}`;
