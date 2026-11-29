@@ -8,11 +8,11 @@ import { execFile } from "node:child_process";
 import { mkdir, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-/** Git in a folder: its output, or its error's last line. Never throws. */
-export function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> {
+/** Git in a folder: its output, its error's last line, and all it said on stderr. Never throws. */
+export function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string; said: string }> {
   return new Promise((resolve) => {
     execFile("git", args, { cwd, maxBuffer: 16 << 20, timeout: 60_000 }, (e, out, err) =>
-      resolve({ ok: !e, out: String(out), err: String(err).trim().split("\n").filter(Boolean).at(-1) ?? (e ? String(e.message) : "") }));
+      resolve({ ok: !e, out: String(out), err: String(err).trim().split("\n").filter(Boolean).at(-1) ?? (e ? String(e.message) : ""), said: String(err) }));
   });
 }
 

@@ -41,6 +41,20 @@ test("a step's diff against the base, its merge into the base, and a second step
   assert.equal(readFileSync(join(dir, "app.py"), "utf8"), "x = 2\n");
 });
 
+test("a merge over the person's own changes to a file the step touched says what to do, and leaves the folder as it was", async () => {
+  const dir = repo();
+  const a = await worktreeFor(dir, "r1", "s1", "main", []);
+  commit(a.path, "app.py", "x = 2\n");
+  commit(a.path, "new.py", "y = 1\n");
+  writeFileSync(join(dir, "app.py"), "x = 9\n");
+  assert.equal(await mergeBranch(dir, "main", a.branch), "your changes to app.py would be overwritten: commit or stash them, then merge");
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, " M app.py\n");
+  execFileSync("git", ["checkout", "-q", "app.py"], { cwd: dir });
+  writeFileSync(join(dir, "new.py"), "mine\n");
+  assert.equal(await mergeBranch(dir, "main", a.branch), "the untracked new.py would be overwritten: move or remove it, then merge");
+  assert.equal((await git(dir, ["status", "--porcelain"])).out, "?? new.py\n");
+});
+
 test("a merge is only onto the branch the run started from", async () => {
   const dir = repo();
   execFileSync("git", ["switch", "-q", "-c", "other"], { cwd: dir });

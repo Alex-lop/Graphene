@@ -31,7 +31,20 @@ export async function mergeBranch(folder: string, base: string, branch: string):
     await git(folder, ["merge", "--abort"]);
     return `conflicts in ${files.join(", ")}`;
   }
-  return m.err || "the merge did not go";
+  return overwritten(m.said) || m.err || "the merge did not go";
+}
+
+/** Git's refusal to merge over the person's own changes, as what to do: "error: Your local changes to the following
+ *  files would be overwritten by merge:" (or "untracked working tree files"), then the files, each on a tab. */
+function overwritten(said: string): string {
+  const lines = said.split("\n");
+  const at = lines.findIndex((l) => l.includes("would be overwritten"));
+  if (at < 0) return "";
+  const files: string[] = [];
+  for (const l of lines.slice(at + 1)) if (l.startsWith("\t")) files.push(l.trim()); else break;
+  return lines[at]!.includes("untracked")
+    ? `the untracked ${files.join(", ")} would be overwritten: move or remove ${files.length === 1 ? "it" : "them"}, then merge`
+    : `your changes to ${files.join(", ")} would be overwritten: commit or stash them, then merge`;
 }
 
 export const CHECK_LIMIT_MS = 10 * 60_000, KEPT_LINES = 20;
