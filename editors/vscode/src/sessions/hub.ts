@@ -344,6 +344,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       case "newRun": return void vscode.commands.executeCommand("graphene.newRun");
       case "terminal": return this.terminal(page, m.id);
       case "resume": return this.resume(page, m.id);
+      case "talk": return this.talk(page, m.id);
       case "openFile": return this.openFile(page, m.id, m.file ?? "");
     }
   }
@@ -395,6 +396,21 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       ? this.terminals.tailOf(`card:${id}`, fileOf, follow.found, title, "this agent's own transcript", null)
       : this.terminals.tailOf(follow.found.file, () => follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
     view.show(true);
+  }
+
+  /** Talk to this agent: a Claude Code agent's conversation, copied into a session of its own (terminals.talk), as a
+   *  live `claude`. The agent's own file is only read. */
+  private async talk(page: Page, id: string) {
+    const task = page.drawn?.tasks.find((t) => t.id === id), card = task?.card;
+    const follow = card && page.follows.find((f) => f.model.id === card.session);
+    if (!card || !follow) return;
+    const file = (card.side && follow.model.sides.get(card.side)?.file) || "";
+    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage("Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one.");
+    if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
+    try {
+      const no = await this.terminals.talk(file, follow.found, task.title);
+      if (no) void vscode.window.showInformationMessage(no);
+    } catch (e) { void vscode.window.showErrorMessage(`Graphene could not copy this agent's conversation: ${(e as Error).message}`); }
   }
 
   /** Resume in terminal: only a session that is not writing and that nothing has open, looked at again now: two

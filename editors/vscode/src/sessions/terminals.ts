@@ -4,9 +4,13 @@
 // pseudoterminal that only prints. And for a session nothing has open, a new terminal that takes it up again.
 // Nothing typed in the view reaches an agent, and nothing here writes to a session's file.
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readlink } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import type { Ev } from "./events.ts";
+import { forkLines } from "./fork.ts";
 import { readerOf, type Found } from "./find.ts";
 import { Tail } from "./tail.ts";
 import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term, trim } from "./term.ts";
@@ -168,4 +172,21 @@ export class Terminals {
     return term;
   }
   private readonly resumed = new Map<string, vscode.Terminal>(); // a session's file -> the terminal it was resumed in
+
+  /** Talk to this agent: its transcript copied into a new session beside its own (a fresh id, a file that was not
+   *  there: never one written over), taken up by `claude --resume` in a terminal in the session's folder. The
+   *  terminal that is there already for that agent, if any, is shown instead. "" where it went; else what stopped it. */
+  async talk(agent: string, found: Found, title: string): Promise<string> {
+    const was = this.talks.get(agent);
+    if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return ""; }
+    const id = randomUUID(), lines = forkLines((await readFile(agent, "utf8")).split("\n"), id);
+    if (!lines.length) return "This agent's transcript has nothing to talk to yet.";
+    await writeFile(path.join(path.dirname(found.file), `${id}.jsonl`), `${lines.join("\n")}\n`, { flag: "wx" });
+    const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
+    this.talks.set(agent, term);
+    term.show();
+    term.sendText(resumeLine("claude", id), true);
+    return "";
+  }
+  private readonly talks = new Map<string, vscode.Terminal>(); // an agent's transcript -> the terminal it is talked to in
 }
