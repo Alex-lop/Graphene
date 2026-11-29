@@ -21,6 +21,9 @@ function words(content: unknown): string {
 /** Claude Code's own commands that do their work on the spot (`/model`, `/clear`), for a line whose shape does not
  *  say so: a fallback, never the rule. */
 const HOUSEKEEPING = /^\/?(clear|model|config|compact|resume|effort|context|cost|status|usage|help|login|logout|mcp|plugins?|agents|hooks|permissions|memory|theme|vim|exit|rename|add-dir|ide|terminal-setup|rate-limit-options)$/;
+/** Claude Code's own commands that echo their name first and then send the model a prompt (`/goal`, as 2.1.x writes
+ *  it: the echo, its output, a meta line with the prompt, the model's turn): work, and a card. */
+const PROMPTS = /^\/?(goal)$/;
 
 /** A slash command as the person typed it (`/review 12`), out of the tags Claude Code records it in; null for one
  *  that is housekeeping. Claude Code says which in the line's own shape: a command that runs on the spot and gets no
@@ -30,7 +33,7 @@ function slash(text: string): string | null {
   const name = /<command-name>\s*([^<]+?)\s*<\/command-name>/.exec(text)?.[1];
   if (!name) return "";
   const said = text.indexOf("<command-message>");
-  if (HOUSEKEEPING.test(name) || (said >= 0 && text.indexOf("<command-name>") < said)) return null;
+  if (!PROMPTS.test(name) && (HOUSEKEEPING.test(name) || (said >= 0 && text.indexOf("<command-name>") < said))) return null;
   const args = /<command-args>\s*([^<]*?)\s*<\/command-args>/.exec(text)?.[1] ?? "";
   return `${name.startsWith("/") ? name : `/${name}`}${args ? ` ${args}` : ""}`;
 }

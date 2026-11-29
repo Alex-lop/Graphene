@@ -41,7 +41,7 @@ test("Claude Code: a command that runs on the spot is housekeeping and asks noth
   const user = (content: string, more = "") => `{"type":"user","timestamp":"2026-11-24T10:00:00.000Z","message":{"role":"user","content":${JSON.stringify(content)}}${more}}`;
   const asks = (line: string) => claudeLine(line).filter((e) => e.k === "ask").map((e) => e.k === "ask" && e.text);
   // as Claude Code 2.1.332 writes them: the local command's echo starts with its name, its output is a line of its own
-  for (const name of ["/clear", "/model", "/effort", "/agents", "/goal"]) {
+  for (const name of ["/clear", "/model", "/effort", "/agents"]) {
     assert.deepEqual(asks(user(`<command-name>${name}</command-name>\n<command-message>${name.slice(1)}</command-message>\n<command-args></command-args>`)), [], name);
   }
   assert.deepEqual(asks(user("<local-command-stdout>Set model to haiku</local-command-stdout>")), []);
@@ -50,6 +50,11 @@ test("Claude Code: a command that runs on the spot is housekeeping and asks noth
   assert.deepEqual(asks(user("<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>12</command-args>")), ["/review 12"]);
   assert.deepEqual(asks(user("<command-message>tools:lint</command-message>\n<command-name>/tools:lint</command-name>")), ["/tools:lint"]);
   assert.deepEqual(asks(user("Review pull request 12 and say what is wrong.", ',"isMeta":true')), []);
+  // `/goal` echoes its name first too, then prompts the model: a card, titled as typed, and its meta prompt is none
+  const goal = [user("<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>make the counter count words</command-args>"),
+                user("<local-command-stdout>Goal set</local-command-stdout>"), user("Work toward this goal: make the counter count words.", ',"isMeta":true'),
+                '{"type":"assistant","timestamp":"2026-11-24T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"text","text":"On it."}],"stop_reason":"end_turn"}}'];
+  assert.deepEqual(goal.flatMap(claudeLine).filter((e) => e.k === "ask" || e.k === "say").map((e) => e.k === "ask" ? e.text : e.k), ["/goal make the counter count words", "say"]);
   // a line with no message tag to order by: the short list of Claude Code's own decides
   assert.deepEqual([asks(user("<command-name>/compact</command-name>")), asks(user("<command-name>/init</command-name>"))], [[], ["/init"]]);
 });
