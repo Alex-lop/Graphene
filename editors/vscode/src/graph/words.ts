@@ -726,13 +726,14 @@ export function waitsFor(t: Pick<TaskX, "needs">, tasks: readonly Pick<TaskX, "i
 }
 
 /** A card's foot line, in ``n`` characters, as the canvas's: what it says today (``today``: its tests, its flags),
- *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`). What a waiting step waits for is its status line's
+ *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`); the time counts to now only while it works, and a card
+ *  over at no known end has none. What a waiting step waits for is its status line's
  *  (`waitsFor`), under the card, where it has the room. A part that does not fit is left out whole, the last first; today's words are cut to the room only when alone. */
 export function footLine(t: Pick<TaskX, "card" | "state">, today: (n: number) => string, n: number, now = Date.now()): string {
   const c = t.card;
   if (!c) return today(n);
   const files = c.receipt?.changed.length ?? 0;
-  const facts = [files ? `✎ ${plural(files, "file")}` : "", clock(lasted(c.began, c.ended, now)), estimate(c.usd)].filter(Boolean);
+  const facts = [files ? `✎ ${plural(files, "file")}` : "", clock(c.ended || t.state === "running" ? lasted(c.began, c.ended, now) : null), estimate(c.usd)].filter(Boolean);
   const head = today(Infinity), parts = [head, ...facts].filter(Boolean);
   if (!parts.length) return "";
   if (parts.join(" · ").length <= n) return parts.join(" · ");

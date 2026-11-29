@@ -561,6 +561,9 @@ test("a card's foot: today's words, then files · time · cost; what a step wait
   const waits = { ...t, state: "waiting", needs: ["s1", "s2"] } as unknown as TaskX;
   assert.equal(waitsFor(waits, tasks), "waits for “Export the visible rows”");
   assert.equal(footLine(waits, () => "pytest -k export", 60), "pytest -k export · ✎ 2 files · 1:58 · ≈$0.21", "its status line says what it waits for");
+  const open = { ...card, ended: "" } as unknown as TaskX["card"], at = Date.parse("2026-11-28T10:00:42Z");
+  assert.equal(footLine({ ...t, card: open } as unknown as TaskX, () => "", 60, at), "✎ 2 files · ≈$0.21", "done at no known end: no time, not one up to now");
+  assert.equal(footLine({ ...t, card: open, state: "running" } as unknown as TaskX, () => "", 60, at), "✎ 2 files · 0:42 · ≈$0.21", "while it works: up to now");
   assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
 });
 
