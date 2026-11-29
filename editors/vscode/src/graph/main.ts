@@ -8,7 +8,7 @@ import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, ty
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, stateMark, tailPath, tally, wanting, wantingLine, wrap,
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
@@ -1018,19 +1018,18 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
     const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
-    // what it goes by (the answer, or its default) is kept at its end, the question cut to the room it leaves; each
-    // has at least half the badge, so neither is cut to a word
+    // what it goes by (the answer, or its default) is kept at its end, the question cut first (`askedRoom`)
     const tail = q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : "", words = `? ${q.text}${tail}`;
     const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
     const text = g.appendChild(el("text", { x: 9, y: 15 }, tail)), room = p.w - 18, tailW = text.getComputedTextLength();
     text.textContent = `? ${q.text}`;
-    fitText(text, Math.max(room / 2, room - tailW));
+    fitText(text, askedRoom(room, tailW));
     const asked = text.textContent ?? "", askedW = text.getComputedTextLength();
     text.textContent = tail;
     fitText(text, room - askedW);
     text.textContent = asked + text.textContent;
     box.setAttribute("width", String(Math.min(p.w, (text.getComputedTextLength() || words.length * 6.5) + 18)));
-    g.appendChild(el("title", {}, `${q.text}: ${q.options.join(", ")}. A click: its answers, in its step's pane`));
+    g.appendChild(el("title", {}, badgeHover(q)));
     const open = () => { cardTab = { id: q.about!, tab: "prompt" }; select(q.about!); };
     g.addEventListener("click", open);
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });

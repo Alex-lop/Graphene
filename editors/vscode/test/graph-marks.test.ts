@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
 import { check } from "../src/graph/check.ts";
 import { actsFor, checkWords, cut, KEYS, PAGE_MARKS, sub, type TaskX } from "../src/graph/words.ts";
 import { markDone, offerWords, widen } from "../src/needs.ts";
@@ -543,4 +543,15 @@ test("the ? says what a page's marks mean as well as its keys, a line each, shor
   for (const re of [/Claude Code/, /subagent/, /workflow/, /drafted/, /working/, /needs you/, /tick: a test pass that was seen/, /solid/, /dashed/, /dotted/,
                     /files/, /check/, /badge/, /leaves your machine/, /Stop after the plan/]) assert.match(said, re);
   assert.ok(PAGE_MARKS.every(([m, w]) => m.length + w.length <= 110), "a row reads in one breath");
+});
+
+test("a question's badge gives what it goes by the room and cuts the question first; its hover keeps both whole", () => {
+  // two answers that begin alike, on a badge 200 wide: each answer whole, the question cut to what is left
+  assert.equal(askedRoom(200, 120), 80);
+  assert.equal(askedRoom(200, 190), 50, "a long answer leaves the question a quarter, its start");
+  assert.equal(askedRoom(200, 40), 160, "a short one leaves it the rest");
+  const q = { text: "Should parse('90') read seconds or minutes?", options: ["Accept as seconds", "Accept as minutes"], default: "Accept as seconds" };
+  assert.equal(badgeHover({ ...q, answer: "Accept as minutes" }),
+               "Should parse('90') read seconds or minutes? (Accept as seconds, Accept as minutes): answered Accept as minutes. A click: its answers, in its step's pane");
+  assert.match(badgeHover(q), /: default Accept as seconds\./);
 });

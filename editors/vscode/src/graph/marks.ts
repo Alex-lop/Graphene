@@ -202,6 +202,15 @@ export function checkMark(t: Checked): CheckMark {
   return { box: "unrun", tone: "dim", words: said || (!open ? "" : t.state === "running" || t.state === "came back" ? a.line : unsaid) };
 }
 
+/** A question's badge over its step: the room the question gets of ``room``, the rest its tail's (` · Accept as
+ *  minutes`, ` · default CSV`), ``tailW`` wide. What it goes by is what tells two badges apart that begin alike, so it
+ *  has the room and the question is cut first, down to a quarter of the badge. */
+export const askedRoom = (room: number, tailW: number): number => Math.max(room / 4, room - tailW);
+
+/** That badge's hover: the question and what it goes by, both whole, and its options. */
+export const badgeHover = (q: { text: string; options: readonly string[]; default: string | null; answer?: string | null }): string =>
+  `${q.text} (${q.options.join(", ")})${q.answer ? `: answered ${q.answer}` : q.default ? `: default ${q.default}` : ""}. A click: its answers, in its step's pane`;
+
 /** The foot of a session's card: its receipt's tests. A tick only for a pass that was seen; a cross for a failure;
  *  a dashed box where tests ran and their result was not seen; a dotted one, dim, where none ran. Its hover says
  *  what decided each tool's verdict. No receipt (a plan's step): no foot. */
