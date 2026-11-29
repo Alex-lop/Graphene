@@ -1998,7 +1998,9 @@ function legendRow(s: StateX) {
     }));
   }
   root.hidden = false;
-  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56;
+  // a session's or a run's page in a canvas under 260 px tall (a pane under it in a short tab): no room for it
+  // over the cards, and the help's Marks say the same
+  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56 || (dots && $("canvas").clientHeight < 260);
 }
 
 /** The steps to act on, in the plan's order: what the header's chip counts, and `n` walks.
