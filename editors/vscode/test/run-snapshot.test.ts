@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { stateMark } from "../src/graph/marks.ts";
+import { checkMark, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -126,6 +126,15 @@ test("a run in Home's one line", () => {
   const going = run({ stage: "run" });
   going.steps[0]!.state = "done";
   assert.equal(runLine(going), "Run · 1 of 4 done");
+});
+
+test("a step's own check, run once its turn ended, is its chip's tick or cross when its session ran no test to say it", () => {
+  const ran = (checked: "passed" | "failed", state: "done" | "failed") =>
+    runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state, session: "u4", check: "grep -q Usage README.md", checked, checkLine: "" } : x)) }), new Map(), NOW)
+      .tasks.find((t) => t.id === "r1/s4")!;
+  assert.deepEqual([ran("passed", "done").checked.after, checkMark(ran("passed", "done")).box], ["passed", "passed"]);
+  assert.deepEqual([ran("failed", "failed").checked.after, checkMark(ran("failed", "failed")).box], ["failed", "failed"]);
+  assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
 });
 
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {
