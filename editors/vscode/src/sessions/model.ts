@@ -212,6 +212,8 @@ export function fold(m: Model, ev: Ev): void {
       if (side) { side.ended = true; return; }
       const t = m.turns.at(-1);
       if (!t) return;
+      // Codex ends its turn on the question it put to the person: the request waits for them, and their answer is the next
+      if (ev.k === "end" && m.agent === "codex" && t.calls.some((c) => !c.done && c.name === "AskUserQuestion")) return;
       t.ended = true; t.endAt = ev.at;
       if (ev.k === "stop") t.stopped = true;
       return;

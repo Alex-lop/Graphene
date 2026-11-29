@@ -235,6 +235,21 @@ test("Codex: a subagent its parent's file says completed is done though the requ
   assert.deepEqual([status(m, now), agents().map((t) => t.card!.says)], ["idle", ["done", "done"]]);
 });
 
+test("Codex: a request that ends on a question to the person needs them until their answer, the next request", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const ask = (text: string) => rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: text, content: [{ type: "text", text }] } } });
+  ask("which spelling?");
+  rec({ type: "response_item", payload: { type: "function_call", name: "request_user_input_async", call_id: "q1", arguments: JSON.stringify({ questions: [{ title: "Keep colour or color?", options: ["colour", "color"] }] }) } });
+  rec({ type: "response_item", payload: { type: "function_call_output", call_id: "q1", output: JSON.stringify({ accepted: true }) } }); // answered at once: it was put, not answered
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  const now = at("2026-11-24T10:00:05.000Z"), says = () => snapshot([m], now).tasks.map((t) => [t.title, t.card!.says]);
+  assert.equal(m.turns[0]!.calls[0]!.input.questions && JSON.stringify(m.turns[0]!.calls[0]!.input.questions), '[{"question":"Keep colour or color?","options":[{"label":"colour"},{"label":"color"}]}]');
+  assert.deepEqual([status(m, now), says()], ["needs you", [["which spelling?", "needs you"]]]);
+  ask("color");
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  assert.deepEqual([status(m, now), says()], ["idle", [["which spelling?", "done"], ["color", "done"]]]);
+});
+
 test("two sessions whose ids begin alike (Codex's begin with the time) keep cards apart", () => {
   const a = empty("codex", "a", "019a1b2c-0000-7000-8000-00000000000a"), b = empty("codex", "b", "019a1b2c-0000-7000-8000-00000000000b");
   for (const m of [a, b]) fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });

@@ -50,6 +50,12 @@ export function codexLine(line: string): Ev[] {
     return [{ k: "tool", at, id, name: "Agent", input: { description: str(args.task_name), prompt: str(args.message), model: str(args.model), effort: str(args.reasoning_effort) }, side: "" },
             { k: "result", at, id, error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: task(str(args.task_name)) } }];
   }
+  // a question put to the person: answered by their next request, so its call stays open until then (model.ts)
+  if (type === "response_item" && kind === "function_call" && /^request_user_input/.test(str(p.name)) && str(p.call_id)) {
+    const args = json(str(p.arguments)) ?? {};
+    const questions = list(args.questions).map(obj).map((q) => ({ question: str(q.title), options: list(q.options).map((o) => ({ label: str(o) })) }));
+    return [{ k: "tool", at, id: str(p.call_id), name: "AskUserQuestion", input: { questions }, side: "" }];
+  }
   if (type !== "event_msg" || kind !== "item_completed") return [];
   const item = obj(p.item), id = str(item.id);
   switch (str(item.type)) {
