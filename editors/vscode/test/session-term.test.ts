@@ -118,6 +118,26 @@ test("a finished agent's view read at once is the same, and a session's own view
   assert.equal(plain(later.feed({ k: "ask", at: "", text: Array.from({ length: 12 }, (_, i) => `l${i}`).join("\n"), side: "x" })).length, 10);
 });
 
+test("an agent that ends by handing its answer back shows that answer and its end, once", () => {
+  // agent-talk.jsonl up to its command's output, then the two lines a background agent ends on (2.1.332)
+  const head = lines("agent-talk.jsonl").filter(Boolean).slice(0, 8), line = (type: string, uuid: string, content: unknown, more = {}) =>
+    JSON.stringify({ parentUuid: "u-0006", isSidechain: true, agentId: "ddd444", cwd: "/work/app", type, uuid, timestamp: "2026-11-28T10:00:05.000Z", ...more, message: { role: type, ...(type === "assistant" ? { stop_reason: "tool_use" } : {}), content } });
+  const call = (name: string, input: unknown, id = "h1") => line("assistant", `a-${id}`, [{ type: "tool_use", id, name, input }]);
+  const back = (id = "h1", error = false) => line("user", `r-${id}`, [{ type: "tool_result", tool_use_id: id, content: error ? "Output does not match the schema" : "Report delivered to your caller.", ...(error ? { is_error: true } : {}) }], { toolEndsTurn: !error });
+  const view = (more: string[]) => { const t = new Term("/work/app", null, true); return plain([...head, ...more].flatMap(claudeLine).flatMap((ev) => t.feed(ev))); };
+
+  const handback = view([call("SubagentHandback", { message: "notes.txt has 3 words.\nI ran wc -w." }), back()]);
+  assert.deepEqual(handback.slice(-7), ["  3 notes.txt", "", "notes.txt has 3 words.", "I ran wc -w.", "", "— its turn ended —", ""]);
+  assert.equal(handback.filter((l) => l === "— its turn ended —").length, 1);
+  assert.ok(!handback.includes("· SubagentHandback"));
+  assert.deepEqual(view([call("SubagentHandback", { message: "done" })]).slice(-2), ["done", ""]); // its answer written, not yet taken: no end
+
+  // a workflow agent's answer is an object; one the schema refused says so, and only the one taken ends it
+  const out = view([call("StructuredOutput", { words: 2 }, "s1"), back("s1", true), call("StructuredOutput", { words: 3 }, "s2"), back("s2")]);
+  assert.deepEqual(out.slice(-11), ["{", '  "words": 2', "}", "", "  ✗ Output does not match the schema", "{", '  "words": 3', "}", "", "— its turn ended —", ""]);
+  assert.equal(out.filter((l) => l === "— its turn ended —").length, 1);
+});
+
 test("a long first read keeps the agent's prompt on top and the end, and says how much was taken out", () => {
   const read = ["p1", "p2", ...Array.from({ length: 10 }, (_, i) => `l${i}`)];
   assert.deepEqual(trim(read, 2, 3), { lines: ["p1", "p2", "l7", "l8", "l9"], cut: 7 });

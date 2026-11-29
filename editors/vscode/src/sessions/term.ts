@@ -14,6 +14,9 @@ export const OUTPUT_LINES = 14;
  *  escape sequence from a transcript moves the cursor, renames the tab or asks the terminal a question. */
 export const safe = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ""); // controls, and what reorders or hides text
 const rows = (text: string): string[] => text.replace(/\r\n?/g, "\n").split("\n").map(safe);
+/** The calls an agent ends on by handing its answer back (2.1.332): a subagent's SubagentHandback, a workflow
+ *  agent's StructuredOutput. Their input is its last words; their result, once it took them, is its end. */
+const HANDBACK: readonly string[] = ["SubagentHandback", "StructuredOutput"];
 
 /** One session's (or one subagent's) events, turned into a terminal's lines as they come. */
 export class Term {
@@ -50,11 +53,14 @@ export class Term {
         if (WRITES.includes(ev.name)) return [yellow(`✎ ${ev.name === "Write" ? "write" : "edit"} ${file}`)];
         if (ev.name === "Read") return [dim(`· read ${file}`)];
         if (SUBAGENT.includes(ev.name)) return [dim(`· subagent: ${safe(str(ev.input.description))}`)];
+        if (ev.name === "SubagentHandback") return [...rows(str(ev.input.message).trim()), ""];
+        if (ev.name === "StructuredOutput") return [...rows(JSON.stringify(ev.input, null, 2)), ""];
         return [dim(`· ${safe(ev.name)}`)];
       }
       case "result": {
         const name = this.calls.get(ev.id);
         this.calls.delete(ev.id);
+        if (name && HANDBACK.includes(name) && !ev.error) { this.over = true; return [dim("— its turn ended —"), ""]; } // taken: the agent is done
         if (name !== COMMAND) return ev.error ? [red(`  ✗ ${rows(ev.out)[0] ?? "failed"}`)] : [];
         const out = rows([ev.out, ev.err].filter((s) => s.trim()).join("\n").trimEnd()).filter((l, i, all) => l.trim() || (i > 0 && i < all.length - 1));
         const shown = out.slice(-OUTPUT_LINES);
