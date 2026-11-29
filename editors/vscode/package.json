@@ -43,7 +43,8 @@
   },
   "activationEvents": [
     "onStartupFinished",
-    "onWebviewPanel:graphene.sessionPage"
+    "onWebviewPanel:graphene.sessionPage",
+    "onWebviewPanel:graphene.runPage"
   ],
   "contributes": {
     "viewsContainers": {
@@ -183,6 +184,11 @@
         "command": "graphene.showGraph",
         "title": "Graphene: Open the Graph",
         "icon": "$(screen-full)"
+      },
+      {
+        "command": "graphene.newRun",
+        "title": "Graphene: New Run…",
+        "icon": "$(play)"
       },
       {
         "command": "graphene.openCockpit",

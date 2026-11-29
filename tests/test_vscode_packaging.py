@@ -18,15 +18,15 @@ PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
 STORE = ".graphene/graphene.db"
 
-COMMANDS = ["Home", "Open the Graph", "Open Cockpit", "Set Limits…", "Run Ready Tasks",
+COMMANDS = ["Home", "Open the Graph", "New Run…", "Open Cockpit", "Set Limits…", "Run Ready Tasks",
             "Stop All Agents", "Accept", "Accept All Suggestions", "Add Task…",
             "Make a Task Wait on Another…", "Edit Task…", "Remove Task", "Message Agent…",
             "Set Up This Folder", "Refresh", "Answer…", "Help a Task…", "Install Graphene…",
             "Mark Your Task Done", "Set API Key…", "Open Changes", "Compare Attempts", "Keep This Attempt",
             "Approve", "Edit Plan as Text", "Add Task by Hand…", "Watch the Demo",
             "Compare with the Agent's Copy"]
-# what the palette lists in any folder: Home, the graph, and the way into strict mode
-ANYWHERE = {"graphene.home", "graphene.showGraph", "graphene.init"}
+# what the palette lists in any folder: Home, the graph, New Run, and the way into strict mode
+ANYWHERE = {"graphene.home", "graphene.showGraph", "graphene.newRun", "graphene.init"}
 # and in strict mode (a folder with a Graphene plan) until graphene.advanced is set: the rest are buttons on
 # Home, the graph and the diffs
 PALETTE = ANYWHERE | {"graphene.watchDemo", "graphene.stop", "graphene.install", "graphene.setKey"}
@@ -61,9 +61,9 @@ def test_every_command_is_titled_graphene_and_the_list_is_the_promised_one():
     assert all(c["command"].startswith("graphene.") for c in MANIFEST["contributes"]["commands"])
 
 
-def test_the_palette_lists_three_commands_in_any_folder_and_seven_in_strict_mode():
+def test_the_palette_lists_four_commands_in_any_folder_and_eight_in_strict_mode():
     """A person who installed a graph is not shown 28 commands: where there is no plan the palette has Home,
-    Open the Graph and Set Up This Folder; strict mode adds four, and graphene.advanced the rest."""
+    Open the Graph, New Run and Set Up This Folder; strict mode adds four, and graphene.advanced the rest."""
     when = {m["command"]: m["when"] for m in MANIFEST["contributes"]["menus"]["commandPalette"]}
     every = {c["command"] for c in MANIFEST["contributes"]["commands"]}
     assert set(when.values()) == {STRICT, ADVANCED}

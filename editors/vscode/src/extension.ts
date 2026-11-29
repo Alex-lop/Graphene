@@ -19,6 +19,7 @@ import { RoundsTree } from "./roundsView.ts";
 import { PlanTree } from "./tree.ts";
 import { planFolder, Session, STORE, type UI } from "./session.ts";
 import { BEFORE, Hub, PAGE } from "./sessions/hub.ts";
+import { RUN_PAGE, Runs } from "./runs/host.ts";
 import * as needs from "./needsView.ts";
 import * as agents from "./agentsView.ts";
 import * as find from "./setup.ts";
@@ -76,6 +77,8 @@ export function activate(context: vscode.ExtensionContext) {
   const home = new HomeHost(context, session, (on) => graph.sidebar(on), { hub, on: () => mode === "sessions" });
   // a session's page a reload brings back: the hub takes it up with the sessions it drew
   context.subscriptions.push(hub, vscode.window.registerWebviewPanelSerializer(PAGE, hub), vscode.workspace.registerTextDocumentContentProvider(BEFORE, { provideTextDocumentContent: (uri) => hub.before(uri) }));
+  const runs = new Runs(context, hub); // a run's page a reload brings back, and New run…
+  context.subscriptions.push(runs, vscode.window.registerWebviewPanelSerializer(RUN_PAGE, runs));
   const bar = vscode.window.createStatusBarItem("graphene", vscode.StatusBarAlignment.Left, 50);
   bar.name = "Graphene";
   bar.command = "graphene.home";
@@ -185,6 +188,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   cmd("refresh", () => session.refresh());
   cmd("home", () => vscode.commands.executeCommand("graphene.home.focus"));
+  cmd("newRun", (arg) => runs.newRun(typeof arg === "string" ? arg : undefined));
   cmd("showGraph", (arg) => (mode === "sessions" ? hub.show(typeof arg === "string" ? arg : undefined) : graph.show(taskOf(arg)?.id)));
   cmd("openCockpit", () => session.terminal("graphene watch", C.watch()));
   cmd("runReady", () => session.terminal("graphene run", C.runReady()));
