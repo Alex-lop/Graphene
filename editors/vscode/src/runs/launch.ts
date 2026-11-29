@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { encoded } from "../sessions/find.ts";
 import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./hooks.ts";
 import { diffOf, mergeBranch, runCheck, type StepDiff } from "./merge.ts";
@@ -43,6 +43,20 @@ export const resumeLine = (o: { session: string; settings: string; claude?: stri
 export const sessionFile = async (cwd: string, session: string, home = homedir()): Promise<string> =>
   join(home, ".claude", "projects", encoded(await realpath(cwd).catch(() => cwd)), `${session}.jsonl`);
 
+/** Whether Claude Code was told to trust a folder (it asks once a folder, or a parent, and keeps the answer in
+ *  ~/.claude.json as projects[<real path>].hasTrustDialogAccepted; read here, never written). Until then each step's
+ *  terminal opens on that question, before any hook can say so. When the file cannot be read: true, nothing said. */
+export async function trusted(folder: string, home = homedir()): Promise<boolean> {
+  let projects: Record<string, { hasTrustDialogAccepted?: boolean } | undefined>;
+  try { projects = JSON.parse(await readFile(join(home, ".claude.json"), "utf8")).projects ?? {}; } catch { return true; }
+  for (let p = await realpath(folder).catch(() => folder); ; p = dirname(p)) {
+    if (projects[p]?.hasTrustDialogAccepted) return true;
+    if (dirname(p) === p) return false;
+  }
+}
+
+export const UNTRUSTED = "Claude Code has not been told to trust this folder: each step's terminal asks first";
+
 /** Whether a session has ended since it last started: its SessionEnd, or its terminal closed. */
 export function ended(events: Ev[], session: string): boolean {
   let over = false;
@@ -76,9 +90,10 @@ export class Launcher {
   private dir: string;
   private onChange: (run: Run) => void;
   private claude: string;
+  private home: string;
 
-  constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude") {
-    this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude;
+  constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude", home = homedir()) {
+    this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude; this.home = home;
     this.closing = host.onClose((t) => {
       const session = t.session || this.titles.get(t.name) || "";
       const run = this.sessions.get(session);
@@ -94,11 +109,12 @@ export class Launcher {
     return parseEvents(await readFile(this.files(run).events, "utf8").catch(() => ""));
   }
 
-  /** Run: the run leaves Plan, its base is the folder's branch, and the steps that can start, start. */
+  /** Run: the run leaves Plan, its base is the folder's branch, and the steps that can start, start. Its note says
+   *  in one line what the steps will not see (changes not committed) and a question each terminal will ask first. */
   async start(run: Run): Promise<Run> {
     await mkdir(this.dir, { recursive: true });
     const base = await baseOf(run.folder);
-    const note = base ? await uncommitted(run.folder) : "";
+    const note = [base ? await uncommitted(run.folder) : "", (await trusted(run.folder, this.home)) ? "" : UNTRUSTED].filter(Boolean).join("; ");
     await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}) });
     return this.restore(run.id);
   }

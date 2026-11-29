@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal } from "../src/runs/launch.ts";
+import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
 Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
@@ -56,9 +56,17 @@ async function until(get: () => Promise<Run>, ok: (r: Run) => boolean): Promise<
   return get();
 }
 
-function setup(folder: string, steps: PlanStep[]) {
+/** A stand-in home whose ~/.claude.json trusts the folders given (Claude Code keeps real paths). */
+const home = (...trust: string[]) => {
+  const h = tmp("home");
+  writeFileSync(join(h, ".claude.json"), JSON.stringify({ projects: Object.fromEntries(trust.map((p) => [p, { hasTrustDialogAccepted: true }])) }));
+  return h;
+};
+const TMP = realpathSync(tmpdir());
+
+function setup(folder: string, steps: PlanStep[], trust = [TMP]) {
   const host = new Stand(), store = new Memory(), dir = tmp("store");
-  const l = new Launcher(host, store, dir, () => {});
+  const l = new Launcher(host, store, dir, () => {}, undefined, home(...trust));
   const hook = (session: string, hook_event_name: string, more: object = {}) =>
     appendFileSync(l.files({ id: "r1" }).events, JSON.stringify({ at: new Date().toISOString(), e: { session_id: session, hook_event_name, ...more } }) + "\n");
   return { host, store, dir, l, hook, run: runIn(folder, steps) };
@@ -169,7 +177,7 @@ test("a reload in the middle: a new launcher on the same storage gives the same 
   hook(r.steps[0]!.session, "Stop");
   l.dispose();
   for (const t of host.made) (t as { session: string }).session = ""; // a reload keeps a terminal's name, not its environment
-  const again = new Launcher(host, store, dir, () => {});
+  const again = new Launcher(host, store, dir, () => {}, undefined, home(TMP));
   r = await until(() => again.restore("r1"), (x) => x.steps[0]!.state === "done");
   assert.deepEqual([states(r), r.steps[0]!.checkLine], [{ s1: "done", s2: "needs you" }, "1 passed"]);
   host.made[1]!.dispose(); // closed after the reload: found by its name
@@ -183,6 +191,16 @@ test("uncommitted changes are said on the run in one line, and nothing is refuse
   const { l, run } = setup(folder, [plan("s1"), plan("s2")]);
   const r = await l.start(run);
   assert.deepEqual([r.note, states(r)], ["1 uncommitted change in the folder is not in the steps' worktrees", { s1: "working", s2: "working" }]);
+});
+
+test("a folder Claude Code was never told to trust (nor any folder above it) is said on the run: each terminal asks first", async () => {
+  const folder = repo();
+  assert.equal(await trusted(join(folder, "sub"), home(TMP)), true); // a parent's answer holds below it
+  assert.equal(await trusted(folder, home(join(TMP, "elsewhere"))), false);
+  writeFileSync(join(folder, "app.py"), "x = 5\n");
+  const { l, run } = setup(folder, [plan("s1")], []);
+  const r = await l.start(run);
+  assert.deepEqual([r.note, states(r)], [`1 uncommitted change in the folder is not in the steps' worktrees; ${UNTRUSTED}`, { s1: "working" }]);
 });
 
 test("a step's terminal is sent its id, its title, its hooks and its prompt from a file after --, each quoted for the shell", () => {
