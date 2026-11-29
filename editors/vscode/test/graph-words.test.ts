@@ -545,12 +545,13 @@ test("a run's stages say each stage's time and count, at the stage the run is at
                  base: "main", worktrees: 2, merged: [], check: { command: "", verdict: "", line: "" }, conflict: "" } as const;
   const tasks = [runStep("a", "done"), runStep("b", "running"), runStep("c", "running"), runStep("d", "waiting"), runStep("e", "running", { needs_you: true })];
   const st = runStages({ ...info, merged: [] }, tasks);
-  assert.deepEqual(st.map((x) => [x.label, x.at, x.note]), [["Plan", "done", "0:42 · 5 steps · 1 question"], ["Run", "now", "2 working · 1 needs you"], ["Review", "next", ""]]);
+  assert.deepEqual(st.map((x) => [x.label, x.at, x.note]), [["Plan", "done", "0:42 · 5 steps · 1 question"], ["Run", "now", "2 working"], ["Review", "next", ""]]);
   assert.equal(runStages({ ...info, merged: [], stage: "plan", planning: true }, [])[0]!.note, "planning");
   assert.equal(runStages({ ...info, merged: [], stage: "plan", plan: { ...info.plan, error: "the plan did not parse" } }, [])[0]!.note, "the plan did not parse");
   const review = runStages({ ...info, stage: "review", merged: ["a", "b"], check: { command: "pytest", verdict: "passed", line: "" } }, tasks);
   assert.deepEqual(review.map((x) => x.at), ["done", "done", "now"]);
-  assert.equal(review[2]!.note, "2 merged · check passed");
+  assert.equal(review[2]!.note, "2 merged · check passed · 1 asks you");
+  assert.equal(runStages({ ...info, merged: [] }, [runStep("a", "done"), runStep("e", "running", { needs_you: true })])[1]!.note, "1 done");
 });
 
 test("a card's foot: today's words, then files · time · cost; what a step waits for is not the foot's", () => {
@@ -584,7 +585,7 @@ test("a run's header: its goal and its own stepper, never a session's line", () 
   const h = headerFor(run);
   assert.equal(h.goal, "Add CSV export of the visible rows");
   assert.equal(h.auto, "");
-  assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working · 1 needs you", "Review"]);
+  assert.deepEqual(h.stages.map((x) => `${x.label} ${x.note}`.trim()), ["Plan 0:42 · 5 steps · 1 question", "Run 1 working", "Review"]);
   assert.equal(totalsLine(run.totals!), "2 done · 1 working · 3 waiting · 109k tokens · ≈$0.54");
 });
 

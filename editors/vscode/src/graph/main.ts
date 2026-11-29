@@ -497,9 +497,9 @@ function header(s: StateX, blank: boolean) {
   }));
   // a narrow tab cuts the stage's note to its room: a note cut (`6…`) says nothing, so it goes, and the names stay
   for (const note of Array.from($("stages").querySelectorAll("small"))) if (note.scrollWidth > note.clientWidth) note.hidden = true;
-  // a run's switch, as the canvas has it beside the stepper: until Run is pressed, and while it runs
+  // a run's switch, beside the stepper until Run is pressed: once the plan has run it answers nothing
   const pause = $("b-pause"), r = s.runInfo;
-  pause.hidden = !r || r.stage === "review" || Boolean(s.replay);
+  pause.hidden = !r || r.stage !== "plan" || Boolean(s.replay);
   pause.setAttribute("aria-checked", String(r?.stopAfterPlan ?? true));
   // the page's totals, at the header's right: each number bold, the cost an estimate that says so (≈, its hover)
   const totals = $("totals"), parts = s.totals ? totalsParts(s.totals, !free(s)) : [];

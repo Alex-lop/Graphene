@@ -859,7 +859,8 @@ export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly 
   return steps.length && steps.every((t) => t.state === "done") ? "over" : "";
 }
 
-/** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`), at
+/** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`, `4 merged ·
+ *  check passed · 1 asks you`), at
  *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
 export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): Stage[] {
   const steps = tasks.filter((t) => t.card?.kind === "step");
@@ -868,10 +869,11 @@ export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "nee
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done");
   const run = r.stage === "plan" ? "" : r.stage === "run"
-    ? [working ? `${working} working` : "", needs ? (needs === 1 ? "1 needs you" : `${needs} need you`) : "", !working && !needs && done ? `${done} done` : ""].filter(Boolean).join(" · ")
+    ? (working ? `${working} working` : done ? `${done} done` : "") // who needs you is the header's pill, said once
     : `${done} of ${steps.length} done`;
+  const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
-    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ");
+    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : "", asks ? `${asks} asks you` : ""].filter(Boolean).join(" · ");
   const at = (k: Stage["key"]): Stage["at"] => {
     const order = ["plan", "run", "review"], i = order.indexOf(k), now = order.indexOf(r.stage);
     return i < now ? "done" : i === now ? "now" : "next";
