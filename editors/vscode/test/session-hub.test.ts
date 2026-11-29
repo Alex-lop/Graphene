@@ -1,7 +1,7 @@
 // The sessions' host (src/sessions/hub.ts) against a stand-in for the vscode module and session files in a scratch
 // home: which sessions get a page by themselves, where it opens, what a reload brings back.
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -215,6 +215,7 @@ test("Talk to this agent opens its conversation in a terminal and no page for th
   await settle();
   const forks = readdirSync(dir).filter((f) => f.endsWith(".jsonl") && f !== "talk.jsonl");
   assert.equal(forks.length, 1, "its conversation, copied into a new session");
+  assert.equal(statSync(path.join(dir, forks[0]!)).mode & 0o777, 0o600, "readable by its owner only, as Claude Code's own session files");
   const term = (vscode as unknown as { window: { terminals: { typed: string[] }[] } }).window.terminals.at(-1)!;
   assert.deepEqual(term.typed, [`claude --resume ${forks[0]!.replace(/\.jsonl$/, "")}`]);
   await h.scan(); await settle();

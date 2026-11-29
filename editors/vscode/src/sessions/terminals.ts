@@ -183,7 +183,7 @@ export class Terminals {
     const id = randomUUID(), lines = forkLines((await readFile(agent, "utf8")).split("\n"), id);
     if (!lines.length) return { file: "", no: "This agent's transcript has nothing to talk to yet." };
     const file = path.join(path.dirname(found.file), `${id}.jsonl`);
-    await writeFile(file, `${lines.join("\n")}\n`, { flag: "wx" });
+    await writeFile(file, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 }); // a copy of the conversation: only its owner reads it, as Claude Code's own files
     const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
     this.talks.set(agent, term);
     term.show();
