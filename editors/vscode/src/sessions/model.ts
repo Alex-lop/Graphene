@@ -37,8 +37,13 @@ export interface Turn {
   spend: Spend;
 }
 
-/** A subagent or a workflow the agent launched: the call that launched it, in the request it was launched from. */
-export interface Sub { id: string; kind: "subagent" | "workflow"; title: string; type: string; turn: number; call: Call; todo: Todo | null }
+/** A subagent or a workflow the agent launched: the call that launched it, in the request it was launched from.
+ *  `status`: a workflow's run as its own record says it (<session>/workflows/<run>.json, follow.ts): "" until it
+ *  says one, then running, completed, killed or failed. */
+export interface Sub { id: string; kind: "subagent" | "workflow"; title: string; type: string; turn: number; call: Call; todo: Todo | null; status: string }
+
+/** The statuses a workflow's run ends on. */
+export const RUN_OVER: readonly string[] = ["completed", "killed", "failed"];
 
 /** What an agent's own note beside its transcript says (agent-<id>.meta.json), as follow.ts reads it. `parent`: the
  *  agent that launched it, for an agent of an agent. `finished`: Claude Code wrote that it is over. */
@@ -176,8 +181,8 @@ export function fold(m: Model, ev: Ev): void {
       t.calls.push(c);
       if (c.name === "TodoWrite") rewrite(m, t, c.input.todos, ev.at);
       if (c.name === "ExitPlanMode" && str(c.input.plan)) t.plan = str(c.input.plan);
-      if (SUBAGENT.includes(c.name)) m.subs.push({ id: c.id, kind: "subagent", title: str(c.input.description) || str(c.input.prompt), type: str(c.input.subagent_type), turn: t.n, call: c, todo: m.doing });
-      if (c.name === WORKFLOW) m.subs.push({ id: c.id, kind: "workflow", title: str(c.input.name) || workflowName(str(c.input.script)), type: "workflow", turn: t.n, call: c, todo: m.doing });
+      if (SUBAGENT.includes(c.name)) m.subs.push({ id: c.id, kind: "subagent", title: str(c.input.description) || str(c.input.prompt), type: str(c.input.subagent_type), turn: t.n, call: c, todo: m.doing, status: "" });
+      if (c.name === WORKFLOW) m.subs.push({ id: c.id, kind: "workflow", title: str(c.input.name) || workflowName(str(c.input.script)), type: "workflow", turn: t.n, call: c, todo: m.doing, status: "" });
       return;
     }
     case "result": {
@@ -228,10 +233,11 @@ export function sidesOf(m: Model, s: Sub): Side[] {
 
 /** Whether a launched subagent or workflow is over: its call answered and not left running behind the request,
  *  or its own thread at its end. A workflow launched in the background says its end nowhere in the session's
- *  own file but as a notice, so its agents' threads say it: all of them ended, and one at least. */
+ *  own file but as a notice: its run's own record says it, else its agents' threads, all of them ended. */
 export function subOver(m: Model, s: Sub): boolean {
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;
+  if (RUN_OVER.includes(s.status)) return true; // an agent cut off in it never ends: the run's record says it is over
   const sides = sidesOf(m, s);
   if (sides.length && sides.every((x) => x.meta?.finished)) return true; // Claude Code wrote that each is over
   return c.done && sides.length > 0 && sides.every((x) => x.ended);

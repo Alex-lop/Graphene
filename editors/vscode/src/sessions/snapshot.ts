@@ -158,12 +158,13 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
   const writing = (x: Side) => { const q = now - Math.max(ms(x.last), x.touched); return q < QUIET || (q < OUT && x.calls.some((c) => !c.done)); };
   // an agent is done by its own file: its handback, its note, its call's answer. Not over, its own file being written
   // says it works whatever the session says; neither says so plainly
-  const agentSays = (sides: readonly Side[], over: boolean, failed: boolean): { state: Word; needs_you?: boolean; says: string } =>
-    failed ? { state: "came back", says: "failed" } : over ? { state: "done", says: "done" }
+  const agentSays = (sides: readonly Side[], over: boolean, failed: string): { state: Word; needs_you?: boolean; says: string } =>
+    failed ? { state: "came back", says: failed } : over ? { state: "done", says: "done" }
       : sides.length ? (sides.some(writing) ? { state: "running", says: "working" } : { state: "waiting", says: "not finished, quiet" }) : under();
   const modelOf = (x: Side | undefined, call: Call | null) => str(call?.more.resolvedModel) || x?.model || x?.meta?.model || str(call?.input.model);
-  /** One agent's card. `call`: the call that launched it, where the file has it. */
-  const agent = (k: string, title: string, x: Side | undefined, call: Call | null, by: string, over: boolean, failed: boolean, type: string): Kid => {
+  /** One agent's card. `call`: the call that launched it, where the file has it. `failed`: what it says when it did
+   *  not end well ("failed", "stopped"), else "". */
+  const agent = (k: string, title: string, x: Side | undefined, call: Call | null, by: string, over: boolean, failed: string, type: string): Kid => {
     const calls = x?.calls ?? [], returned = x?.returned || x?.said.at(-1) || (call?.done && call.more.isAsync !== true ? call.out : "");
     const sent: Sent = { prompt: str(call?.input.prompt) || x?.prompt || "", type, model: modelOf(x, call), effort: x?.meta?.effort || str(call?.input.effort),
                          background: x?.meta?.background === true || call?.more.isAsync === true, by, at: call?.at || x?.first || "", returned: over ? returned : "", file: x?.file ?? "" };
@@ -177,13 +178,14 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
   };
   /** An agent whose launch is not in the file: what its own file and note say. */
   const loner = (k: string, x: Side, by: string): Kid =>
-    agent(k, x.meta?.description || x.prompt, x, x.call ? m.calls.get(x.call) ?? null : null, by, x.ended || x.meta?.finished === true, false, x.meta?.type || "subagent");
+    agent(k, x.meta?.description || x.prompt, x, x.call ? m.calls.get(x.call) ?? null : null, by, x.ended || x.meta?.finished === true, "", x.meta?.type || "subagent");
   /** What a request (or a task of its) launched, as cards. */
   const launched = (t: Turn, card: string, todos: ReadonlyMap<Todo, string>, over: boolean): [string, Kid][] => {
     const out: [string, Kid][] = [];
     m.subs.filter((s) => s.turn === t.n).forEach((s, i) => {
       const by = (s.todo && todos.get(s.todo)) || card, k = `r${t.n}s${i + 1}`, sides = sidesOf(m, s);
-      const done = m.agent === "codex" ? over : subOver(m, s), failed = s.call.done && s.call.error;
+      // a workflow's run that was killed or failed says so, and so does each of its agents it cut off
+      const done = m.agent === "codex" ? over : subOver(m, s), failed = (s.call.done && s.call.error) || s.status === "failed" ? "failed" : s.status === "killed" ? "stopped" : "";
       if (s.kind === "subagent") {
         const x = sides[0];
         return void out.push([by, agent(k, s.title || x?.meta?.description || "", x, s.call, by, done, failed, s.type || x?.meta?.type || "")]);
@@ -194,7 +196,10 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
       // its tokens are its agents', on their cards; it ends with the last of them, not with its launch's answer
       spend(w, spent(), s.call.at, done ? sides.map((x) => x.last).sort().at(-1) || s.call.endAt : "");
       say(w, agentSays(sides, done, failed));
-      const kids = sides.map((x, j) => agent(`${k}a${j + 1}`, x.meta?.description || x.prompt, x, null, w.id as string, done || x.ended || x.meta?.finished === true, false, x.meta?.type || "workflow agent"));
+      const kids = sides.map((x, j) => {
+        const ended = x.ended || x.meta?.finished === true;
+        return agent(`${k}a${j + 1}`, x.meta?.description || x.prompt, x, null, w.id as string, done || ended, failed && !ended ? "stopped" : "", x.meta?.type || "workflow agent");
+      });
       out.push([by, { task: w, over: done, kids }]);
     });
     (loose.get(t.n) ?? []).forEach((x, i) => out.push([card, loner(`r${t.n}o${i + 1}`, x, card)]));

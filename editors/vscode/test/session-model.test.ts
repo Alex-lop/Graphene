@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { cwdOf, encoded, findAll, findCodex, GAP, glance, GLANCE, inside, NEWEST, procs, Scan } from "../src/sessions/find.ts";
 import { Follow } from "../src/sessions/follow.ts";
 import { empty, fold, sidesOf, subOver } from "../src/sessions/model.ts";
+import { snapshot } from "../src/sessions/snapshot.ts";
 import { FIX, read, ROLLOUT, scratch } from "./sessions.ts";
 
 test("Claude Code: a request is the person's own words, not what Claude Code wrote into their turn", async () => {
@@ -247,5 +248,30 @@ test("an agent's note is read until it says finished; with none, its transcript 
   writeFileSync(path.join(sub, "agent-q1.meta.json"), JSON.stringify({ agentType: "Explore", toolUseId: "c1", finished: true }));
   assert.ok(await f.read());
   assert.equal(subOver(f.model, f.model.subs[0]!), true);
+  rmSync(dir, { recursive: true });
+});
+
+test("a workflow whose agent was cut off is over once its run's record says so: completed, or killed and stopped", async () => {
+  const dir = scratch(), file = path.join(dir, "s8.jsonl"), runs = path.join(dir, "s8", "workflows");
+  const line = (o: object) => `${JSON.stringify({ sessionId: "s8", cwd: "/work/app", timestamp: "2026-11-24T10:00:00.000Z", ...o })}\n`;
+  const launch = (id: string, run: string) => line({ type: "assistant", message: { id: `m${id}`, stop_reason: "tool_use", content: [{ type: "tool_use", id, name: "Workflow", input: { name: `flow ${id}` } }] } })
+    + line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "launched" }] }, toolUseResult: { isAsync: true, status: "async_launched", runId: run } });
+  writeFileSync(file, line({ type: "user", message: { role: "user", content: "go" } }) + launch("c1", "wf_a-1") + launch("c2", "wf_b-2") + line({ type: "system", subtype: "turn_duration" }));
+  for (const [run, agent] of [["wf_a-1", "w1"], ["wf_b-2", "w2"]]) {
+    mkdirSync(path.join(dir, "s8", "subagents", "workflows", run!), { recursive: true });
+    writeFileSync(path.join(dir, "s8", "subagents", "workflows", run!, `agent-${agent}.jsonl`), line({ type: "user", isSidechain: true, agentId: agent, message: { role: "user", content: "check" } })
+      + line({ type: "assistant", isSidechain: true, agentId: agent, message: { id: `m${agent}`, stop_reason: "tool_use", content: [{ type: "tool_use", id: `b${agent}`, name: "Bash", input: { command: "ls" } }] } }));
+  }
+  const f = new Follow({ agent: "claude", file, id: "s8", cwd: "/work/app", mtime: 0, size: 1 }), later = Date.parse("2026-11-25T10:00:00.000Z");
+  // a scratch file is one just written: its time says nothing here, the run's record does
+  const says = () => { f.model.touched = 0; for (const x of f.model.sides.values()) x.touched = 0; return snapshot([f.model], later).tasks.map((t) => [t.title, t.card!.says]); };
+  await f.read();
+  assert.deepEqual(says(), [["go", "done"], ["flow c1", "not finished, quiet"], ["check", "not finished, quiet"], ["flow c2", "not finished, quiet"], ["check", "not finished, quiet"]]);
+  mkdirSync(runs);
+  writeFileSync(path.join(runs, "wf_a-1.json"), JSON.stringify({ runId: "wf_a-1", status: "completed" }));
+  writeFileSync(path.join(runs, "wf_b-2.json"), JSON.stringify({ runId: "wf_b-2", status: "killed" }));
+  assert.ok(await f.read());
+  assert.deepEqual(f.model.subs.map((s) => [s.status, subOver(f.model, s)]), [["completed", true], ["killed", true]]);
+  assert.deepEqual(says(), [["go", "done"], ["flow c1", "done"], ["check", "done"], ["flow c2", "stopped"], ["check", "stopped"]]);
   rmSync(dir, { recursive: true });
 });

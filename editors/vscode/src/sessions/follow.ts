@@ -6,7 +6,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { obj, str, type Ev } from "./events.ts";
 import { readerOf, type Found, type Reader } from "./find.ts";
-import { empty, fold, reset, sideOf, type AgentMeta, type Model } from "./model.ts";
+import { empty, fold, reset, RUN_OVER, sideOf, type AgentMeta, type Model } from "./model.ts";
 import { Tail } from "./tail.ts";
 
 /** A subagent's transcript beside its session: its id, the workflow run it belongs to. `done`: its note need not be
@@ -26,6 +26,8 @@ export class Follow {
   private readonly reader: Reader;
   private readonly tail: Tail;
   private readonly sides = new Map<string, SideFile>();
+  /** A workflow run's own record (<session>/workflows/<run>.json), read again only when it is written again. */
+  private readonly runs = new Map<string, { mtime: number; status: string }>();
   private reading: Promise<boolean> | null = null;
 
   constructor(found: Found) {
@@ -60,6 +62,19 @@ export class Follow {
       } catch { s.tries++; } // not written yet, or an older version that writes none
       // ponytail: an agent that never ends nor finishes (killed) has its note read each time; cheap, it is a few hundred bytes
       s.done = side.meta?.finished === true || side.ended || (!side.meta && s.tries >= 5);
+    }
+    // a workflow's run, until its record says it is over: completed, or killed or failed with an agent cut off
+    for (const w of m.subs) {
+      const run = str(w.call.more.runId);
+      if (w.kind !== "workflow" || !/^[\w-]+$/.test(run) || RUN_OVER.includes(w.status)) continue;
+      const file = path.join(this.found.file.replace(/\.jsonl$/, ""), "workflows", `${run}.json`);
+      try {
+        const t = (await stat(file)).mtimeMs;
+        // ponytail: the record is 120 to 150 KB and parsed whole for its status, once a write while the run is on
+        if (t !== this.runs.get(run)?.mtime) this.runs.set(run, { mtime: t, status: str(obj(JSON.parse(await readFile(file, "utf8"))).status) });
+      } catch { continue; } // not written yet, or caught mid-write: read again next time
+      const status = this.runs.get(run)?.status ?? "";
+      if (status !== w.status) { w.status = status; changed = true; }
     }
     return changed;
   }
