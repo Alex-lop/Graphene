@@ -97,6 +97,7 @@ const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear o
 const BADGE_GAP = 38; // between cards one over another in a run's plan with a question: room for its badge over the lower one
 /** The narrow view by default: lanes read better than a downward graph at 280 to 400 px (lane 1's notes). */
 const NARROW_VIEW: "lanes" | "graph" = "lanes";
+const PAGE_DOWN = 900; // a session's or a run's page in a tab narrower than this is laid downward (`direction`)
 const api = acquireVsCodeApi();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const svgNS = "http://www.w3.org/2000/svg";
@@ -375,6 +376,9 @@ function direction(s: StateX): "across" | "down" {
   const forced = document.body.dataset.dir;
   if (forced === "down" || forced === "across") return forced;
   if (tabMode() === "down") return "down";
+  // a session's or a run's page in a tab under PAGE_DOWN (an editor's side bar and its pane open beside it): laid
+  // downward as at 680, whole cards, never a row of pills too small to read
+  if ((s.sessions?.length ?? 0) < 2 && (s.sessions || s.runInfo) && tabSize().w < PAGE_DOWN) return "down";
   if (!narrow() || !s.tasks.length) return "across";
   if ((s.sessions?.length ?? 0) > 1) return "across"; // two sessions are two bands, and laid downward no band is drawn: they would read as one
   const page = { w: tabSize().w, h: 1.3 * tabSize().w }, full = place(s, false, "full", 1);
