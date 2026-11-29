@@ -42,7 +42,9 @@ export const resumeLine = (o: { session: string; settings: string; claude?: stri
 export const sessionFile = async (cwd: string, session: string, home = homedir()): Promise<string> =>
   join(home, ".claude", "projects", encoded(await realpath(cwd).catch(() => cwd)), `${session}.jsonl`);
 
-/** The terminal a step's session runs in: the one Graphene made for it, else one named after it. */
+/** The terminal a step's session runs in: the one Graphene made for it, else one named after it (after a reload of
+ *  the window, VS Code 1.143 gives the terminals back, their names and processes, but not the environment they
+ *  were made with). */
 export const terminalOf = (host: Host, step: Step): Terminal | undefined =>
   (step.session && host.terminals().find((t) => t.session === step.session)) || host.terminals().find((t) => t.name === step.title);
 
@@ -52,6 +54,7 @@ export const terminalOf = (host: Host, step: Step): Terminal | undefined =>
 export class Launcher {
   private watching = new Map<string, { dispose(): void }>();
   private sessions = new Map<string, string>(); // session → run
+  private titles = new Map<string, string>(); // a step's title → its session, for a terminal that lost its id in a reload
   private checking = new Set<string>();
   private queue = new Map<string, Promise<unknown>>();
   private closing: { dispose(): void };
@@ -65,8 +68,9 @@ export class Launcher {
   constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude") {
     this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude;
     this.closing = host.onClose((t) => {
-      const run = this.sessions.get(t.session);
-      if (run) void this.add(run, { kind: "closed", session: t.session });
+      const session = t.session || this.titles.get(t.name) || "";
+      const run = this.sessions.get(session);
+      if (run) void this.add(run, { kind: "closed", session });
     });
   }
 
@@ -107,7 +111,7 @@ export class Launcher {
     const stored = await this.store.load(id);
     if (!stored) throw new Error(`no run ${id}`);
     let run = fold(stored, await this.events(stored));
-    for (const s of run.steps) if (s.session) this.sessions.set(s.session, id);
+    for (const s of run.steps) if (s.session) { this.sessions.set(s.session, id); this.titles.set(s.title, s.session); }
     for (const s of toCheck(run)) {
       if (this.checking.has(s.session)) continue;
       this.checking.add(s.session);

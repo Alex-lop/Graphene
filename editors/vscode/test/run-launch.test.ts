@@ -163,9 +163,13 @@ test("a reload in the middle: a new launcher on the same storage gives the same 
   hook(r.steps[1]!.session, "PermissionRequest");
   hook(r.steps[0]!.session, "Stop");
   l.dispose();
+  for (const t of host.made) (t as { session: string }).session = ""; // a reload keeps a terminal's name, not its environment
   const again = new Launcher(host, store, dir, () => {});
   r = await until(() => again.restore("r1"), (x) => x.steps[0]!.state === "done");
   assert.deepEqual([states(r), r.steps[0]!.checkLine], [{ s1: "done", s2: "needs you" }, "1 passed"]);
+  host.made[1]!.dispose(); // closed after the reload: found by its name
+  r = await until(() => again.tick("r1"), (x) => x.steps[1]!.state === "stopped");
+  assert.equal(r.steps[1]!.why, "its terminal closed before its turn ended");
 });
 
 test("uncommitted changes are said on the run in one line, and nothing is refused", async () => {

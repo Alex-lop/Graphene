@@ -1,6 +1,6 @@
 // The launcher's Host in the editor: its own terminals in the panel, and the run's events file watched. A terminal
-// Graphene starts carries its session's id in its environment (GRAPHENE_SESSION), which its creation options keep,
-// so the terminal is found again after a reload; by its name where an editor does not keep them.
+// Graphene starts carries its session's id in its environment (GRAPHENE_SESSION), which its creation options keep
+// until the window reloads; then it comes back with its name and its process, so it is found by its name.
 import { unwatchFile, watchFile } from "node:fs";
 import * as vscode from "vscode";
 import type { Host, Terminal } from "./launch.ts";
