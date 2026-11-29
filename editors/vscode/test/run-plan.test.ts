@@ -99,3 +99,7 @@ test("the planner is told the whole goal's check runs before a step that leaves,
   // a real plan checked `git fetch origin && test main = origin/main` before its push could run, and failed for it
   for (const words of [PLANNER, PLAN_SCHEMA.properties.check.description]) assert.match(words, /before any step that leaves.*never a push/s);
 });
+
+test("the planner is told to name files from the folder's root: a step works in a copy of the folder, elsewhere", () => {
+  assert.match(PLANNER, /paths from the folder's root, never by an absolute path/);
+});

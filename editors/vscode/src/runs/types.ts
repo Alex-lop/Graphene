@@ -71,6 +71,7 @@ export const PLANNER = [
   "So make steps that can run at once touch different files, and say what waits for what: a step waits for another only when it needs that step's work to exist.",
   "A step that needs the work of two others waits for both. Do not chain steps that could run side by side.",
   `Title each step in at most ${TITLE_WORDS} words. Write its prompt in full, for an agent that sees only that prompt and the folder: what to change, in which files, and how to check it. Tell it to commit its work when done.`,
+  "Name files by their paths from the folder's root, never by an absolute path: each step works in a copy of the folder of its own, elsewhere.",
   "Give a step a check command where one exists (the test that covers it). Give the plan the one command that checks the whole goal: it runs in the folder once every step's work is merged and before any step that leaves, so it checks the work, never a push or a remote.",
   "Ask a question only where the folder cannot answer and the choice changes the work, with two or more options and the default you will go by. Most plans have none or one.",
   "Never plan a push or a pull request unless the goal asks for one; if it does, make it its own last step and mark it leaves.",
