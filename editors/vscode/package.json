@@ -317,6 +317,11 @@
         "command": "graphene.diffWithAgent",
         "title": "Graphene: Compare with the Agent's Copy",
         "icon": "$(diff)"
+      },
+      {
+        "command": "graphene.talkToAgent",
+        "title": "Graphene: Talk to an Agent…",
+        "icon": "$(comment-discussion)"
       }
     ],
     "menus": {
@@ -404,6 +409,10 @@
         {
           "command": "graphene.diffWithAgent",
           "when": "config.graphene.advanced && graphene.mode == strict"
+        },
+        {
+          "command": "graphene.talkToAgent",
+          "when": "graphene.mode == sessions"
         },
         {
           "command": "graphene.watchDemo",

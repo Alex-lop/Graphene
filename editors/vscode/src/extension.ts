@@ -189,6 +189,7 @@ export function activate(context: vscode.ExtensionContext) {
   cmd("refresh", () => session.refresh());
   cmd("home", () => vscode.commands.executeCommand("graphene.home.focus"));
   cmd("newRun", (arg) => runs.newRun(typeof arg === "string" ? arg : undefined));
+  cmd("talkToAgent", () => hub.talkPick());
   cmd("showGraph", (arg) => (mode === "sessions" ? hub.show(typeof arg === "string" ? arg : undefined) : graph.show(taskOf(arg)?.id)));
   cmd("openCockpit", () => session.terminal("graphene watch", C.watch()));
   cmd("runReady", () => session.terminal("graphene run", C.runReady()));

@@ -24,13 +24,15 @@ COMMANDS = ["Home", "Open the Graph", "New Run…", "Open Cockpit", "Set Limits�
             "Set Up This Folder", "Refresh", "Answer…", "Help a Task…", "Install Graphene…",
             "Mark Your Task Done", "Set API Key…", "Open Changes", "Compare Attempts", "Keep This Attempt",
             "Approve", "Edit Plan as Text", "Add Task by Hand…", "Watch the Demo",
-            "Compare with the Agent's Copy"]
+            "Compare with the Agent's Copy", "Talk to an Agent…"]
 # what the palette lists in any folder: Home, the graph, New Run, and the way into strict mode
 ANYWHERE = {"graphene.home", "graphene.showGraph", "graphene.newRun", "graphene.init"}
 # and in strict mode (a folder with a Graphene plan) until graphene.advanced is set: the rest are buttons on
 # Home, the graph and the diffs
-PALETTE = ANYWHERE | {"graphene.watchDemo", "graphene.stop", "graphene.install", "graphene.setKey"}
+PALETTE = ANYWHERE | {"graphene.watchDemo", "graphene.stop", "graphene.install", "graphene.setKey",
+                      "graphene.talkToAgent"}
 STRICT = "graphene.mode == strict"
+SESSIONS = "graphene.mode == sessions"  # a page of sessions: talk to one of its agents
 ADVANCED = f"config.graphene.advanced && {STRICT}"
 
 
@@ -66,7 +68,7 @@ def test_the_palette_lists_four_commands_in_any_folder_and_eight_in_strict_mode(
     Open the Graph, New Run and Set Up This Folder; strict mode adds four, and graphene.advanced the rest."""
     when = {m["command"]: m["when"] for m in MANIFEST["contributes"]["menus"]["commandPalette"]}
     every = {c["command"] for c in MANIFEST["contributes"]["commands"]}
-    assert set(when.values()) == {STRICT, ADVANCED}
+    assert set(when.values()) == {STRICT, ADVANCED, SESSIONS}
     assert every - set(when) == ANYWHERE
     assert {c for c in every if when.get(c) != ADVANCED} == PALETTE
     # the key those rules read

@@ -413,6 +413,15 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     } catch (e) { void vscode.window.showErrorMessage(`Graphene could not copy this agent's conversation: ${(e as Error).message}`); }
   }
 
+  /** Talk to an agent, picked from the page in front: the palette's way to what an agent's card does. */
+  async talkPick() {
+    const page = this.pages.find((p) => p.panel.active) ?? this.pages[0];
+    const agents = (page?.drawn?.tasks ?? []).filter((t) => t.card && (t.card.kind === "subagent" || t.card.side));
+    if (!page || !agents.length) return void vscode.window.showInformationMessage("The page in front has no agent to talk to.");
+    const pick = await vscode.window.showQuickPick(agents.map((t) => ({ label: t.title, description: t.card!.says, id: t.id })), { placeHolder: "the agent to talk to: its conversation, taken up in a terminal" });
+    if (pick) await this.talk(page, pick.id);
+  }
+
   /** Resume in terminal: only a session that is not writing and that nothing has open, looked at again now: two
    *  writers on one session corrupt it. One a running agent has open in a terminal of the editor's is shown there. */
   private async resume(page: Page, session: string) {

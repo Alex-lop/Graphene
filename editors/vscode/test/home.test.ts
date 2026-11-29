@@ -201,14 +201,14 @@ test("Home's commands: a send-back with its note, a set-up that asks nothing", (
 test("the palette shows four commands in any folder and eight in strict mode; the rest, and the advanced views, only with graphene.advanced", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const c = pkg.contributes;
-  const STRICT = "graphene.mode == strict", ADVANCED = `config.graphene.advanced && ${STRICT}`;
+  const STRICT = "graphene.mode == strict", ADVANCED = `config.graphene.advanced && ${STRICT}`, SESSIONS = "graphene.mode == sessions";
   const when = new Map<string, string>(c.menus.commandPalette.map((m: { command: string; when: string }) => [m.command, m.when]));
   const every: string[] = c.commands.map((x: { command: string }) => x.command);
   // a folder with no plan: Home, the graph, New run, and the way into strict mode
   assert.deepEqual(every.filter((x) => !when.has(x)).sort(), ["graphene.home", "graphene.init", "graphene.newRun", "graphene.showGraph"]);
   assert.deepEqual(every.filter((x) => when.get(x) !== ADVANCED).sort(), ["graphene.home", "graphene.init", "graphene.install", "graphene.newRun", "graphene.setKey", "graphene.showGraph",
-                                                                         "graphene.stop", "graphene.watchDemo"]);
-  assert.deepEqual([...new Set(when.values())].sort(), [ADVANCED, STRICT].sort());
+                                                                         "graphene.stop", "graphene.talkToAgent", "graphene.watchDemo"]);
+  assert.deepEqual([...new Set(when.values())].sort(), [ADVANCED, SESSIONS, STRICT].sort()); // Talk to an Agent…: a page of sessions
   for (const x of c.commands) assert.match(x.title, /^Graphene: /);
   const views = c.views.graphene;
   assert.equal(views[0].id, "graphene.home", "the side bar is Home: the graph is a tab of the editor, opened with it");
