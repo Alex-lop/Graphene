@@ -295,3 +295,26 @@ test("an agent's file read again from its start keeps its tokens, its calls and 
   assert.deepEqual(now(), [100, 1, "Explore", true]);
   rmSync(dir, { recursive: true });
 });
+
+test("Cursor: a subagent's own file beside the session is its thread, tied to the call that launched it by its prompt", async () => {
+  const dir = scratch(), home = path.join(dir, "c1"), sub = path.join(home, "subagents");
+  mkdirSync(sub, { recursive: true });
+  copyFileSync(path.join(FIX, "cursor.jsonl"), path.join(home, "c1.jsonl"));
+  const user = (text: string) => `${JSON.stringify({ role: "user", message: { content: [{ type: "text", text: `<timestamp>Tuesday, Nov 24, 2026, 12:42 PM (UTC-5)</timestamp>\n<user_query>\n${text}\n</user_query>` }] } })}\n`;
+  const tool = (name: string, input: object) => `${JSON.stringify({ role: "assistant", message: { content: [{ type: "tool_use", name, input }] } })}\n`;
+  writeFileSync(path.join(sub, "aa11.jsonl"), user("Read count.py and say what is wrong.") + tool("Read", { path: "/work/app/count.py" }));
+  writeFileSync(path.join(sub, "bb22.jsonl"), user("A prompt no call of this session sent.")); // its call is not in the file: drawn loose, not lost
+  const f = new Follow({ agent: "cursor", file: path.join(home, "c1.jsonl"), id: "c1", cwd: "/work/app", mtime: 0, size: 1 });
+  await f.read();
+  const m = f.model, review = m.subs.find((s) => s.title === "Review the counter")!;
+  assert.deepEqual([...m.sides.keys()].sort(), ["aa11", "bb22"]); // the session's own file is not one of them
+  assert.deepEqual(sidesOf(m, review).map((x) => [x.id, x.prompt, x.first, x.calls.map((c) => c.name), x.ended, x.file]),
+    [["aa11", "Read count.py and say what is wrong.", "2026-11-24T17:42:00.000Z", ["Read"], false, path.join(sub, "aa11.jsonl")]]);
+  assert.ok(m.sides.get("aa11")!.touched > 0); // its file's last write: the only clock it has
+  // it grows, and ends on its turn's end
+  appendFileSync(path.join(sub, "aa11.jsonl"), `${tool("Shell", { command: "python -m pytest -q" })}${JSON.stringify({ role: "assistant", message: { content: [{ type: "text", text: "Two spaces count as a word." }] } })}\n{"type":"turn_ended","status":"success"}\n`);
+  assert.ok(await f.read());
+  const side = m.sides.get("aa11")!;
+  assert.deepEqual([side.calls.map((c) => c.name), side.said, side.ended], [["Read", "Bash"], ["Two spaces count as a word."], true]);
+  rmSync(dir, { recursive: true });
+});

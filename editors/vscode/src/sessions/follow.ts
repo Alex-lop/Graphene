@@ -1,5 +1,6 @@
-// One session followed as it grows: its file, and beside a Claude Code session the transcripts of the
-// subagents it launched (<session id>/subagents/agent-<id>.jsonl; a workflow's under workflows/<run>/). Each
+// One session followed as it grows: its file, and beside it the transcripts of the subagents it launched: a Claude
+// Code session's in <session id>/subagents/agent-<id>.jsonl (a workflow's under workflows/<run>/), a Cursor
+// session's in <id>/subagents/<subagent id>.jsonl in its own folder <id>/. Each
 // file is read once and then only for what is new (tail.ts), every line into the one model (model.ts). It
 // never throws: a file that cannot be read says so in the model's `error`. Node's file system only.
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { Tail } from "./tail.ts";
 
 /** A subagent's transcript beside its session: its id, the workflow run it belongs to. `done`: its note need not be
  *  read again (it says the agent finished, the agent ended, or there is none). */
-interface SideFile { id: string; file: string; run: string; tail: Tail; done: boolean; tries: number }
+interface SideFile { id: string; file: string; run: string; tail: Tail; done: boolean; tries: number; line: Reader["line"] }
 
 /** An agent's note (agent-<id>.meta.json), as written by Claude Code 2.1.332: every field optional. */
 export function metaOf(raw: unknown): AgentMeta {
@@ -47,7 +48,7 @@ export class Follow {
     const m = this.model;
     let changed = await this.take(this.tail, "");
     try { m.touched = (await stat(this.found.file)).mtimeMs; } catch { /* gone: its read says so */ }
-    if (this.found.agent !== "claude") return changed;
+    if (this.found.agent === "codex") return changed; // Codex writes no subagent a file of its own
     for (const s of await this.subagents()) {
       if (await this.take(s.tail, s.id, s)) changed = true;
       const side = sideOf(m, s.id); // after the read: a file read again from its start has a thread made anew
@@ -56,6 +57,7 @@ export class Follow {
       // while it may still be at work: when its file was last written, and its own note beside it, which says the
       // call that launched it and, once it is over, that it finished
       try { const t = (await stat(s.file)).mtimeMs; if (t !== side.touched) { side.touched = t; changed = true; } } catch { /* gone */ }
+      if (this.found.agent === "cursor") continue; // Cursor writes no note beside it: its file's last write is its only clock
       try {
         const meta = metaOf(JSON.parse(await readFile(s.file.replace(/\.jsonl$/, ".meta.json"), "utf8")));
         if (JSON.stringify(meta) !== JSON.stringify(side.meta)) { side.meta = meta; side.call ||= meta.call; changed = true; }
@@ -101,7 +103,7 @@ export class Follow {
     const r = await tail.read((line) => {
       if (tail.resets !== resets) again();
       let evs: Ev[];
-      try { evs = this.reader.line(line); } catch { return; } // a line it does not understand takes nothing down
+      try { evs = (file?.line ?? this.reader.line)(line); } catch { return; } // a line it does not understand takes nothing down
       for (const ev of evs) {
         if (side && ev.k !== "meta" && ev.k !== "result") ev.side = side;
         if (side && ev.k === "meta") continue; // the session is its own file's, not a subagent's
@@ -116,10 +118,12 @@ export class Follow {
 
   /** The subagent transcripts beside the session, the ones seen before and any new. */
   private async subagents(): Promise<SideFile[]> {
-    const dir = path.join(this.found.file.replace(/\.jsonl$/, ""), "subagents");
+    const cursor = this.found.agent === "cursor";
+    const dir = cursor ? path.join(path.dirname(this.found.file), "subagents") : path.join(this.found.file.replace(/\.jsonl$/, ""), "subagents");
     const add = (file: string, run: string) => {
-      const id = /^agent-(.+)\.jsonl$/.exec(path.basename(file))?.[1];
-      if (id && !this.sides.has(id)) this.sides.set(id, { id, file, run, tail: new Tail(file), done: false, tries: 0 });
+      const id = (cursor ? /^(.+)\.jsonl$/ : /^agent-(.+)\.jsonl$/).exec(path.basename(file))?.[1];
+      // each file its own reader: Cursor's keeps a question open until the same file's next line
+      if (id && !this.sides.has(id)) this.sides.set(id, { id, file, run, tail: new Tail(file), done: false, tries: 0, line: readerOf(this.found.agent).line });
     };
     try {
       for (const e of await readdir(dir, { withFileTypes: true })) {
