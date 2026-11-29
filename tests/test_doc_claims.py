@@ -215,9 +215,10 @@ def test_the_readme_and_the_pickers_name_no_nemotron_nebius_or_hackathon():
 
 
 def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
-    """The first screen is the path that needs no setup (dev/VISION.md): a picture of a real session and the
-    four questions every mark answers, above "Try it", with no CLI to install. Strict mode is one section, and
-    "Know the limits" says what ran on real sessions, what a receipt cannot see and that nothing is sent. The
+    """The first screen leads with New run, a session of your own and seeing into its agents (dev/VISION.md):
+    a picture of a real session and the four questions every mark answers, above "Try it", with no CLI to
+    install. Strict mode is one section, and "Know the limits" says what ran on real sessions, what a run and
+    a receipt cannot see and that nothing is sent. The
     canvas's picture (`dev/process/canvas/shoot.mjs readme`, from Watch the Demo) and what is said of
     workflows are the extension guide's now, under its Strict mode, held to the two commands the machine
     line knows."""
@@ -234,8 +235,11 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     for asked in four:
         assert asked in first, asked
     assert "Nothing to set up" in first and "uv tool install" not in readme.split("## Strict mode")[0]
+    leads = ("**New run.**", "**Any session you start yourself.**", "**Into every agent.**")
+    assert [first.index(lead) for lead in leads] == sorted(first.index(lead) for lead in leads)
     limits = readme.split("## Know the limits")[1]
-    told = ("**What ran on real sessions.**", "**What did not:**", "**What a receipt cannot see.**",
+    told = ("**What ran on real sessions.**", "**What did not:**", "**What a run cannot see.**",
+            "**What a receipt cannot see.**", "an estimate", "need a POSIX shell",
             "runs no `graphene` command and sends nothing anywhere")  # fmt: skip
     for said in told:
         assert said in limits, said

@@ -2,11 +2,21 @@
 
 <h1 align="center">Graphene</h1>
 
-**See what your coding agents are doing, and what they did. Nothing to set up.**
+**Plan a goal as a graph, run it, and see into every agent. Nothing to set up.**
 
-Install the extension and start Claude Code or Codex as you always do. A page opens beside your file and draws
-that session as a graph. Click a card to see that agent's terminal. When it finishes, each card carries a receipt:
-the files it changed and whether its tests passed. Nothing refuses, delays or holds your agent.
+**New run.** Type a goal. Claude Code plans it in your folder, in about half a minute, and the page draws the plan:
+a few steps, what waits on what, a question with its default. Change it where it is drawn, then press **Run**. Each
+step is one Claude Code session in the editor's own terminal, and steps that can run at once each get a git
+worktree. **Review** shows each step's diff and receipt, merges it on a click, and runs the goal's check.
+
+**Any session you start yourself.** Start Claude Code or Codex as you always do: a page opens beside your file and
+draws that session as a graph, with nothing to set up. Click a card for its terminal.
+
+**Into every agent.** Each agent a session or a step launched is a card under the one that launched it. Its pane
+opens on the exact prompt it was sent. **Open in terminal** follows it while it works, and **Talk to this agent**
+takes its conversation up in a new `claude` you can talk to.
+
+Nothing refuses, delays or holds your agent.
 
 <p align="center">
   <a href="https://pypi.org/project/graphene-map/"><img src="https://img.shields.io/pypi/v/graphene-map?color=5e5d59" alt="PyPI"></a>
@@ -15,19 +25,21 @@ the files it changed and whether its tests passed. Nothing refuses, delays or ho
   <a href="https://github.com/Alex-lop/Graphene/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5e5d59" alt="License"></a>
 </p>
 
-![Graphene in VS Code. In the side bar, Home lists the folder's session. In the editor, the session's page: four cards joined by curved lines, left to right. The request, done, with the files it changed and a ticked "unittest passed" at its foot; the two subagents it started, each "ran no tests"; and a follow-up request, done, with its own ticked test. Under each card, one line of what it said last](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/session.png)
+![Graphene in VS Code. In the side bar, Home lists the folder's session. In the editor, the session's page: four cards joined by curved lines, left to right. The request, done, with the files it changed and a ticked "unittest passed" at its foot; the two subagents it started, side by side, each with what it found; and a follow-up request, done, with its own ticked test. Under each card, one line of what it said last](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/session.png)
 
 *A real Claude Code session in a scratch repository, as its page drew it.*
 
 Every mark on the page answers one of four questions:
 
-- **What is it doing?** A card for each request you made, each task on the agent's own list and each subagent it
-  started. The one at work says so, with its last move under it.
-- **Does it need me?** A card says **needs you** only when the session's file shows it waiting for your answer.
+- **What is it doing?** A card for each step, each request you made, each task on the agent's own list and each
+  agent launched; `/clear`, `/model` and the like are not cards. The one at work says so, with its last move, and
+  each card and page counts its tokens.
+- **Does it need me?** A card says **needs you** when the session is waiting for your answer.
 - **What did it change?** The files each card wrote. Click one for its diff.
-- **Did it work?** The tests it ran and what they said: passed, failed, or ran none. A tick only for a pass that
-  was seen, and a short list of what is worth a second look (a push, a delete, a test edited after it failed).
-  **Ran no tests** means no run of a test runner it knows is in the session: what the session shows, not a fault.
+- **Did it work?** The tests it ran and what they said: passed, failed, or ran, result not seen. A tick only for a
+  pass that was seen, and at most three things worth a second look (a write outside the folder, a force flag, a
+  push), the rest behind a count. A card that changed code and ran no test runner it knows says **ran no tests**;
+  one that changed no code says nothing of tests.
 
 ## Try it
 
@@ -43,14 +55,20 @@ In Cursor: `cursor --install-extension graphene-0.12.0.vsix`. No `code` or `curs
 Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode`
 (Node 22+). Then:
 
-1. Open any folder (git or not) and start Claude Code or Codex in it, in a terminal or in its own panel: `claude`,
-   or `claude -p "…"` for one ask. A few seconds after the session's first line a page opens in the editor area,
-   beside your file if one is open, and the file keeps the keyboard. Until then the ◆ in the status bar says how
-   many sessions Graphene sees here. (`graphene.graph.openOnStart` turns the page off.)
-2. Click a card: the terminal it runs in, or a view of what it writes when it runs outside the editor.
-3. When it finishes, read each card's receipt, and click a file for its diff.
-4. A second session gets a page of its own; **Add to page…** puts it on this one, as a band. **Home**, in the side
-   bar, lists the folder's sessions, live ones first, and **Resume in terminal** picks an idle one up again.
+1. **A run.** Open a folder and choose **New run…** on Home or on the empty page (**Graphene: New Run…** in the
+   palette), and type a goal. It needs Claude Code on your PATH; `graphene.runs.claude` names another command. The
+   plan is kept in the extension's own storage, never in your repository. Edit it, press **Run**, and answer each
+   step's prompts in its terminal, in your own permission mode. A step that pushes or opens a pull request waits
+   for your click; one that fails or stops offers **Retry** and **Resume**.
+2. **A session of your own.** Start Claude Code or Codex in any folder (git or not), in a terminal or in its own
+   panel. A few seconds after its first line a page opens beside your file, and the file keeps the keyboard.
+   (`graphene.graph.openOnStart` turns that off.)
+3. **An agent.** Click its card: its pane opens on **Prompt**, the text it was sent in full, and what it returned.
+   **Open in terminal** shows it the way Claude Code's own screen would; **Talk to this agent** copies its
+   conversation into a new session, never over a file, and runs `claude --resume` on it (in the palette:
+   **Graphene: Talk to an Agent…**).
+4. **Home**, in the side bar, lists the folder's runs and sessions, live ones first. **Add to page…** puts another
+   session on a page as a band, and **Resume in terminal** picks an idle one up again.
 
 No session yet? The empty page replays a recorded one. In a folder the editor has not been told to trust
 (Restricted Mode), the extension is off.
@@ -78,21 +96,29 @@ key, nothing written to your project. The [extension guide](https://github.com/A
 
 Graphene is early, and nobody outside has used it yet.
 
-- **What ran on real sessions.** Claude Code sessions started in a terminal (`claude` and `claude -p`), on macOS,
-  in VS Code and in Cursor: the page, the terminal on click, resume and receipts. **What did not:** Codex sessions
-  are read from their files and were not walked in an editor; Cursor's own agent is not read; Windows and Linux
-  are untested.
+- **What ran on real sessions.** Claude Code 2.1.332 on macOS, on scratch repositories: runs (the plan, steps in
+  terminals and worktrees, needs you, Retry, Review and its merges), agents' prompts, terminals and Talk to this
+  agent, and sessions started in a terminal (`claude` and `claude -p`), in VS Code and in Cursor. **What did
+  not:** a run starts only Claude Code; Codex sessions draw from their files and were not walked in an editor;
+  Cursor's own agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+- **What a run cannot see.** A step is over at its turn's end, so a background agent of its may still be at work.
+  Its worktree starts from the last commit: changes you have not committed are not in it (the run says so). A
+  folder that is not a git repository runs its steps one at a time. A dollar figure is an estimate, what the
+  tokens would cost at API prices; on a subscription you pay none of it per token.
 - **What a receipt cannot see.** It reads the session's file and git, nothing else. A file a shell command changed
   is listed only as changed with no tool call, and only for a session Graphene saw begin; git does not say who
   changed it. It knows the common test runners (pytest, unittest, Jest, Vitest, `node --test`, npm, pnpm, yarn
-  and bun test scripts, go, cargo, `make test`, and by name mvn, gradle, rspec, dotnet); another reads as ran
-  no tests. A test whose output never reached the session (sent to a file, run in the background) is **ran,
-  result not seen**. A flag says what was run (`git push`), not what it did. A session waiting on a permission
-  prompt does not say **needs you**: the prompt is not in its file. A check is only as strong as your tests.
+  and bun test scripts, go, cargo, `make test`, and by name mvn, gradle, rspec, dotnet), and a suite by what it
+  runs, however it is spelled. A test whose result never reached the session (sent to a file, run in the
+  background) is **ran, result not seen**. A flag says what was run (`git push`), not what it did. A session you
+  started yourself that waits on a permission prompt does not say **needs you**: the prompt is not in its file.
+  A check is only as strong as your tests.
 - **Private by construction.** The extension reads the session files Claude Code and Codex write on your machine
   (`~/.claude/projects`, `~/.codex/sessions`) and Claude Code's records of its running processes, lists running
-  processes to find a session's terminal, and runs read-only `git` for the session's folder, taking no lock. It
-  runs no `graphene` command and sends nothing anywhere: no request, no telemetry.
+  processes to find a session's terminal, and runs `git` for the folder: read-only for a session, taking no lock;
+  for a run, its worktrees and the merges you click. It runs no `graphene` command and sends nothing anywhere: no
+  request, no telemetry. A run's plan and steps are Claude Code sessions, which talk to Anthropic as Claude Code
+  always does. The hooks a step gets go to that session alone (`--settings`): nothing of your settings changes.
 - **Strict mode** is file coordination, not a security sandbox. Its live auto mode is not yet validated, and its
   graph and workflows were checked against a scripted stand-in, not a real run.
   [Enforcement limits](https://github.com/Alex-lop/Graphene/blob/main/docs/HOW_IT_WORKS.md#where-each-mechanism-ends)
