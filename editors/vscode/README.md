@@ -13,15 +13,15 @@ refuses, delays or holds your agent.
 
 ## Install
 
-From [the release](https://github.com/Alex-lop/Graphene/releases/latest), 0.11.0 (it is not on the Marketplace or
+From [the release](https://github.com/Alex-lop/Graphene/releases/latest), 0.12.0 (it is not on the Marketplace or
 Open VSX yet):
 
 ```sh
-curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.11.0/graphene-0.11.0.vsix
-code --install-extension graphene-0.11.0.vsix
+curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.12.0/graphene-0.12.0.vsix
+code --install-extension graphene-0.12.0.vsix
 ```
 
-In Cursor: `cursor --install-extension graphene-0.11.0.vsix`. No `code` or `cursor` on your PATH? Extensions → ⋯ →
+In Cursor: `cursor --install-extension graphene-0.12.0.vsix`. No `code` or `cursor` on your PATH? Extensions → ⋯ →
 **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode` (Node 22+). Nothing
 else to install.
 

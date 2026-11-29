@@ -31,15 +31,15 @@ Every mark on the page answers one of four questions:
 
 ## Try it
 
-The extension, 0.11.0, from the [release](https://github.com/Alex-lop/Graphene/releases/latest) (it is not on the
+The extension, 0.12.0, from the [release](https://github.com/Alex-lop/Graphene/releases/latest) (it is not on the
 Marketplace or Open VSX yet):
 
 ```sh
-curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.11.0/graphene-0.11.0.vsix
-code --install-extension graphene-0.11.0.vsix
+curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.12.0/graphene-0.12.0.vsix
+code --install-extension graphene-0.12.0.vsix
 ```
 
-In Cursor: `cursor --install-extension graphene-0.11.0.vsix`. No `code` or `cursor` on your PATH? In the editor,
+In Cursor: `cursor --install-extension graphene-0.12.0.vsix`. No `code` or `cursor` on your PATH? In the editor,
 Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode`
 (Node 22+). Then:
 
