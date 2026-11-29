@@ -266,10 +266,12 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
 @media (max-width: 700px) and (max-height: 480px) { :is(body[data-source="sessions"], body[data-run]) #details .d-acts::before { display: none; } }
 /* shorter still (a tab 320 px tall or less), the pane is shorter than its head and its acts together, and the sticky
    acts lay over its ×: there the head stays at the pane's top and the acts come after the body, a scroll down, and
-   the pane keeps the head's first line (44 px) however short the tab, the canvas giving way down to 84 px */
+   the pane keeps the head's first line (44 px), the canvas giving way down to 84 px and, in a tab shorter than the
+   header, 84 px and the pane together (about 240 px on a run's page), under that too: the × stays on screen down to
+   a tab the header alone fills */
 @media (max-width: 700px) and (max-height: 320px) {
   :is(body[data-source="sessions"], body[data-run]) #details { min-height: 44px; }
-  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: 84px; }
+  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: min(84px, calc(100% - 44px)); }
   :is(body[data-source="sessions"], body[data-run]) #details .d-head { position: sticky; top: 0; z-index: 2; background: var(--panel); }
   :is(body[data-source="sessions"], body[data-run]) #details .d-acts { position: static; }
 }

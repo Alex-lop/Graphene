@@ -24,6 +24,7 @@ test("in a narrow tab 320 px tall or less the pane's head stays at its top over 
   assert.ok(short.includes(`${PAGE} #details .d-head { position: sticky; top: 0; z-index: 2;`), "the head, and its ×, at the pane's top");
   assert.ok(short.includes(`${PAGE} #details .d-acts { position: static; }`), "the acts a scroll down, not stuck over the head");
   assert.ok(short.includes(`${PAGE} #details { min-height: 44px; }`), "the head's first line, however short the tab");
+  assert.ok(short.includes(`${PAGE} #canvas { min-height: min(84px, calc(100% - 44px)); }`), "the canvas's 84 px giving way to it where both do not fit");
   assert.ok(!/\n {2}#details/.test(short), "strict mode's pane as it was");
 });
 
