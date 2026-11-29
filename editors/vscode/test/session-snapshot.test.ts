@@ -399,6 +399,18 @@ test("Cursor: a question it put to the person needs you until its file says more
   assert.equal(status(m, now), "working");
 });
 
+test("Cursor: a flag from a command is the fact that it ran, its exit code not recorded; on a line with others, a guess", () => {
+  const m = empty("cursor", "x"), read = cursorReader();
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Ship it.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"git push --force origin main"}}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"pytest && git push"}}]}}'].flatMap(read).forEach((e) => fold(m, e));
+  assert.deepEqual(snapshot([m], 0).tasks[0]!.card!.receipt!.flags.map((f) => [f.line, f.guess, f.note]), [
+    ["git push --force origin main", false, "it ran git with a force flag; its exit code was not recorded"],
+    ["git push --force origin main", false, "it ran git push; its exit code was not recorded"],
+    ["git push", true, "git push is on a line whose exit code was not recorded: whether it ran, or worked, is not seen"],
+  ]);
+});
+
 test("Cursor: a session is last heard of at its file's last write, a request with no stamp too", () => {
   const m = empty("cursor", "x"), written = at("2026-11-24T18:00:00.000Z");
   cursorLine('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}').forEach((e) => fold(m, e));

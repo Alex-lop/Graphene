@@ -374,11 +374,12 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran
         // and that is its own exit code. Anything else: it is on a line that ran, and no more is seen
         const sure = c.exit === 0 && !loose && parts[i - 1]?.then !== "||" && parts.slice(i).every((x) => x.then === "" || x.then === "&&");
-        const only = parts.length === 1 && !loose && c.exit !== null;
-        const exit = c.exit === null ? "with no exit code recorded" : `exited ${c.exit}`;
+        // a line with no exit code (Cursor records none): alone on it, it ran, and that is all that is seen
+        const only = parts.length === 1 && !loose;
+        const [alone, line] = c.exit === null ? ["; its exit code was not recorded", "whose exit code was not recorded"] : [`, which exited ${c.exit}`, `that exited ${c.exit}`];
         for (const f of flagsOf(p.text)) {
           flag({ kind: f.kind, line: p.text, guess: !sure && !only,
-                 note: sure ? `it ran ${f.ran}` : only ? `it ran ${f.ran}, which ${exit}` : `${f.ran} is on a line that ${exit}: whether it ran, or worked, is not seen` });
+                 note: sure ? `it ran ${f.ran}` : only ? `it ran ${f.ran}${alone}` : `${f.ran} is on a line ${line}: whether it ran, or worked, is not seen` });
         }
       }
       const tool = TOOLS.find((x) => x.is.test(b.text));
