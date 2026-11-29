@@ -9,19 +9,17 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { check } from "../graph/check.ts";
 import { claudeHome, encoded, type Found } from "../sessions/find.ts";
+import { checkPage } from "../sessions/acts.ts";
 import { Follow } from "../sessions/follow.ts";
 import { Page, type Hub } from "../sessions/hub.ts";
 import type { Model } from "../sessions/model.ts";
-import { checkRun, editPrompt, pageEdit, planFromText, planText, stepOf, withPlan } from "./edit.ts";
-import { startPlanner, type Planning } from "./planner.ts";
+import { checkRun, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
+import { terminalOf, type Host, type Launcher } from "./launch.ts";
+import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
 import { FileStore } from "./store.ts";
 import { drafted, type Run } from "./types.ts";
 
-/** What Run, and what comes after it, is: piece 5's, handed to Runs once it lands (`runs.launcher = …`). Each act
- *  on a run, or on one of its steps by its id; it saves what it changes through `Runs.save`. */
-export type Launch = (run: Run, step?: string) => Promise<void>;
-export interface Launcher { start: Launch; stop: Launch; retry: Launch; resume: Launch; approve: Launch; merge: Launch; mergeAll: Launch; checkGoal: Launch }
 
 export const RUN_PAGE = "graphene.runPage";
 const PAGED = "graphene.runs.paged"; // the runs whose page is open, for a reload to bring back
@@ -36,10 +34,12 @@ const branchOf = (folder: string) => new Promise<string>((resolve) =>
   execFile("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: folder, timeout: 5000 }, (err, out) => resolve(err ? "" : String(out).trim())));
 
 export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
+  /** Run and what comes after it (launch.ts), with the editor's terminals it starts steps in. */
   launcher: Launcher | null = null;
+  host: Host | null = null;
   private readonly context: vscode.ExtensionContext;
   private readonly hub: Hub;
-  private readonly store: FileStore;
+  readonly store: FileStore;
   private readonly runs = new Map<string, Run>();
   private readonly pages = new Map<string, Page>();
   private readonly planning = new Map<string, Planning>();
@@ -98,6 +98,18 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     await this.draw(run.id);
   }
 
+  /** A run the launcher folded again (it has kept it already): drawn, and Home told. */
+  changedRun(run: Run) {
+    this.runs.set(run.id, run);
+    this.changed.fire();
+    void this.draw(run.id);
+  }
+
+  /** Every kept run of this folder that is at Run, taken up again by the launcher: a reload mid-run brings it back. */
+  async restore(): Promise<void> {
+    for (const r of await this.list()) if (r.stage === "run" && this.launcher) await this.launcher.restore(r.id).catch(() => undefined);
+  }
+
   async get(id: string): Promise<Run | null> { return this.runs.get(id) ?? await this.store.load(id).then((r) => { if (r) this.runs.set(r.id, r); return r; }); }
 
   /** The run's page, opened if it is not. */
@@ -122,13 +134,13 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     if (!this.pages.size) { clearInterval(this.timer); this.timer = undefined; }
   }
 
-  /** A run's page a reload brings back. Its tab's title is the run's: that picks the run among those whose page was
-   *  open; else the first of them not drawn yet. ponytail: two open runs with one title may swap pages; the page's
-   *  own state naming its run (graph/main.ts) is the fix. */
-  async deserializeWebviewPanel(panel: vscode.WebviewPanel) {
+  /** A run's page a reload brings back: the page's own state names its run (`page: ["run:<id>"]`, graph/main.ts);
+   *  a page saved before it did, by its tab's title among the runs whose page was open, else the first of them. */
+  async deserializeWebviewPanel(panel: vscode.WebviewPanel, saved?: unknown) {
     const open = this.context.workspaceState.get<string[]>(PAGED, []).filter((id) => !this.pages.has(id));
     const runs = (await Promise.all(open.map((id) => this.get(id)))).filter((r): r is Run => r !== null);
-    const run = runs.find((r) => tabTitle(r.goal) === panel.title) ?? runs[0];
+    const named = runOfPage(saved);
+    const run = (named ? runs.find((r) => r.id === named) ?? await this.get(named) : null) ?? runs.find((r) => tabTitle(r.goal) === panel.title) ?? runs[0];
     if (!run) return panel.dispose();
     // a plan that was being made when the window went: its planner went with it
     const lost = !run.planner.ended || run.planner.error === WENT;
@@ -140,7 +152,8 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private plan(run: Run) {
     const session = run.planner.session;
     this.hub.theirs.add(session);
-    const p = startPlanner(run.folder, run.goal, session);
+    const c = claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude"));
+    const p = startPlanner(run.folder, run.goal, session, c.bin, c.args);
     this.planning.set(run.id, p);
     void p.done.then(async (r) => {
       this.planning.delete(run.id);
@@ -149,6 +162,9 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
       const planner = { ...was.planner, ended: now(), error: typeof r === "string" ? (r === "cancelled" && this.closing ? WENT : r) : "" };
       await this.save(typeof r === "string" ? { ...was, planner } : { ...was, planner, steps: r.steps.map(drafted), check: r.check });
       if (typeof r === "string" && r !== "cancelled") this.offerAgain(run.id, r);
+      // the switch off: the plan runs as soon as it is drawn
+      const drawn = this.runs.get(run.id);
+      if (typeof r !== "string" && drawn && !drawn.stopAfterPlan && this.launcher) await this.own(drawn, { type: "run", act: "run", id: "", value: null }, this.pages.get(run.id));
     });
   }
 
@@ -191,6 +207,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const run = this.runs.get(id), page = this.pages.get(id);
     if (!run || !page || !page.panel.visible) return;
     const state = runSnapshot(run, await this.models(run), Date.now());
+    page.follows.splice(0, page.follows.length, ...this.follows.values()); // the hub's acts on a card (its terminal, Talk) find its session here
     page.drawn = state;
     page.panel.title = tabTitle(run.goal);
     page.post({ type: "state", state, seen: [] });
@@ -202,10 +219,14 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const r = (m ?? {}) as { type?: unknown };
     if (r.type === "ready") return this.draw(id);
     const own = checkRun(m, run);
-    if (own) return this.own(run, own.act, own.id, own.value);
+    if (own) return this.own(run, own, page);
+    // the switch as the header posts it for any page
+    if ((r as { act?: unknown }).act === "stopAfterPlan") return this.own(run, checkRun({ ...(m as object), type: "run", id: "" }, run), page);
+    const c = checkPage(m, page.drawn);
+    if (c?.type === "act" && (c.act === "terminal" || c.act === "talk" || c.act === "openFile")) return this.card(run, page, c.act, c.id, c.file);
     const a = check(m, { state: page.drawn });
     if (!a || a.type !== "act") return;
-    if (a.act === "run" || a.act === "start") return this.own(run, "run", "", null);
+    if (a.act === "run" || a.act === "start") return this.own(run, { type: "run", act: "run", id: "", value: null }, page);
     if (!EDITS.includes(a.act)) return;
     if (run.stage !== "plan") return void vscode.window.showInformationMessage("The run has started: its plan is as it was sent.");
     const next = pageEdit(run, { act: a.act, id: a.id, target: a.target, field: a.field, value: a.value, sentence: a.sentence });
@@ -213,21 +234,43 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     if (a.act === "link") void vscode.window.showInformationMessage("Not linked: the steps would wait for each other in a ring.");
   }
 
-  private async own(run: Run, act: string, task: string, value: string | boolean | null) {
-    switch (act) {
-      case "prompt": {
-        const next = editPrompt(run, stepOf(run, task) ?? "", String(value));
-        return next !== run ? this.save(next) : undefined;
-      }
-      case "stopAfterPlan": return this.save({ ...run, stopAfterPlan: value === true });
+  private async own(run: Run, m: FromRunPage | null, page?: Page) {
+    if (!m) return;
+    const edited = runEdit(run, m);
+    if (edited) {
+      if (run.stage !== "plan") return void vscode.window.showInformationMessage("The run has started: its plan is as it was sent.");
+      if (edited !== run) return this.save(edited);
+      if (m.act === "wait") void vscode.window.showInformationMessage("Not linked: the steps would wait for each other in a ring.");
+      return page && this.draw(run.id); // the pane's box shows the plan's words again
+    }
+    switch (m.act) {
+      case "stopAfterPlan": return this.save({ ...run, stopAfterPlan: m.value === true });
       case "cancel": return this.planning.get(run.id)?.cancel();
       case "replan": return this.replan(run.id);
       case "text": return this.asText(run);
-      case "run":
-        if (this.planning.has(run.id) || !run.steps.length) return void vscode.window.showInformationMessage("There is no plan to run yet.");
-        if (!this.launcher) return void vscode.window.showInformationMessage("Run arrives with piece 5: the plan is kept, and nothing has started.");
-        return this.launcher.start(run);
     }
+    if (m.act === "run" && (this.planning.has(run.id) || !run.steps.length)) return void vscode.window.showInformationMessage("There is no plan to run yet.");
+    if (m.act === "run" && run.stage !== "plan") return;
+    if (!this.launcher) return void vscode.window.showInformationMessage("Runs start in the editor's terminals: this window has no launcher.");
+    try {
+      const next = await launchAct(this.launcher, run, m);
+      if (next) this.changedRun(next);
+    } catch (e) { void vscode.window.showErrorMessage(`Graphene: ${(e as Error).message}`); }
+  }
+
+  /** A card's own acts: a step's card opens the terminal its session runs in, never a view of it; any other card
+   *  (the planner's, an agent's) is the hub's, as on a page of sessions: its terminal or transcript, Talk, a file. */
+  private async card(run: Run, page: Page, act: "terminal" | "talk" | "openFile", id: string, file?: string) {
+    const step = run.steps.find((s) => s.id === stepOf(run, id));
+    if (act === "terminal" && step) {
+      const own = step.session ? this.hub.terminals.stepOf(step.session) : undefined; // a look, not a move: the keyboard stays
+      if (own) return own.show(true);
+      const t = this.host && terminalOf(this.host, step); // after a reload: found by its name
+      if (t) return t.show();
+      if (!step.session) return void vscode.window.showInformationMessage(`“${step.title}” has not started: its terminal opens when it does.`);
+      return void vscode.window.showInformationMessage(`The terminal of “${step.title}” is closed: Resume takes its session up again.`);
+    }
+    return this.hub.act(page, act === "openFile" ? { type: "act", act, id, file: file ?? "" } : { type: "act", act, id });
   }
 
   /** Edit as text: the plan as a file of the extension's own storage, opened in an editor; each save of it is the

@@ -20,6 +20,9 @@ import { PlanTree } from "./tree.ts";
 import { planFolder, Session, STORE, type UI } from "./session.ts";
 import { BEFORE, Hub, PAGE } from "./sessions/hub.ts";
 import { RUN_PAGE, Runs } from "./runs/host.ts";
+import { Launcher, type Host } from "./runs/launch.ts";
+import { claudeSetting } from "./runs/planner.ts";
+import { editorHost } from "./runs/vsterm.ts";
 import * as needs from "./needsView.ts";
 import * as agents from "./agentsView.ts";
 import * as find from "./setup.ts";
@@ -67,6 +70,19 @@ export function activate(context: vscode.ExtensionContext) {
   const hub = new Hub(context);
   const runs = new Runs(context, hub); // a run's page a reload brings back, and New run…
   context.subscriptions.push(runs, vscode.window.registerWebviewPanelSerializer(RUN_PAGE, runs));
+  // Run and what comes after: each step a session in the editor's own terminal, the run's, its card's click that terminal
+  const runHost: Host = { ...editorHost, terminal(o) {
+    const t = editorHost.terminal(o);
+    hub.theirs.add(o.session);
+    const own = vscode.window.terminals.find((x) => (x.creationOptions as vscode.TerminalOptions).env?.GRAPHENE_SESSION === o.session);
+    if (own) hub.terminals.step(o.session, own);
+    return t;
+  } };
+  runs.host = runHost;
+  runs.launcher = new Launcher(runHost, runs.store, runs.store.dir, (r) => runs.changedRun(r), claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude")).line);
+  // ponytail: graphene.runs.claude is read at activation for the steps (the planner reads it each time); a reload takes a new one
+  context.subscriptions.push(runs.launcher);
+  void runs.restore(); // a reload mid-run brings it back
   const strict = () => (vscode.workspace.workspaceFolders ?? []).some((f) => existsSync(path.join(f.uri.fsPath, STORE)));
   let mode = "";
   const setMode = () => {

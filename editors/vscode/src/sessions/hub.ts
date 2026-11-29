@@ -335,7 +335,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     this.adopt(panel, wanted.map((f) => this.found.find((x) => x.file === f)).filter((f): f is Found => f !== undefined));
   }
 
-  private async act(page: Page, m: FromPage) {
+  async act(page: Page, m: FromPage) {
     if (m.type === "ready") return page.refresh(this.lives, true, this.git(page));
     switch (m.act) {
       case "addSession": return this.add(page);
