@@ -89,6 +89,7 @@ const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate:
 const BADGE = 30; // the room over a card for its badge (`badgeOf`), and the layout keeps it clear (layout.ts `above`)
 /** A badge as wide as its card, on one line or two (22 or 36 px), 8 px over its card and 24 px under anything
  *  else: the room the layout keeps over the card, by its words' length at about 6.5 px a character. */
+const ROW_BADGE = 18; // a compact card's badge on a session's or a run's page: one line over it, as wide as it
 const badgeWords = (b: { kind: "ask" | "flag"; text: string }) => (b.kind === "ask" ? `? ${b.text}` : b.text);
 const badgeTall = (words: string) => (words.length * 6.5 + 18 > BOX_W ? 36 : 22);
 const badgeRoom = (b: { kind: "ask" | "flag"; text: string }) => badgeTall(badgeWords(b)) + 8 + 8;
@@ -223,7 +224,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" ? (badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) : canvasCard && rowBadge(s, t) ? { above: ROW_BADGE + 6 } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -1018,7 +1019,8 @@ function away(s: StateX, here: number, awayW: number): { x: number; y: number; w
   const ys = s.tasks.filter((t) => t.leaves && lay!.boxes[t.id]).map((t) => lay!.boxes[t.id]!.y);
   if (!ys.length) return null;
   const y = Math.min(...ys) - AWAY_TOP + 8;
-  return { x: 8, y, w: lay.width - 16, h: lay.height - 8 - y };
+  const inset = canvasCard ? EDGE : 8; // a session's or a run's page: 24 px clear of the window, as its other frames
+  return { x: inset, y, w: lay.width - 2 * inset, h: lay.height - 8 - y };
 }
 
 /** The approval on the line: where an edge crosses into "leaves your machine", a mark that the step past it
@@ -1244,7 +1246,7 @@ function rowTitle(grp: SVGGElement, title: string, max: number) {
  *  lines join at. At its right end only what is news: that its check proves nothing yet, else its attempts as
  *  small marks (four to a line). Nothing else: the hover says the whole line, and a double click opens it. */
 function drawCompact(grp: SVGGElement, c: { title: string; hover: string; mark: Mark; selected: boolean; port?: string; naming?: Draft;
-                                            hollow?: boolean; forks?: readonly ForkX[] }) {
+                                            hollow?: boolean; forks?: readonly ForkX[]; badge?: { kind: "ask" | "flag"; text: string } | null }) {
   if (c.selected) grp.appendChild(el("rect", { class: "ring", x: -5, y: -5, width: ROW_W + 10, height: ROW_H + 10, rx: 14 }));
   grp.appendChild(el("rect", { class: "box", x: 0.5, y: 0.5, width: ROW_W - 1, height: ROW_H - 1, rx: 9.5 })); // on a pixel's middle, as a card's (`frame`)
   mark(grp, c.mark, 19, ROW_H / 2, 9.5);
@@ -1261,6 +1263,13 @@ function drawCompact(grp: SVGGElement, c: { title: string; hover: string; mark: 
   const down = Boolean(lay?.down); // laid downward (a session's or a run's page at 680): in at its top, out at its foot
   grp.appendChild(el("circle", { class: "port in", cx: down ? ROW_W / 2 : 0, cy: down ? 0 : ROW_H / 2, r: 5 }));
   const port = grp.appendChild(el("circle", { class: "port", cx: down ? ROW_W / 2 : ROW_W, cy: down ? ROW_H : ROW_H / 2, r: 5 }));
+  if (c.badge) { // one line over it, as wide as it, ended on a word: what it asks, or its flag; over its in-port, so a line into it ends at the badge
+    const g = grp.appendChild(el("g", { class: `card-badge row ${c.badge.kind}`, transform: `translate(0 ${-ROW_BADGE - 4})` }));
+    g.appendChild(el("rect", { x: 0, y: 0, width: ROW_W, height: ROW_BADGE, rx: 5 }));
+    const text = g.appendChild(el("text", { x: 7, y: 12.5 }));
+    text.textContent = fitWhole(badgeWords(c.badge), ROW_W - 14, (w) => { text.textContent = w; return text.getComputedTextLength() || w.length * 5.8; });
+    g.appendChild(el("title", {}, c.badge.text));
+  }
   if (!c.port) return;
   port.setAttribute("data-port", c.port); // a link is dragged from a row's dot as from a card's
   port.appendChild(el("title", {}, "drag onto another task: it then waits on this one"));
@@ -1358,6 +1367,12 @@ function badgeOf(s: StateX, t: TaskX): { kind: "ask" | "flag"; text: string } | 
   if (s.runInfo && asksYou(t)) return { kind: "ask", text: clickAsks(t) }; // a step that waits for its click: what the click will do
   const flag = t.card?.receipt ? topFlag(t.card.receipt) : "";
   return flag ? { kind: "flag", text: flag } : null;
+}
+
+/** A compact card's badge: its own (`badgeOf`), else a run's open question about it with the default it goes by. */
+function rowBadge(s: StateX, t: TaskX): { kind: "ask" | "flag"; text: string } | null {
+  const q = s.runInfo?.stage === "plan" ? questionOn(s, t.id) : undefined; // as across, a question's badge only while the plan is read
+  return badgeOf(s, t) ?? (q ? { kind: "ask", text: `${q.text}${q.default ? ` · default ${q.default}` : ""}` } : null);
 }
 
 function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }) {
@@ -1533,7 +1548,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   if (level === "compact") {
     // its state's own mark: the tick for a pass that was seen, as its corner wears it whole
     return drawCompact(grp, { title: t.title, hover, mark: cornerMark(t) === "landed" ? "landed" : stateMark(t), selected: t.id === selected,
-                              port: replaying() || t.leaves ? undefined : t.id, hollow: check.box === "hollow", forks: t.forks });
+                              port: replaying() || t.leaves ? undefined : t.id, hollow: check.box === "hollow", forks: t.forks, badge: canvasCard && state ? rowBadge(state, t) : null });
   }
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
   if (canvasCard) return canvasTask(grp, t, fh, down, { badge, check, ran, goal, by, lineIn, hover, acting, asked });
