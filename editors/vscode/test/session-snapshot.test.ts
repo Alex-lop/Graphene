@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
-import { empty, fold } from "../src/sessions/model.ts";
-import { planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
+import { FAN, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
 test("Claude Code: the snapshot is a card a request, in order, with what each wrote and what the last is doing", async () => {
@@ -109,10 +109,16 @@ test("subagents and workflows are a card each, fanning out from the request that
     ["Review the parser", "subagent", "done"], // back, by its own file's last line and its call's result
     ["Review the printer", "subagent", "working"], // launched behind the request, its thread not at its end
     ["release-check", "workflow", "done"], // every agent of its run ended
+    ["lint", "subagent", "done"], // and each of them is a card under it, titled by its first line where no note names it
     ["Thanks. Fix what the parser review found.", "request", "working"],
   ]);
-  const req = s.tasks[0]!.id, parser = by.get("Review the parser")!, printer = by.get("Review the printer")!, flow = by.get("release-check")!, next = s.tasks[4]!.id;
-  assert.deepEqual(s.edges, [[req, parser.id, "needs"], [req, printer.id, "needs"], [req, flow.id, "needs"], [parser.id, next, "needs"], [flow.id, next, "needs"]]);
+  const req = s.tasks[0]!.id, parser = by.get("Review the parser")!, printer = by.get("Review the printer")!, flow = by.get("release-check")!, lint = by.get("lint")!, next = s.tasks[5]!.id;
+  assert.deepEqual(s.edges, [[req, parser.id, "needs"], [req, printer.id, "needs"], [req, flow.id, "needs"], [flow.id, lint.id, "needs"], [parser.id, next, "needs"], [flow.id, next, "needs"]]);
+  assert.deepEqual([lint.card!.side, lint.card!.sent!.prompt, lint.card!.sent!.by, lint.card!.sent!.file.endsWith("wf_abc-123/agent-ccc333.jsonl")], ["ccc333", "lint", flow.id, true]);
+  // what each agent was sent, whole, and what it returned: the parser's from its call, the printer's still out
+  assert.deepEqual([parser.card!.sent!.prompt, parser.card!.sent!.by, parser.card!.sent!.type, parser.card!.sent!.returned], ["Read parser.py and list what is wrong.", req, "general-purpose", "The parser drops the last token."]);
+  assert.deepEqual([printer.card!.sent!.background, printer.card!.sent!.returned], [true, ""]);
+  assert.deepEqual([s.tasks[0]!.card!.sent!.prompt, s.tasks[0]!.card!.sent!.by], ["Review the parser and the printer, each on its own, then run the release workflow.", ""]); // a request: the person's own words
   assert.equal(parser.card!.side, "aaa111"); // its own transcript is its terminal view
   assert.equal(printer.card!.side, "bbb222");
   assert.equal(parser.agent, "general-purpose");
@@ -167,6 +173,7 @@ test("the preview's fixtures are these sessions' own snapshots (UPDATE=1 writes 
   for (const [name, files] of drawn) {
     const s = snapshot(await Promise.all(files.map((f) => read(f))), when);
     for (const x of s.sessions!) x.file = x.file.slice(FIX.length); // where the repository is checked out is not the fixture's
+    for (const t of s.tasks) if (t.card?.sent) t.card.sent.file = t.card.sent.file.slice(FIX.length);
     const file = path.join(FIX, "..", `${name}.json`), text = `${JSON.stringify(s, null, 1)}\n`;
     if (process.env.UPDATE) writeFileSync(file, text);
     assert.equal(readFileSync(file, "utf8"), text, `${name}.json is not what the reader draws now: UPDATE=1 node --test test/sessions.test.ts`);
@@ -230,4 +237,83 @@ test("a title is the first line that says something, without its markup, cut at 
   assert.equal(titleOf("```python\n---\n"), ""); // a code fence's line is not words
   assert.equal(titleOf("`slug()` now collapses dashes."), "`slug()` now collapses dashes."); // code in a sentence keeps its marks
   assert.ok(titleOf("word ".repeat(40)).length <= 72);
+});
+
+/** A session with one request and the given agents launched from it, each its own thread. */
+function launch(n: number, at0 = "2026-11-24T10:00:00.000Z") {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: at0, text: "fan out", side: "" });
+  for (let i = 1; i <= n; i++) {
+    fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: `c${i}`, name: "Agent", input: { description: `Agent ${i}`, prompt: `Do part ${i}.\n`, subagent_type: "general-purpose", model: "sonnet" }, side: "" });
+    fold(m, { k: "result", at: "2026-11-24T10:00:01.500Z", id: `c${i}`, error: false, out: "launched", err: "", interrupted: false, exit: 0, more: { isAsync: true, status: "async_launched", agentId: `g${i}`, resolvedModel: "claude-sonnet-5-5" } });
+    fold(m, { k: "ask", at: "2026-11-24T10:00:02.000Z", text: `Do part ${i}.\n`, side: `g${i}` });
+    fold(m, { k: "tool", at: "2026-11-24T10:00:03.000Z", id: `b${i}`, name: "Bash", input: { command: "make" }, side: `g${i}` });
+  }
+  fold(m, { k: "end", at: "2026-11-24T10:00:04.000Z", side: "" });
+  return m;
+}
+const meta = (o: Partial<AgentMeta>): AgentMeta => ({ type: "general-purpose", description: "", model: "", effort: "", background: true, finished: false, parent: "", call: "", ...o });
+const late = at("2026-11-24T12:00:00.000Z"); // two hours on: the session idle
+
+test("a finished agent is done in an idle session, and its status line is its last words", () => {
+  const m = launch(2);
+  m.sides.get("g1")!.meta = meta({ finished: true });
+  fold(m, { k: "say", at: "2026-11-24T10:00:05.000Z", text: "Part 1 is done; the build passes.", side: "g1", model: "claude-sonnet-5-5" });
+  const s = snapshot([m], late), [one, two] = s.tasks.slice(1);
+  assert.deepEqual([one!.state, one!.card!.says, one!.note, one!.card!.sent!.returned], ["done", "done", "Part 1 is done; the build passes.", "Part 1 is done; the build passes."]);
+  assert.deepEqual([two!.state, two!.card!.says], ["waiting", "not finished, quiet"]); // neither finished nor writing: said so, not "idle"
+});
+
+test("an agent that handed back is done, and what it handed back is returned whole", () => {
+  const m = launch(1), report = `## Part 1\n\n${"line\n".repeat(2000)}`;
+  fold(m, { k: "tool", at: "2026-11-24T10:00:06.000Z", id: "h1", name: "SubagentHandback", input: { message: report }, side: "g1" });
+  const t = snapshot([m], late).tasks[1]!;
+  assert.deepEqual([t.state, t.note, t.card!.sent!.returned === report], ["done", "Part 1", true]);
+  assert.deepEqual([t.title, t.agent, t.model, t.card!.sent!.prompt, t.card!.sent!.model], ["Agent 1", "general-purpose", "claude-sonnet-5-5", "Do part 1.\n", "claude-sonnet-5-5"]); // the resolved model
+});
+
+test("an agent whose own file is being written is working, though its session is idle", () => {
+  const m = launch(1);
+  m.sides.get("g1")!.touched = late - 5000;
+  const s = snapshot([m], late);
+  assert.equal(s.sessions![0]!.status, "idle");
+  assert.deepEqual([s.tasks[1]!.state, s.tasks[1]!.card!.says], ["running", "working"]);
+});
+
+test("an agent launched while a task was in progress is a card under that task", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "build it", side: "" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "w", name: "TodoWrite", input: { todos: [{ content: "Write it", status: "completed" }, { content: "Test it", status: "in_progress" }] }, side: "" });
+  fold(m, { k: "tool", at: "2026-11-24T10:00:02.000Z", id: "c1", name: "Agent", input: { description: "Run the tests", prompt: "pytest" }, side: "" });
+  fold(m, { k: "result", at: "2026-11-24T10:00:09.000Z", id: "c1", error: false, out: "12 passed", err: "", interrupted: false, exit: 0, more: { status: "completed", agentId: "t1" } });
+  const s = snapshot([m], at("2026-11-24T10:00:10.000Z"));
+  const task = s.tasks.find((t) => t.title === "Test it")!, sub = s.tasks.find((t) => t.title === "Run the tests")!;
+  assert.ok(sub, "a request with a task list still draws its agents");
+  assert.deepEqual([s.edges.some(([a, b]) => a === task.id && b === sub.id), sub.card!.sent!.by, sub.state], [true, task.id, "done"]);
+});
+
+test("an agent of a request folded into the earlier ones is a card under that card", () => {
+  const m = launch(1);
+  for (let i = 2; i <= 10; i++) fold(m, { k: "ask", at: `2026-11-24T10:${String(i).padStart(2, "0")}:00.000Z`, text: `request ${i}`, side: "" });
+  const s = snapshot([m], late), earlier = s.tasks[0]!, sub = s.tasks.find((t) => t.title === "Agent 1")!;
+  assert.deepEqual([earlier.title, sub.card!.sent!.by, s.edges.some(([a, b]) => a === earlier.id && b === sub.id)], ["2 earlier requests", earlier.id, true]);
+});
+
+test("more agents than a card fans out to fold into one that says how many and names them; none is lost", () => {
+  const m = launch(FAN + 3), s = snapshot([m], late);
+  const subs = s.tasks.filter((t) => t.card!.kind === "subagent");
+  assert.equal(subs.length, FAN + 1);
+  assert.deepEqual([subs.at(-1)!.title, subs.at(-1)!.full.split("\n")], ["3 more agents", [`Agent ${FAN + 1}`, `Agent ${FAN + 2}`, `Agent ${FAN + 3}`]]);
+  assert.ok(s.edges.every(([a, b]) => s.tasks.some((t) => t.id === a) && s.tasks.some((t) => t.id === b))); // no line to a card not drawn
+  assert.equal(snapshot([launch(FAN + 1)], late).tasks.at(-1)!.title, "1 more agent");
+});
+
+test("an agent of an agent is a card under the agent that launched it; one whose launch is nowhere, under its request", () => {
+  const m = launch(1);
+  fold(m, { k: "ask", at: "2026-11-24T10:00:03.000Z", text: "Check one file.", side: "n1" });
+  m.sides.get("n1")!.meta = meta({ description: "Check a file", parent: "g1", finished: true });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:03.500Z", text: "Who launched me?", side: "o1" });
+  const s = snapshot([m], late), parent = s.tasks.find((t) => t.title === "Agent 1")!, child = s.tasks.find((t) => t.title === "Check a file")!, lone = s.tasks.find((t) => t.title === "Who launched me?")!;
+  assert.deepEqual([child.card!.sent!.by, child.card!.sent!.prompt, child.state, child.card!.side], [parent.id, "Check one file.", "done", "n1"]);
+  assert.equal(lone.card!.sent!.by, s.tasks[0]!.id);
 });

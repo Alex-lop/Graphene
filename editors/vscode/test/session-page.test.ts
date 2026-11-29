@@ -60,7 +60,7 @@ test("a session's card that is over wears no tick of its own, and its tile says 
   // over is over: a dot in the legend, nothing on the card's corner. The tick is its foot's, for a test seen to pass
   assert.deepEqual([stateMark(by("Review the parser and")), cornerMark(by("Review the parser and"))], ["over", ""]);
   assert.deepEqual([stateMark(by("Review the printer")), cornerMark(by("Review the printer"))], ["working", "working"]);
-  assert.deepEqual(legend(s.tasks), [["working", "working", 2], ["over", "done", 3]]);
+  assert.deepEqual(legend(s.tasks), [["working", "working", 2], ["over", "done", 4]]); // the workflow's agent is a card of its own
   assert.deepEqual(stateMark(fixture("running").tasks.find((t) => t.state === "done")!), "landed"); // a plan's task that landed still wears its tick
   // who: the session's agent on a request, S on a subagent, W on a workflow
   assert.deepEqual(who(by("Review the parser and"), ""), { kind: "claude", mark: "C", label: "Claude Code" });

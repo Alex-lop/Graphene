@@ -139,7 +139,17 @@
      "tests": "passed",
      "flags": []
     },
-    "sent": null,
+    "sent": {
+     "prompt": "Fix the word counter: two spaces in a row count as a word.\nAdd a test for it.",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:01.000Z",
+     "returned": "Fixed, and both tests pass.",
+     "file": "requests.jsonl"
+    },
     "usage": null,
     "usd": null,
     "began": "",
@@ -204,7 +214,17 @@
      "tests": "none",
      "flags": []
     },
-    "sent": null,
+    "sent": {
+     "prompt": "/review the counter",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:21.000Z",
+     "returned": "",
+     "file": "requests.jsonl"
+    },
     "usage": null,
     "usd": null,
     "began": "",
@@ -269,7 +289,17 @@
      "tests": "none",
      "flags": []
     },
-    "sent": null,
+    "sent": {
+     "prompt": "Now make it count hyphenated words as one.",
+     "type": "",
+     "model": "claude-haiku-5-5",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:30.000Z",
+     "returned": "",
+     "file": "requests.jsonl"
+    },
     "usage": null,
     "usd": null,
     "began": "",
@@ -349,7 +379,17 @@
      "tests": "none",
      "flags": []
     },
-    "sent": null,
+    "sent": {
+     "prompt": "Add CSV export, with a test, and update the README.",
+     "type": "",
+     "model": "",
+     "effort": "",
+     "background": false,
+     "by": "",
+     "at": "2026-11-24T10:00:01.000Z",
+     "returned": "",
+     "file": "tasks.jsonl"
+    },
     "usage": null,
     "usd": null,
     "began": "",

@@ -6,9 +6,9 @@
 // Pure: sessions in, a snapshot out.
 import * as path from "node:path";
 import { cutWhole } from "../graph/marks.ts";
-import { parseState, type Card, type GitFacts, type Receipt, type SessionInfo, type State, type Word } from "../state.ts";
+import { parseState, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Word } from "../state.ts";
 import { COMMAND, str, SUBAGENT, WORKFLOW, WRITES, type Raw } from "./events.ts";
-import { sidesOf, subOver, type Call, type Model, type Sub, type Turn } from "./model.ts";
+import { sidesOf, subOver, type Call, type Model, type Side, type Todo, type Turn } from "./model.ts";
 import { receipt, shared } from "./receipt.ts";
 
 export type Status = SessionInfo["status"];
@@ -24,6 +24,8 @@ export const QUIET = 120_000, OUT = 30 * 60_000;
 const ASKS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
 /** The requests drawn as cards, the newest: the ones before them are one card, `12 earlier requests`. */
 export const SHOWN = 8;
+/** The agents drawn under one card: past these, the rest are one card that says how many and names them. */
+export const FAN = 8;
 
 const ms = (iso: string): number => { const t = Date.parse(iso); return Number.isFinite(t) ? t : 0; };
 
@@ -109,7 +111,8 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     st === "working" ? { state: "running", needs_you: false, says: "working" }
       : st === "needs you" ? { state: "running", needs_you: true, says: "needs you" } : { state: "waiting", needs_you: false, says: "idle" };
   const base = (k: string, title: string, full: string, kind: Card["kind"], side = ""): RawTask => ({
-    id: id(k), title, full, parent: band, agent: who, model: m.model, scope: [], needs: [], check: null, card: { session: m.id, kind, says: "", side, receipt: null },
+    id: id(k), title, full, parent: band, agent: who, model: m.model, scope: [], needs: [], check: null,
+    card: { session: m.id, kind, says: "", side, receipt: null, sent: null, usage: null, usd: null, began: "", ended: "" },
   });
   /** What a card did, after the fact: its receipt, and the files of it for the card's chip. */
   const did = (t: RawTask, calls: readonly Call[]) => {
@@ -125,16 +128,97 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
   };
   const tasks: RawTask[] = [], edges: Drawn["edges"] = [];
 
-  // a card a request, the newest `SHOWN`. What the agent wrote for itself in a request is drawn after it, the first
-  // of these that it has: its task list, a card a task in the list's order; the plan it put to the person, a card
-  // a step; the subagents and workflows it launched, a card each, fanning out from the request
+  // every agent the session launched is a card under the card that launched it: the task in progress then, else
+  // the request; a workflow's agents under the workflow's. An agent whose launch is not in the file (an agent of an
+  // agent, a call cut off by a compaction) goes under its parent agent, else the request it ran in. More than `FAN`
+  // under one card and the rest fold into one: folded, never lost
+  interface Kid { task: RawTask; over: boolean; kids: Kid[] }
   const turns = m.turns.filter((t) => t.text || t.calls.length), shown = turns.slice(-SHOWN), before = turns.slice(0, -SHOWN);
+  const claimed = new Set(m.subs.flatMap((s) => sidesOf(m, s)).map((x) => x.id));
+  const nested = new Map<string, Side[]>(), loose = new Map<number, Side[]>();
+  const push = <K, V>(map: Map<K, V[]>, k: K, v: V) => { const l = map.get(k); if (l) l.push(v); else map.set(k, [v]); };
+  for (const x of [...m.sides.values()].filter((x) => !claimed.has(x.id)).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))) {
+    const parent = x.meta?.parent;
+    if (parent && parent !== x.id && m.sides.has(parent)) push(nested, parent, x);
+    else push(loose, (turns.filter((t) => !x.first || t.at <= x.first).at(-1) ?? turns[0])?.n ?? 0, x);
+  }
+  const writing = (x: Side) => { const q = now - Math.max(ms(x.last), x.touched); return q < QUIET || (q < OUT && x.calls.some((c) => !c.done)); };
+  // an agent is done by its own file: its handback, its note, its call's answer. Not over, its own file being written
+  // says it works whatever the session says; neither says so plainly
+  const agentSays = (sides: readonly Side[], over: boolean, failed: boolean): { state: Word; needs_you?: boolean; says: string } =>
+    failed ? { state: "came back", says: "failed" } : over ? { state: "done", says: "done" }
+      : sides.length ? (sides.some(writing) ? { state: "running", says: "working" } : { state: "waiting", says: "not finished, quiet" }) : under();
+  const modelOf = (x: Side | undefined, call: Call | null) => str(call?.more.resolvedModel) || x?.model || x?.meta?.model || str(call?.input.model);
+  /** One agent's card. `call`: the call that launched it, where the file has it. */
+  const agent = (k: string, title: string, x: Side | undefined, call: Call | null, by: string, over: boolean, failed: boolean, type: string): Kid => {
+    const calls = x?.calls ?? [], returned = x?.returned || x?.said.at(-1) || (call?.done && call.more.isAsync !== true ? call.out : "");
+    const sent: Sent = { prompt: str(call?.input.prompt) || x?.prompt || "", type, model: modelOf(x, call), effort: x?.meta?.effort || str(call?.input.effort),
+                         background: x?.meta?.background === true || call?.more.isAsync === true, by, at: call?.at || x?.first || "", returned: over ? returned : "", file: x?.file ?? "" };
+    const t = did(base(k, titleOf(title) || "subagent", sent.prompt || title, "subagent", x?.id ?? ""), calls);
+    Object.assign(t, { agent: type || "subagent", model: sent.model, tail: tailOf(calls, m.cwd), note: (over && titleOf(returned, 160)) || line(calls, x?.said ?? [], over, m.cwd) });
+    (t.card as Card).sent = sent;
+    say(t, agentSays(x ? [x] : [], over, failed));
+    const kids = (x && nested.get(x.id)) ?? [];
+    return { task: t, over, kids: kids.map((y, i) => loner(`${k}a${i + 1}`, y, t.id as string)) };
+  };
+  /** An agent whose launch is not in the file: what its own file and note say. */
+  const loner = (k: string, x: Side, by: string): Kid =>
+    agent(k, x.meta?.description || x.prompt, x, x.call ? m.calls.get(x.call) ?? null : null, by, x.ended || x.meta?.finished === true, false, x.meta?.type || "subagent");
+  /** What a request (or a task of its) launched, as cards. */
+  const launched = (t: Turn, card: string, todos: ReadonlyMap<Todo, string>, over: boolean): [string, Kid][] => {
+    const out: [string, Kid][] = [];
+    m.subs.filter((s) => s.turn === t.n).forEach((s, i) => {
+      const by = (s.todo && todos.get(s.todo)) || card, k = `r${t.n}s${i + 1}`, sides = sidesOf(m, s);
+      const done = m.agent === "codex" ? over : subOver(m, s), failed = s.call.done && s.call.error;
+      if (s.kind === "subagent") {
+        const x = sides[0];
+        return void out.push([by, agent(k, s.title || x?.meta?.description || "", x, s.call, by, done, failed, s.type || x?.meta?.type || "")]);
+      }
+      // a workflow: its card, and its agents fanning out from it, each titled by its label
+      const w = did(base(k, titleOf(s.title) || "workflow", s.title, "workflow"), sides.flatMap((x) => x.calls));
+      Object.assign(w, { agent: "workflow", model: "", tail: tailOf(sides.flatMap((x) => x.calls), m.cwd), note: line(sides.flatMap((x) => x.calls), sides.at(-1)?.said ?? [], done, m.cwd) });
+      say(w, agentSays(sides, done, failed));
+      const kids = sides.map((x, j) => agent(`${k}a${j + 1}`, x.meta?.description || x.prompt, x, null, w.id as string, done || x.ended || x.meta?.finished === true, false, x.meta?.type || "workflow agent"));
+      out.push([by, { task: w, over: done, kids }]);
+    });
+    (loose.get(t.n) ?? []).forEach((x, i) => out.push([card, loner(`r${t.n}o${i + 1}`, x, card)]));
+    return out;
+  };
+  /** Cards under a card, in order; past `FAN`, the ones with no agents of their own fold into one. */
+  const emit = (parent: string, list: readonly Kid[]) => {
+    const leaves = list.filter((k) => !k.kids.length), room = Math.max(0, FAN - (list.length - leaves.length));
+    const folded = list.length > FAN ? leaves.slice(room) : [];
+    for (const k of list) {
+      if (folded.includes(k)) continue;
+      tasks.push(k.task);
+      edges.push([parent, k.task.id, "needs"]);
+      emit(k.task.id, k.kids);
+    }
+    if (!folded.length) return;
+    const f = base(`${parent.slice(key.length + 1)}m`, `${folded.length} more agent${folded.length > 1 ? "s" : ""}`, folded.map((k) => k.task.title as string).join("\n"), "subagent");
+    did(f, []);
+    Object.assign(f, { agent: "subagent", tail: [], note: "" });
+    const states = folded.map((k) => k.task.state);
+    say(f, states.includes("running") ? { state: "running", says: "working" } : states.every((x) => x === "done") ? { state: "done", says: "done" } : { state: "waiting", says: "not finished" });
+    tasks.push(f);
+    edges.push([parent, f.id, "needs"]);
+  };
+  const group = (pairs: readonly [string, Kid][]) => {
+    const by = new Map<string, Kid[]>();
+    for (const [p, k] of pairs) push(by, p, k);
+    for (const [p, l] of by) emit(p, l);
+  };
+
+  // a card a request, the newest `SHOWN`. What the agent wrote for itself in a request is drawn after it: its task
+  // list, a card a task in the list's order; else the plan it put to the person, a card a step. Its agents fan out
+  // from the card that launched them
   let prev: string[] = [];
   if (before.length) {
     const calls = before.flatMap((t) => t.calls);
     const c = base("earlier", `${before.length} earlier request${before.length > 1 ? "s" : ""}`, before.map((t) => titleOf(t.text)).filter(Boolean).join("\n"), "earlier");
     Object.assign(did(c, calls), { tail: [], note: titleOf(before[0]!.text, 160) });
     tasks.push(say(c, { state: "done", says: "done" }));
+    group(before.flatMap((t) => launched(t, c.id, new Map(), true)));
     prev = [c.id];
   }
   const last = turns.at(-1);
@@ -142,12 +226,14 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     const over = t !== last || t.ended;
     const c = base(`r${t.n}`, titleOf(t.text) || "continued", t.text, "request");
     Object.assign(did(c, t.calls), { tail: tailOf(t.calls, m.cwd), note: line(t.calls, t.said, over, m.cwd) });
+    (c.card as Card).sent = { prompt: t.text, type: "", model: m.model, effort: "", background: false, by: "", at: t.at, returned: over ? t.said.at(-1) ?? "" : "", file: m.file };
     tasks.push(say(c, over ? { state: "done", says: t.stopped ? "interrupted" : "done" } : under()));
     for (const p of prev) edges.push([p, c.id, "needs"]);
     prev = [c.id];
-    const steps = t.todos.length ? [] : planSteps(t.plan);
+    const steps = t.todos.length ? [] : planSteps(t.plan), todos = new Map<Todo, string>();
     for (const todo of t.todos) {
       const d = base(`r${t.n}t${todo.id}`, titleOf(todo.title), todo.title, "task"), now_ = todo.state === "in_progress";
+      todos.set(todo, d.id);
       Object.assign(did(d, todo.calls), { tail: tailOf(todo.calls, m.cwd), note: now_ ? line(todo.calls, [todo.doing], over, m.cwd) : "" });
       if (todo.state === "pending" && !todo.calls.length) (d.card as Card).receipt = null; // not started: nothing happened to give a receipt of
       // a task left in progress by a request that is over was not finished: the list says so, and so does its card
@@ -162,32 +248,13 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
       edges.push([prev[0]!, d.id, "needs"]);
       prev = [d.id];
     });
-    if (t.todos.length || steps.length) continue;
-    const subs = m.subs.filter((s) => s.turn === t.n), after: string[] = [];
-    subs.forEach((s, i) => {
-      const d = sub(m, s, `r${t.n}s${i + 1}`, base, over);
-      tasks.push(say(d.task, d.over ? { state: s.call.error ? "came back" : "done", says: s.call.error ? "failed" : "done" } : under()));
-      edges.push([c.id, d.task.id, "needs"]);
-      if (d.over) after.push(d.task.id);
-    });
-    // the next request follows what was over before it: the subagents that ended, else the request itself
+    const kids = launched(t, c.id, todos, over);
+    group(kids);
+    // the next request follows what was over before it: the request's own agents that ended, else the request itself
+    const after = t.todos.length || steps.length ? [] : kids.filter(([p, k]) => p === c.id && k.over && tasks.includes(k.task)).map(([, k]) => k.task.id as string);
     if (after.length) prev = after;
   }
   return { tasks, edges };
-}
-
-/** A subagent's or a workflow's card: its title as the agent named it, what its own thread did. Codex's file says a
- *  subagent's launch and never its end: it is over with the request that launched it. */
-function sub(m: Model, s: Sub, k: string, base: (k: string, title: string, full: string, kind: Card["kind"], side?: string) => RawTask, turnOver: boolean): { task: RawTask; over: boolean } {
-  const sides = sidesOf(m, s), calls = sides.flatMap((x) => x.calls), said = sides.at(-1)?.said ?? [];
-  const over = m.agent === "codex" ? turnOver : subOver(m, s);
-  const title = titleOf(s.title) || (s.kind === "workflow" ? "workflow" : "subagent");
-  const task = base(k, title, str(s.call.input.prompt) || s.title, s.kind, s.kind === "subagent" ? sides[0]?.id ?? "" : "");
-  const r = receipt(calls, m.cwd);
-  (task.card as Card).receipt = r;
-  Object.assign(task, { agent: s.kind === "workflow" ? "workflow" : s.type || "subagent", model: str(s.call.more.resolvedModel) || str(s.call.input.model),
-                        changed: r.changed.map((c) => c.file), tail: tailOf(calls, m.cwd), note: line(calls, said, over, m.cwd) });
-  return { task, over };
 }
 
 /** What Home and a page's band say of a session. */
