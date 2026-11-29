@@ -102,7 +102,8 @@ export type FlagKind = "push" | "pull request" | "delete" | "force" | "hard rese
   | "outside the folder";
 export interface Flag { kind: FlagKind; line: string; note: string; guess: boolean }
 export type Tests = "passed" | "failed" | "none" | "unseen";
-export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; flags: Flag[] }
+/** `wrote`: commands that change files with no tool call to show which (`git cherry-pick`, `sed -i`), when any ran. */
+export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; flags: Flag[]; wrote?: string[] }
 
 /** What git says of a session's folder since the session was first seen. `noted`: its HEAD and dirty files were
  *  noted then (a session Graphene did not see begin has no such note, and nothing is claimed of it). `compared`:
@@ -398,6 +399,7 @@ function parseReceipt(v: unknown): Receipt | null {
     tests: one(r.tests, ["passed", "failed", "none", "unseen"] as const, "none"),
     // a kind this build does not know is not a flag it can word: left out, never guessed at
     flags: ranked(list(r.flags).filter((f) => FLAGS.includes(f.kind as FlagKind)).map((f) => ({ kind: f.kind as FlagKind, line: str(f.line), note: str(f.note), guess: bool(f.guess) }))),
+    ...(strs(r.wrote).length ? { wrote: strs(r.wrote) } : {}),
   };
 }
 

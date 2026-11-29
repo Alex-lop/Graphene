@@ -241,6 +241,8 @@ export const isTest = (file: string): boolean =>
 /** git's own options before its subcommand (`-C dir`, `-c k=v`, `--git-dir=…`) taken off: `git -C sub push` is a push. */
 const git = (t: string): string => t.replace(/^git\s+((-C|-c|--git-dir|--work-tree|--namespace)(=\S+|\s+\S+)\s+|--\S+\s+|-[pP]\s+)*/, "git ");
 const FORCE = /\s(--force(-with-lease)?(=\S+)?|-f|--no-verify)(\s|$)/, DRY = /\s(--dry-run|-n)(\s|$)/;
+/** A command that changes files with no tool call to say which: work landed by git, a patch, an edit in place. */
+const WRITER = /^(git (cherry-pick|am|apply|merge|rebase|pull|revert|stash (pop|apply))\b|patch(\s|$)|(sed|perl)\s+(.*\s)?(-[a-zA-Z]*i|--in-place)\b)/;
 
 /** What of a simple command is worth a second look, named as what was run: `git push`, never "it pushed". */
 function flagsOf(text: string): { kind: FlagKind; ran: string }[] {
@@ -311,7 +313,7 @@ const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The receipt of a card's calls, in the order they were made: by their time, since a subagent's file is read
  *  after its session's and its calls are not later for that. */
 export function receipt(calls: readonly Call[], cwd: string): Receipt {
-  const changed = new Map<string, Changed>(), runs = new Map<string, Check & { dir: string; scope: ReturnType<typeof scope> }>(), flags: Flag[] = [];
+  const changed = new Map<string, Changed>(), runs = new Map<string, Check & { dir: string; scope: ReturnType<typeof scope> }>(), flags: Flag[] = [], wrote = new Set<string>();
   const flag = (f: Flag) => { if (!flags.some((x) => x.kind === f.kind && x.line === f.line)) flags.push(f); };
   const failing = new Map<string, string>(); // a test tool whose last run failed -> that run's output, until that tool passes
   // where the session's commands run, as far as its own `cd`s say: the same command in another folder is another run.
@@ -352,6 +354,7 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
       const to = /^cd\s+("[^"]*"|'[^']*'|\S+)\s*$/.exec(b.text)?.[1]?.replace(/^["']|["']$/g, "");
       if (to !== undefined && ran) dir = to === "-" ? `${dir}/-` : at(to, dir);
       if (!c.side) home = dir;
+      if (ran && WRITER.test(git(unquoted(b.text))) && !DRY.test(b.text) && !/\s--(check|abort)\b/.test(b.text)) wrote.add(p.text);
       if (ran) {
         // the line exited 0 and this command had to succeed for it to: it is not after an `||`, and from it to the
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran
@@ -379,7 +382,7 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
   // every command's last run has its say: a pass of one does not clear another's failure, and a run that ran no
   // test is not a test that ran
   const checks = [...runs.values()].map(({ dir: _, scope: __, ...x }): Check => x), tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
-  return { changed: [...changed.values()], checks, flags: ranked(flags),
+  return { changed: [...changed.values()], checks, flags: ranked(flags), ...(wrote.size ? { wrote: [...wrote] } : {}),
            tests: !tests.length ? "none" : tests.some((x) => x.verdict === "failed") ? "failed" : tests.every((x) => x.verdict === "passed") ? "passed" : "unseen" };
 }
 

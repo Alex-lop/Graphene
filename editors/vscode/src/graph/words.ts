@@ -395,9 +395,10 @@ export function sessionLine(t: Pick<TaskX, "card" | "state" | "idle" | "note">, 
   return cut([head, t.note].filter(Boolean).join(" · "), max);
 }
 
-/** A file of prose, not code: a card that wrote only these (or nothing) changed no code. */
+/** A file of prose, not code: a card that wrote only these (or nothing), and ran no command that writes files
+ *  unseen (`git cherry-pick`, `sed -i`), changed no code. */
 const PROSE = /\.(md|mdx|markdown|txt|rst|adoc)$/i;
-export const changedCode = (r: Pick<Receipt, "changed">): boolean => r.changed.some((c) => !PROSE.test(c.file));
+export const changedCode = (r: Pick<Receipt, "changed" | "wrote">): boolean => Boolean(r.wrote?.length) || r.changed.some((c) => !PROSE.test(c.file));
 
 /** A receipt's tests in a few words, for a card's foot and a page's header: `unittest passed`, `pytest failed`,
  *  `ran no tests`, `pytest ran, result not seen`. Each tool that ran is named with its own last verdict's word. A card

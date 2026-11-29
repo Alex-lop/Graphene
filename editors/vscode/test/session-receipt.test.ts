@@ -30,6 +30,12 @@ test("the files it changed: created, edited, deleted, each once, from the sessio
   const say = (...files: string[]) => testsLine(receipt(files.map((f) => edit(f)), CWD));
   assert.deepEqual([say(), say("README.md", "docs/guide.mdx", "notes.txt", "CHANGES.rst"), say("README.md", "src/a.py"), say("Makefile"), say("/elsewhere/x.ts")],
                    ["", "", "ran no tests", "ran no tests", "ran no tests"]);
+  // a command that lands work or edits in place changed code no tool call shows: a card that ran it and no test says so
+  const ran = (...lines: string[]) => testsLine(receipt(lines.map((l) => sh(l)), CWD));
+  assert.deepEqual(["git cherry-pick abc123", "git -C ../clone am < x.patch", "git apply x.diff", "git merge agent-1", "sed -i '' 's/a/b/' src/a.py", "perl -pi -e 's/a/b/' x.pl", "patch -p1 < x.diff"].map((l) => ran(l)),
+                   Array(7).fill("ran no tests"));
+  assert.deepEqual([ran("git status", "git log --oneline"), ran("git apply --check x.diff"), ran("git merge --abort"), ran("sed -n 1,5p src/a.py")], ["", "", "", ""]); // a look, a rehearsal, an undo
+  assert.deepEqual(receipt([sh("git cherry-pick abc123")], CWD).wrote, ["git cherry-pick abc123"]);
 });
 
 test("three honest states for tests, and a fourth it does not hide; the last run of each tool decides", () => {
