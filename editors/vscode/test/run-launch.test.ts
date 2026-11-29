@@ -259,6 +259,17 @@ test("Resume on a step whose check failed is its open terminal, never typed into
   assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checkLine], ["done", "found"]);
 });
 
+test("Retry on a step whose check failed tells the new session that check and its line, after the old one's last words", async () => {
+  const folder = tmp("retry-check");
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "echo 'FAILED (failures=1)'; exit 1" })]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop", { last_assistant_message: "Done: the tests pass." });
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  r = await l.retry(r, "s1");
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.match(prompt, /ended with these words:\nDone: the tests pass\.\n\nThen its check, echo 'FAILED \(failures=1\)'; exit 1, failed: FAILED \(failures=1\)\n/);
+});
+
 test("Stop ends each working step's Claude Code before its terminal closes, and the step is stopped", async () => {
   const folder = repo();
   const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);

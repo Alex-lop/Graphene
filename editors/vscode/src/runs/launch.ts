@@ -229,12 +229,15 @@ export class Launcher {
     return this.tick(run.id);
   }
 
-  /** A new session for a step that failed or stopped, the old one's last words in its prompt. Its old terminal
-   *  closes. Any other step: nothing happens. */
+  /** A new session for a step that failed or stopped, the old one's last words in its prompt, and its check's line
+   *  when that is what failed it (its last words say it was done, as a rule). Its old terminal closes. Any other
+   *  step: nothing happens. */
   async retry(run: Run, stepId: string): Promise<Run> {
     const { run: now, step } = await this.find(run, stepId);
     if (step.state !== "failed" && step.state !== "stopped") return now;
-    const words = (step.session && lastWords(await this.events(run), step.session)) || step.checkLine || step.why;
+    const said = step.session ? lastWords(await this.events(run), step.session) : "";
+    const check = step.checked === "failed" ? `Then its check, ${step.check}, failed: ${step.checkLine || "it exited non-zero"}` : "";
+    const words = [said, check].filter(Boolean).join("\n\n") || step.why;
     if (step.session) terminalOf(this.host, step)?.dispose();
     await this.launch(now, step, words);
     return this.tick(run.id);
