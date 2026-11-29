@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
-import { FAN, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { FAN, info, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
 import { cursorLine } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
@@ -384,4 +384,11 @@ test("Cursor: a turn that ended in an error (an abort, the provider's, the conne
    '{"type":"turn_ended","status":"error","error":"made-up words"}'].flatMap(cursorLine).forEach((e) => fold(m, e));
   assert.equal(m.turns[0]!.stopped, true);
   assert.equal(snapshot([m], 0).tasks[0]!.card!.says, "interrupted");
+});
+
+test("Cursor: a session is last heard of at its file's last write, a request with no stamp too", () => {
+  const m = empty("cursor", "x"), written = at("2026-11-24T18:00:00.000Z");
+  cursorLine('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}').forEach((e) => fold(m, e));
+  m.touched = written;
+  assert.equal(info(m, "idle").last, "2026-11-24T18:00:00.000Z");
 });

@@ -292,6 +292,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       }
       this.glanced.set(f.file, g);
     }
+    g.model.touched = f.mtime; // its file's last write, as a page's has it: the only clock a Cursor session has past its request
     return g.model;
   }
 

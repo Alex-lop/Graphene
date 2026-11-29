@@ -391,7 +391,9 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
 /** What Home and a page's band say of a session. */
 export function info(m: Model, st: Status, open = false, git: GitFacts | null = null): SessionInfo {
   const first = m.turns.find((t) => t.text)?.text ?? "";
-  return { id: m.id, agent: m.agent, title: m.title || titleOf(first) || "a session with no request yet", status: st, cwd: m.cwd, branch: m.branch, file: m.file, last: m.last,
+  return { id: m.id, agent: m.agent, title: m.title || titleOf(first) || "a session with no request yet", status: st, cwd: m.cwd, branch: m.branch, file: m.file,
+           // Cursor stamps only a request: when it was last heard of is its file's last write
+           last: m.agent === "cursor" && m.touched ? new Date(m.touched).toISOString() : m.last,
            requests: m.turns.filter((t) => t.text).length, error: m.error, open,
            // the session as a whole: every call of its own thread and of its subagents', in the order they were made
            receipt: receipt([...m.calls.values()], m.cwd), git };
