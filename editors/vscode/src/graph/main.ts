@@ -2076,9 +2076,9 @@ function applyZoom() {
   labelsWhole();
 }
 
-/** Where the page placed itself (not after a person's own pan or zoom), a region's label is not shown half under the
- *  zoom's buttons, the legend or the minimap (`labelOff`). Measured in the plan's own units through the zoom, so a
- *  glide under way does not mislead it. */
+/** On a session's or a run's page, where it placed itself (not after a person's own pan or zoom), a region's label is
+ *  not shown half under the zoom's buttons, the legend or the minimap (`labelOff`). Measured in the plan's own units
+ *  through the zoom, so a glide under way does not mislead it. */
 function labelsWhole() {
   const at = $("canvas").getBoundingClientRect();
   const over = [$("zoom"), $("legend"), $("minimap")].filter((e) => !e.hidden && e.offsetHeight).map((e) => {
@@ -2086,7 +2086,7 @@ function labelsWhole() {
     return { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height };
   });
   for (const t of Array.from(document.querySelectorAll<SVGTextElement>("#regions .region-label"))) {
-    if (moved) { t.classList.remove("off"); continue; }
+    if (moved || !canvasCard) { t.classList.remove("off"); continue; } // strict mode's page shows its labels as it always did
     const b = t.getBBox();
     t.classList.toggle("off", labelOff({ x: b.x * zoom.k + zoom.tx, y: b.y * zoom.k + zoom.ty, w: b.width * zoom.k, h: b.height * zoom.k }, over));
   }
