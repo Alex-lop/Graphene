@@ -2250,6 +2250,7 @@ function receiptTabs(body: HTMLElement, t: TaskX, on: "changed" | "checks") {
     if (tests.length) body.append(...tests); else div("checkrow dim", "ran no tests", part(body, "Checks"));
     return;
   }
+  const rows = Array.from(all.querySelectorAll<HTMLElement>(".rc-file")); // receiptParts' rows, in the receipt's order: their hover says which commit a diff is against
   const tree = part(body, "Changed", r.changed.length ? `✎ ${r.changed.length}` : "");
   const files = div("tree", undefined, tree);
   if (!r.changed.length) div("dim", "no file written by a tool call", tree);
@@ -2261,7 +2262,7 @@ function receiptTabs(body: HTMLElement, t: TaskX, on: "changed" | "checks") {
     b.className = `rc-file tree-file quiet${d ? " in" : ""}${c.how === "deleted" ? " gone" : ""}`; // rc-file: the receipt's file, as e2e reads it
     b.appendChild(document.createElement("code")).textContent = c.file.slice(at + 1);
     b.appendChild(document.createElement("span")).textContent = c.how === "edited" ? "written" : c.how;
-    b.title = `${c.file}, ${c.how}${c.outside ? ", outside the session's folder" : ""}: open its diff`;
+    b.title = `${c.file}, ${rows[r.changed.indexOf(c)]?.title ?? `${c.how}: open its diff`}`;
     b.setAttribute("aria-label", `${c.file}, ${c.how}: open its diff`);
     if (state?.replay) b.disabled = true; // a recording's files are not here to open
     b.addEventListener("click", () => api.postMessage({ type: "act", act: "openFile", id: t.id, file: c.file }));
