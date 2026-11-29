@@ -327,3 +327,13 @@ test("two subagents sent the same words each have a thread of their own, by the 
   fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Check the tests.", side: "early" });
   assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["early"], ["late"]]);
 });
+
+test("a call of the same words as one whose file its note already names takes the other file, not none", () => {
+  const m = empty("claude", "x");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "check both", side: "" });
+  for (const id of ["c1", "c2"]) fold(m, { k: "tool", at: "", id, name: "Agent", input: { description: "Check", prompt: "Check the tests." }, side: "" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:01.000Z", text: "Check the tests.", side: "a" });
+  fold(m, { k: "ask", at: "2026-11-24T10:00:02.000Z", text: "Check the tests.", side: "b" });
+  m.sides.get("b")!.call = "c1"; // b's note came first and names c1; a's has not been read yet
+  assert.deepEqual(m.subs.map((s) => sidesOf(m, s).map((x) => x.id)), [["b"], ["a"]]);
+});

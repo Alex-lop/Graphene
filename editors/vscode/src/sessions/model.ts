@@ -226,12 +226,18 @@ export function sidesOf(m: Model, s: Sub): Side[] {
     const run = str(s.call.more.runId);
     return run ? all.filter((x) => x.run === run) : [];
   }
-  const id = str(s.call.more.agentId), prompt = str(s.call.input.prompt);
-  // by its prompt: two calls of the same words each take a file of their own, the calls' order matched to the files'
+  const prompt = str(s.call.input.prompt);
+  // its own file, by the call's id: the result's agentId, or the note beside the file naming the call
+  const own = (x: Sub) => (str(x.call.more.agentId) && m.sides.get(str(x.call.more.agentId))) || all.find((y) => y.call === x.id);
+  // by its prompt: the calls of the same words with no file of their own yet each take one of the files no call has
+  // taken, the calls' order matched to the files' (the order they began, then the order they were read)
   // ponytail: two files that began in the same minute on the same words are told apart by the order they were read
-  const same = () => m.subs.filter((x) => x.kind === "subagent" && str(x.call.input.prompt) === prompt).indexOf(s);
-  const byPrompt = () => all.filter((x) => !x.run && !x.call && x.prompt === prompt).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))[same()];
-  const one = (id && m.sides.get(id)) || all.find((x) => x.call === s.id) || (prompt ? byPrompt() : undefined);
+  const byPrompt = () => {
+    const rivals = m.subs.filter((x) => x.kind === "subagent" && str(x.call.input.prompt) === prompt), taken = new Set(rivals.map(own));
+    const free = all.filter((x) => !x.run && !x.call && x.prompt === prompt && !taken.has(x)).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
+    return free[rivals.filter((x) => !own(x)).indexOf(s)];
+  };
+  const one = own(s) || (prompt ? byPrompt() : undefined);
   return one ? [one] : [];
 }
 
