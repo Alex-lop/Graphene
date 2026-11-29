@@ -678,6 +678,13 @@ export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" |
                             title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
 }
 
+/** Plan again beside the Plan stage, for a plan that came without the question its goal asked for: Run stays the
+ *  header's act (the plan is drafted, and nothing holds it), and this asks for the same goal again. null for any other. */
+export function planAgain(r: RunInfo): Button | null {
+  return r.stage === "plan" && !r.planning && r.plan.unasked
+    ? { label: "Plan again", act: "replan", icon: "debug-step-back", title: `ask Claude Code for a plan of the same goal again: ${r.plan.unasked}` } : null;
+}
+
 /** The whole goal's check by hand: once the run has started, while it has a check that has not passed and is not
  *  running (it ran on its own and failed, or never could). */
 function checkGoal(r: RunInfo): Button | null {
@@ -915,7 +922,7 @@ export function runTone(r: Pick<RunInfo, "stage" | "planning">, tasks: readonly 
 export function runStages(r: RunInfo, tasks: readonly (Pick<TaskX, "id" | "state" | "needs_you" | "card"> & Partial<Pick<TaskX, "checked">>)[]): Stage[] {
   const steps = tasks.filter((t) => t.card?.kind === "step");
   const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
-  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
+  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error : r.plan.unasked ? r.plan.unasked // Plan again beside it (graph/main.ts)
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
   // a step merged over its check that failed (Merge anyway) is done, its check still failed: counted with the failed

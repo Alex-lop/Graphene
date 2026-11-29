@@ -90,6 +90,18 @@ export function checkPlan(v: unknown): Plan | string {
   return { steps, check: typeof p.check === "string" && p.check.trim() ? p.check.trim() : null };
 }
 
+/** A goal that asks the person something: "ask me", "ask the user", "check with me"; not "don't ask me". */
+const ASKS = /\b(?:ask\s+(?:me|us|the\s+user)|check\s+with\s+(?:me|us|the\s+user))\b/gi;
+export const UNASKED = "the goal asked for a question and the plan has none";
+/** A plan whose goal asks the person a question and whose steps carry none, in one line; "" for any other. A planner
+ *  that writes the question into a step's prompt ("follow the user's answer") leaves nothing drawn and nobody asked. */
+export function unasked(goal: string, steps: readonly Pick<PlanStep, "questions">[]): string {
+  // "don't ask me", "do not ever ask me", "never ask me", "ask me nothing"; not "if it isn't clear ask me"
+  const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)(?:\s+(?:ever|to|please))?\s+$/i.test(goal.slice(0, m.index))
+    && !/^\s+(?:nothing|no\s+questions?)\b/i.test(goal.slice(m.index + m[0].length)));
+  return asks && steps.length && !steps.some((s) => s.questions.length) ? UNASKED : ""; // no step: no plan to say it of
+}
+
 /** What `claude -p --output-format json --json-schema` printed, as a Plan or one line: the structured answer is
  *  its `structured_output`; a run that ended in an error says so in `result`. */
 export function planOf(stdout: string): Plan | string {

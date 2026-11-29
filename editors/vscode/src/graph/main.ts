@@ -12,7 +12,7 @@ import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, ch
          type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
-         footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
+         footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
@@ -533,6 +533,9 @@ function header(s: StateX, blank: boolean) {
   // a run's switch, beside the stepper until Run is pressed: once the plan has run it answers nothing
   const pause = $("b-pause"), r = s.runInfo;
   pause.hidden = !r || r.stage !== "plan" || Boolean(s.replay);
+  const again = r && !s.replay ? planAgain(r) : null; // beside the Plan stage's line that says why
+  $("b-replan").hidden = !again;
+  if (again) $("b-replan").title = again.title ?? "";
   pause.setAttribute("aria-checked", String(r?.stopAfterPlan ?? true));
   // the page's totals, at the header's right: each number bold, the cost an estimate that says so (≈, its hover)
   // at Review the stage counts the steps: the totals keep tokens and cost, never a second count that disagrees
@@ -3395,6 +3398,13 @@ function wire() {
   stages.id = "stages";
   stages.setAttribute("role", "list");
   stages.setAttribute("aria-label", "Plan, Run, Review");
+  // a plan that came without the question its goal asked for: Plan again, beside the Plan stage's line (`header`)
+  const again = pipe.appendChild(document.createElement("button"));
+  again.id = "b-replan";
+  again.className = "quiet";
+  again.hidden = true;
+  again.append(icon("debug-step-back"), "Plan again");
+  again.addEventListener("click", () => api.postMessage({ type: "run", act: "replan", id: "", value: null }));
   // a run's Stop after the plan: on, the plan waits for Run (the host keeps it, runs/)
   const pause = pipe.appendChild(document.createElement("button"));
   pause.id = "b-pause";

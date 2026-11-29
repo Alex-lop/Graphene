@@ -6,6 +6,7 @@ import { parseState, tokensOf, type Changed, type Card, type Sent, type State, t
 import type { Model } from "../sessions/model.ts";
 import { suiteOf } from "../sessions/receipt.ts";
 import { cards, status } from "../sessions/snapshot.ts";
+import { unasked } from "./plan.ts";
 import { workingSteps } from "./schedule.ts";
 import type { Run, Step, StepState } from "./types.ts";
 
@@ -155,7 +156,7 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   };
   const steps = run.steps;
   const runInfo = {
-    id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error }, stopAfterPlan: run.stopAfterPlan,
+    id: run.id, stage: run.stage, planning, plan: { seconds, steps: steps.length, questions: questions.length, error: p.error, unasked: run.stage === "plan" && !planning ? unasked(run.goal, steps) : "" }, stopAfterPlan: run.stopAfterPlan,
     started: run.started, ended: run.ended, base: run.base, worktrees: steps.filter((s) => s.worktree).length, merged: steps.filter((s) => s.merged).map((s) => s.id),
     check: { command: run.check ?? "", verdict: run.checked, line: run.checkLine }, conflict: steps.find((s) => s.conflict)?.conflict ?? "",
     conflicts: steps.filter((s) => s.conflict).map((s) => s.id), unbegun: steps.filter((s) => s.began === false).map((s) => s.id), beside,
