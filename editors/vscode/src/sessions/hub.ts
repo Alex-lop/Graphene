@@ -121,6 +121,8 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private key = "";
   private sizes: Map<string, number> | null = null; // each session file's size at the last look; none before the first
   private readonly opened = new Set<string>(); // the sessions whose page opened by itself in this window: once each
+  /** The sessions a run started (runs/host.ts): drawn on the run's page, never on a page of their own. */
+  readonly theirs = new Set<string>();
 
   constructor(context: vscode.ExtensionContext) { this.context = context; }
 
@@ -192,7 +194,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       void note(f.cwd).then((n) => { this.notes.set(f.file, n); });
     }
     for (const file of wrote(this.sizes, this.found)) {
-      if (!pages({ on, paged: this.pages.some((p) => p.has(file)) || dormant.includes(file), opened: this.opened.has(file) })) continue;
+      if (this.theirs.has(path.basename(file, ".jsonl")) || !pages({ on, paged: this.pages.some((p) => p.has(file)) || dormant.includes(file), opened: this.opened.has(file) })) continue;
       this.opened.add(file);
       void this.show(file, true);
     }
