@@ -14,3 +14,7 @@ test("a page laid downward in a tab wider than a narrow one opens on the card in
   assert.match(down, /!near \? \(selected && full\.lay\.boxes\[selected\] \? selected : undefined\) : \[selected, \.\.\.wantYou\(\)/, "the card that needs you, at work or not done only in a narrow tab");
   assert.match(down, /k1 = near \? downAt\(/, "drawn smaller or as compact cards only there");
 });
+
+test("the legend goes under 260 px of canvas only in a narrow tab: a wide tab with a panel under it keeps its dots", () => {
+  assert.match(between(main, "function legendRow(", "\n}\n"), /\(dots && narrow\(\) && \$\("canvas"\)\.clientHeight < 260\)/);
+});
