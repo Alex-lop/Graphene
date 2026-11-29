@@ -38,7 +38,8 @@ mkdirSync(path.join(base, "zsh"));
 writeFileSync(path.join(base, "zsh", ".zshrc"), "PROMPT='%1~ %# '\n");
 // something for a session to wait on while it is looked at: Claude Code refuses a long `sleep` of its own
 writeFileSync(path.join(base, "wait.sh"), "sleep 40\n");
-const profile = L.makeProfile(base, { graphene: undefined, settings: { "terminal.integrated.gpuAcceleration": "off", "terminal.integrated.shellIntegration.enabled": false,
+const profile = L.makeProfile(base, { graphene: undefined, settings: { "chat.disableAIFeatures": true, // no Sign In in the title bar: the pictures show this walk's own things
+                                                                    "terminal.integrated.gpuAcceleration": "off", "terminal.integrated.shellIntegration.enabled": false,
                                                                     "terminal.integrated.env.osx": { ZDOTDIR: path.join(base, "zsh") }, "terminal.integrated.env.linux": { ZDOTDIR: path.join(base, "zsh") } } });
 L.installVsix(app, profile, vsix);
 
