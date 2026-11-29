@@ -62,3 +62,16 @@ test("a click on a step not started opens its pane and says nothing: no toast fo
   await settle();
   assert.deepEqual(vscode.said, []);
 });
+
+test("Run says the run's note once, as the steps start: a folder Claude Code does not trust yet asks in each terminal first", async () => {
+  const note = "Claude Code has not been told to trust this folder: each step's terminal asks first";
+  runs.launcher = { start: async (r: Run) => ({ ...r, stage: "run", note }) } as never;
+  await runs.save({ ...run, id: "r2" });
+  await runs.show("r2");
+  const page = vscode.panels.at(-1)!;
+  vscode.said.length = 0;
+  page.webview.h({ type: "run", act: "run", id: "", value: null });
+  await settle();
+  assert.deepEqual(vscode.said, [`Graphene: ${note}.`]);
+  runs.launcher = null;
+});
