@@ -245,15 +245,49 @@ function flagsOf(text: string): { kind: FlagKind; ran: string }[] {
 const same = (text: string): string => bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, "")
   .replace(/\s(-q+|-v+|-s|--quiet|--verbose|--no-header|--tb=\S+|--color(=\S+)?|-p\s+no:\S+|-n\s+\S+)(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
 
+/** What a run of a tool runs, as far as its words say: the paths and test ids it names after the tool's own words
+ *  (`tests/a.py`, `tests/a.py::test_x`, `"test/*.test.ts"`) and the expressions it selects by (`-k`, `-m`, a name
+ *  pattern). Options that change how it reports or how many workers run it (`-q`, `-n auto`, `--tb=short`) name
+ *  nothing. */
+function scope(text: string, t: Tool): { paths: string[]; picks: string[] } {
+  const b = bare(text).text.replace(/\s+\d*>{1,2}&?\s*\S+/g, ""), rest = b.slice(t.is.exec(b)?.[0].length ?? 0);
+  const words = [...rest.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
+  const paths: string[] = [], picks: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!, pick = /^(-k|-m|--test-name-pattern|-t|--testNamePattern|--grep|-run)(=(.*))?$/.exec(w);
+    if (pick) picks.push(`${pick[1]} ${pick[3] ?? words[++i] ?? ""}`);
+    else if (/^(-[npcorW]|--(tb|maxfail|durations|rootdir|basetemp|junitxml|cov|timeout|reruns|reporter|test-reporter|test-reporter-destination|import|require|workers|parallel|jobs|config))$/.test(w)) i++; // its value names nothing
+    else if (w !== "--" && !w.startsWith("-")) paths.push(w.replace(/^\.\//, "").replace(/\/$/, "") || ".");
+  }
+  return { paths: paths.includes(".") ? [] : paths, picks };
+}
+
+/** A later run covers an earlier one when it runs at least all of it: the same tool, in the same folder, selecting
+ *  by the same expressions or by none, on every path the earlier one named or on all of them. `pytest` covers
+ *  `pytest -q tests/a.py`; `pytest tests/a.py` does not cover `pytest`, and `pytest -k slow` does not cover `pytest`. */
+function covers(later: { paths: string[]; picks: string[] }, earlier: { paths: string[]; picks: string[] }): boolean {
+  if (later.picks.length && later.picks.sort().join("\n") !== earlier.picks.sort().join("\n")) return false;
+  if (!later.paths.length) return true;
+  if (!earlier.paths.length) return false;
+  const glob = (g: string, f: string) => { try { return g.includes("*") && path.matchesGlob(f, g); } catch { return false; } };
+  return earlier.paths.every((f) => later.paths.some((g) => g === f || g === "." || f.startsWith(`${g}/`) || f.startsWith(`${g}::`) || glob(g, f)));
+}
+
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The receipt of a card's calls, in the order they were made: by their time, since a subagent's file is read
  *  after its session's and its calls are not later for that. */
 export function receipt(calls: readonly Call[], cwd: string): Receipt {
-  const changed = new Map<string, Changed>(), runs = new Map<string, Check>(), flags: Flag[] = [];
+  const changed = new Map<string, Changed>(), runs = new Map<string, Check & { dir: string; scope: ReturnType<typeof scope> }>(), flags: Flag[] = [];
   const flag = (f: Flag) => { if (!flags.some((x) => x.kind === f.kind && x.line === f.line)) flags.push(f); };
   const failing = new Map<string, string>(); // a test tool whose last run failed -> that run's output, until that tool passes
-  let dir = ""; // where its commands run, as far as its own `cd`s say: the same command in another folder is another run
+  // where each thread's commands run, as far as its own `cd`s say: the same command in another folder is another run.
+  // A folder is said from the session's own, and a subagent's `cd` moves only its own thread
+  const dirs = new Map<string, string>();
+  const at = (to: string, from: string) => {
+    const d = path.isAbsolute(to) ? (cwd && !path.relative(cwd, to).startsWith("..") ? path.relative(cwd, to) : to) : to.startsWith("~") ? to : path.posix.join(from || ".", to);
+    return d === "." ? "" : d;
+  };
   const ordered = calls.map((c, i) => ({ c, i })).sort((a, b) => (a.c.at && b.c.at && a.c.at !== b.c.at ? (a.c.at < b.c.at ? -1 : 1) : a.i - b.i)).map((x) => x.c);
   for (const c of ordered) {
     if (WRITES.includes(c.name) && c.done && !c.error) {
@@ -276,12 +310,13 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
     }
     if (c.name !== COMMAND) continue;
     const parts = commands(str(c.input.command));
+    let dir = dirs.get(c.side) ?? "";
     // a command that was refused did not run: it changed nothing and tested nothing
     const ran = c.done && !(c.error && c.exit === null);
     parts.forEach((p, i) => {
       const b = bare(p.text), loose = Boolean(p.loose) || b.loose;
       const to = /^cd\s+("[^"]*"|'[^']*'|\S+)\s*$/.exec(b.text)?.[1]?.replace(/^["']|["']$/g, "");
-      if (to !== undefined && ran) dir = to === "-" ? `${dir}/-` : path.isAbsolute(to) || to.startsWith("~") ? to : path.posix.join(dir || ".", to);
+      if (to !== undefined && ran) dirs.set(c.side, dir = to === "-" ? `${dir}/-` : at(to, dir));
       if (ran) {
         // the line exited 0 and this command had to succeed for it to: it is not after an `||`, and from it to the
         // line's end every command is joined by `&&`. Then it ran, and worked. Alone on a line that failed, it ran
@@ -297,7 +332,10 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
       const tool = TOOLS.find((x) => x.is.test(b.text));
       if (!tool || !ran || tool.dry?.test(unquoted(b.text))) return; // a run that lists, compiles or prints help runs no test
       const v = verdict(tool, c, parts, i, loose);
-      runs.set(`${tool.tool}\n${same(p.text)}\n${dir}`, { tool: tool.tool, kind: tool.kind, command: p.text, ...v, at: c.endAt || c.at });
+      // the last run of a suite decides: a run replaces every earlier one it covers, whatever their spelling
+      const run = { tool: tool.tool, kind: tool.kind, command: p.text, ...v, at: c.endAt || c.at, dir, scope: scope(p.text, tool) };
+      for (const [k, x] of runs) if (x.tool === run.tool && x.dir === dir && covers(run.scope, x.scope)) runs.delete(k);
+      runs.set(`${tool.tool}\n${same(p.text)}\n${dir}`, run);
       if (tool.kind !== "test") return;
       if (v.verdict === "failed") failing.set(tool.tool, `${c.out}\n${c.err}`);
       else if (v.verdict === "passed") failing.delete(tool.tool);
@@ -305,7 +343,7 @@ export function receipt(calls: readonly Call[], cwd: string): Receipt {
   }
   // every command's last run has its say: a pass of one does not clear another's failure, and a run that ran no
   // test is not a test that ran
-  const checks = [...runs.values()], tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
+  const checks = [...runs.values()].map(({ dir: _, scope: __, ...x }): Check => x), tests = checks.filter((x) => x.kind === "test" && x.verdict !== "none");
   return { changed: [...changed.values()], checks, flags,
            tests: !tests.length ? "none" : tests.some((x) => x.verdict === "failed") ? "failed" : tests.every((x) => x.verdict === "passed") ? "passed" : "unseen" };
 }

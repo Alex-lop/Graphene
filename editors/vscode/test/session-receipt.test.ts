@@ -249,6 +249,30 @@ test("the same command in another folder is another run: one's pass does not cle
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
 });
 
+test("a suite is matched by what it runs: a later run that covers an earlier one decides, whatever its spelling", () => {
+  const FAIL = "1 failed, 4 passed in 0.3s", PASS = "5 passed in 0.3s";
+  const after = (first: string, then: string, out = PASS) => receipt([sh(first, 1, FAIL), sh(then, 0, out)], CWD);
+  // the same suite, said another way: quieter, on more workers, through uv, with a variable, from the folder by its path
+  for (const then of ["pytest -q -n auto", "uv run pytest -n 4 tests", "CI=1 python -m pytest tests/", `cd ${CWD} && pytest tests`]) {
+    assert.deepEqual([after("pytest tests -q", then).tests, after("pytest tests -q", then).checks.length], ["passed", 1], then);
+  }
+  // the whole suite passing covers one file of it, and a file covers its own test
+  assert.equal(after("pytest tests/test_a.py -x", "pytest").tests, "passed");
+  assert.equal(after("pytest tests/test_a.py::test_one", "pytest tests/test_a.py").tests, "passed");
+  assert.equal(after('node --test test/a.test.ts', 'node --experimental-strip-types --test "test/*.test.ts"', "ℹ pass 9\nℹ fail 0").tests, "passed");
+  // and the converse never: one file, a -k, another file, or the same -k on a narrower path does not cover the whole
+  for (const then of ["pytest tests/test_a.py", "pytest -k slow", "pytest tests/test_b.py"]) assert.equal(after("pytest", then).tests, "failed", then);
+  assert.equal(after('pytest -k "a or b"', 'pytest -k "a or b" -q').tests, "passed");
+  // a later run that covers the failure and was not seen leaves it not seen, never passed
+  assert.equal(receipt([sh("pytest -q", 1, FAIL), sh("pytest | tail -1", 0, "done")], CWD).tests, "unseen");
+});
+
+test("a subagent's cd moves only its own thread", () => {
+  // the session's own runs, failed then passed, with an agent's cd between them: still one folder, one suite
+  const r = receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("cd /elsewhere/clone", 0, "", { side: "agent-a" }), sh("pytest -q", 0, "2 passed in 0.1s")], CWD);
+  assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
+});
+
 test("a runner known only by its name is a test run, decided by its own exit code and by nothing else", () => {
   const found = (line: string, exit: number | null = 0) => receipt([sh(line, exit)], CWD).checks.map((c) => [c.tool, c.verdict]);
   assert.deepEqual(found("npm run test:unit", 1), [["npm test", "failed"]]);
