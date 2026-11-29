@@ -80,7 +80,7 @@ test("a session's commits are its cards: a group a card, fanning out from the re
   const s = snapshot([m], at("2026-11-24T10:05:00.000Z"));
   assert.deepEqual(s.tasks.map((t) => [t.card!.kind, t.title, t.note, t.card!.says]), [
     ["request", "Count hyphenated words as one, and commit as you go.", "Committed and pushed.", "done"],
-    ["commit", "words: a hyphenated word counts once", "2 commits · pushed", "pushed"],
+    ["commit", "words: a hyphenated word counts once", "2 commits", "pushed"], // pushed is what the card says, once: its line reads "pushed · 2 commits"
     ["request", "Now a slug, and have an agent write its docs.", "The slug is in, and its docs.", "done"],
     ["commit", "slug: lowercase words joined by hyphens", "2 commits", "committed"],
     ["subagent", "Write the slug docs", "done", "done"], // the agent stays a card under the request

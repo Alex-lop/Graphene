@@ -217,7 +217,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     const full = cs.map((c) => `${c.subject}${c.amended ? `  (amended ${c.amended > 1 ? `${c.amended} times` : "once"})` : ""}${c.gone ? "  (no longer in git's log: reset or rebased away)" : ""}${c.call ? "" : "  (in git's log, by no command of the session's)"}`).join("\n");
     const t = did(base(k, title, full, "commit"), ran.filter((c) => c.at > from && c.at <= to));
     const pushed = gs.every((g) => g.pushed);
-    Object.assign(t, { agent: "commit", tail: cs.slice(-8).map((c) => c.subject), note: folded ? titleOf(cs.at(-1)!.subject, 160) : `${n} commit${n > 1 ? "s" : ""}${pushed ? " · pushed" : ""}` });
+    Object.assign(t, { agent: "commit", tail: cs.slice(-8).map((c) => c.subject), note: folded ? titleOf(cs.at(-1)!.subject, 160) : `${n} commit${n > 1 ? "s" : ""}` });
     spend(t, spent(), cs[0]!.call?.at ?? cs[0]!.at, to);
     return say(t, { state: "done", says: pushed ? "pushed" : "committed" });
   };
