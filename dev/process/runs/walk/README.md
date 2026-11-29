@@ -51,7 +51,7 @@ Cursor 3.31 at 1360x860. The page sat beside `notes.md`, 680 px wide, with the s
 | cursor-05-needs-you.png | Add multiply and divide needs you for a command in its terminal. | The card said needs you 0.9 s after the session's PermissionRequest hook. |
 | cursor-05b-answered.png | Answered in the terminal. | The card works again. |
 | cursor-07-reloaded-mid-run.png | The window reloaded mid-run. The page came back as a graph at 680 px, with all three step terminals. | The same 4 steps came back. |
-| cursor-06-all-done.png | Every step on this machine is done. The run is at Review, with the push waiting for its click and Merge all in the header. | Each done step's Changed tab read its files. Totals: 955k tokens · ≈$0.13. |
+| cursor-06-all-done.png | Every step on this machine is done. The run is at Review, with the push waiting for its click and Merge all in the header. | Each done step's Changed tab read its files. The header's totals: 1M tokens · ≈$0.14. |
 | cursor-06b-merged-goal-passed.png | Merge all is done, and the whole goal's pane reads passed. | 4 merges on main, the goal's verdict passed, and `git status` clean. |
 | cursor-08-push-asks.png | Push main to origin asks. Its pane offers Let it go. | The bare origin had no refs before the click. |
 | cursor-08b-pushed.png | After Let it go, the step pushed and is done. | The bare origin has `refs/heads/main` after the click. |
