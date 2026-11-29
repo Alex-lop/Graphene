@@ -247,11 +247,24 @@ export function ensureFfmpeg() {
   execFileSync(process.execPath, [path.join(HERE, "node_modules", "playwright-core", "cli.js"), "install", "ffmpeg"], { stdio: "inherit" });
 }
 
+/** A question put to the editor's main process, asked again when Electron drops its answer: under xvfb, VS Code
+ *  1.148 now and then collects the promise before it settles ("Resulting promise was garbage collected") while the
+ *  window is still coming up. Nothing was done in that case, so asking again is safe. */
+export async function inMain(electronApp, fn, arg, tries = 5) {
+  for (let i = 1; ; i++) {
+    try { return await electronApp.evaluate(fn, arg); }
+    catch (e) {
+      if (i >= tries || !/garbage collected|context was destroyed/i.test(String(e?.message ?? e))) throw e;
+      await new Promise((r) => setTimeout(r, 400 * i));
+    }
+  }
+}
+
 /** The window's content size, set in the main process. Returns the size the window took: a window that
  *  would run off its screen is clamped (VS Code) or left as it was (Cursor), so it moves to the work area's
  *  corner first and asks for no more than fits. A 1920x1080 ask on a 1920x1080 display gives 1920x1050. */
 export async function setSize(electronApp, page, width, height) {
-  const asked = await electronApp.evaluate(({ BrowserWindow, screen }, [w, h]) => {
+  const asked = await inMain(electronApp, ({ BrowserWindow, screen }, [w, h]) => {
     const win = BrowserWindow.getAllWindows().find((x) => x.isVisible()) || BrowserWindow.getAllWindows()[0];
     const area = screen.getDisplayMatching(win.getBounds()).workArea;
     win.setPosition(area.x, area.y);
