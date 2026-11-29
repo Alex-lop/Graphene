@@ -1,7 +1,8 @@
 // Codex's rollout, a line at a time: ~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl. Its first line is
 // `session_meta`; a turn runs from `task_started` to `task_complete` (or `turn_aborted`); and what happened in
 // it is said twice, as the model's own calls (a script in Codex's tool language) and as `item_completed`
-// records that name the command, its exit code and the files a patch changed. This reads the records: they
+// records that name the command, its exit code and the files a patch changed. A subagent writes a rollout of its own,
+// whose session_meta names its parent (find.ts spawnedRollout). This reads the records: they
 // say what ran, not how it was asked for. Undocumented, and read here as 0.150 to 0.170 write it.
 // A record arrives when its work is over, so a command shows once it has ended. Pure: a line in, events out.
 import { clip, COMMAND, json, list, obj, str, type Ev, type Raw } from "./events.ts";
@@ -12,6 +13,9 @@ function typed(command: unknown): string {
   if (argv.length === 3 && /^-l?c$/.test(argv[1]!)) return argv[2]!;
   return argv.join(" ") || str(command);
 }
+
+/** A subagent's thread, by its task's name: the last part of its path (/root/check_docs), or the name it was given. */
+const task = (name: string): string => name.split("/").filter(Boolean).pop() ?? "";
 
 const texts = (content: unknown): string => list(content).map(obj).map((c) => str(c.text)).filter(Boolean).join("\n");
 
@@ -38,17 +42,22 @@ export function codexLine(line: string): Ev[] {
     return [{ k: "use", at, side: "", msg: `total ${total}`, model: "", hour: 0, fast: false,
               usage: { input: Math.max(0, n(u.input_tokens) - cached), cacheWrite: n(u.cache_write_input_tokens), cacheRead: cached, output: n(u.output_tokens) } }];
   }
-  // a subagent launched: the call names it; Codex says its end nowhere in this file
+  // a subagent launched: the call names it, and its thread is named by its task (its path's last part, /root/<task>)
   if (type === "response_item" && kind === "function_call" && str(p.name) === "spawn_agent" && str(p.call_id)) {
     const args = json(str(p.arguments)) ?? {};
     const id = str(p.call_id);
     // launched, and left running behind the request: the call itself is answered at once
-    return [{ k: "tool", at, id, name: "Agent", input: { description: str(args.task_name), prompt: str(args.message), model: str(args.model) }, side: "" },
-            { k: "result", at, id, error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched" } }];
+    return [{ k: "tool", at, id, name: "Agent", input: { description: str(args.task_name), prompt: str(args.message), model: str(args.model), effort: str(args.reasoning_effort) }, side: "" },
+            { k: "result", at, id, error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: task(str(args.task_name)) } }];
   }
   if (type !== "event_msg" || kind !== "item_completed") return [];
   const item = obj(p.item), id = str(item.id);
   switch (str(item.type)) {
+    // what a subagent did, said in its parent's file by its path: its end (Codex 0.170; an older one may say none)
+    case "SubAgentActivity": {
+      const side = task(str(item.agent_path)), how = str(item.kind);
+      return side && (how === "completed" || how === "interrupted") ? [{ k: how === "completed" ? "end" : "stop", at, side }] : [];
+    }
     case "UserMessage": {
       const text = texts(item.content).trim();
       return text ? [{ k: "ask", at, text, side: "" }] : [];
