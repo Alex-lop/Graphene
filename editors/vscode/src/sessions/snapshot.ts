@@ -256,6 +256,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
   /** One agent's card. `call`: the call that launched it, where the file has it. `failed`: what it says when it did
    *  not end well ("failed", "stopped"), else "". */
   const agent = (k: string, title: string, x: Side | undefined, call: Call | null, by: string, over: boolean, failed: string, type: string): Kid => {
+    if (over && x?.stopped) failed ||= "stopped"; // cut off: its end was not its own
     const calls = x?.calls ?? [], returned = x?.returned || x?.said.at(-1) || (call?.done && call.more.isAsync !== true ? call.out : "");
     const sent: Sent = { prompt: str(call?.input.prompt) || x?.prompt || "", type, model: modelOf(x, call), effort: x?.meta?.effort || str(call?.input.effort),
                          background: x?.meta?.background === true || call?.more.isAsync === true, by, at: call?.at || x?.first || "", returned: over ? returned : "", file: x?.file ?? "" };
