@@ -283,6 +283,10 @@ test("laid downward at 680, a page whose whole cards would fit only under 80% op
   assert.ok(run.ty + 640 * run.k <= tab.h - foot, "the whole page clear of the legend's plate");
   const huge = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot); // too many even as rows: whole cards from the top
   assert.deepEqual([huge.level, huge.k, huge.ty, huge.whole], ["full", 1, 0, false]);
+  // fit all asks for the whole page however small: rows a canvas holds only under ROWS_FROM are fitted whole there
+  const all = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot, ZOOM_MIN);
+  assert.equal(all.level, "compact");
+  assert.ok(all.whole && all.k < ROWS_FROM && all.k >= ZOOM_MIN && 2400 * all.k <= tab.h - foot + 1e-9);
 });
 
 test("with its pane open a page is refitted whole into the width left, 24 px clear, down to 72%; under that the card in hand and the one that needs you are whole", () => {

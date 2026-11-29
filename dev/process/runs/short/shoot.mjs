@@ -4,17 +4,16 @@
 //
 // Run `npm run build` in CHECKOUT/editors/vscode first: the preview reads the built page. The session with
 // eight agents is the hand-made agents fixture with its three subagents copied to eight, written to a temp
-// folder. Shoots OUTDIR/TAG-<scene>-<w>x<h>.png.
+// folder under /tmp/gr-short-, deleted once the pictures are shot. Shoots OUTDIR/TAG-<scene>-<w>x<h>.png.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import * as os from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [ext, out, tag = "shot"] = process.argv.slice(2).map((p, i) => (i < 2 ? path.resolve(p) : p));
 if (!out) throw new Error("usage: shoot.mjs CHECKOUT/editors/vscode OUTDIR [TAG]");
 mkdirSync(out, { recursive: true });
-const scratch = mkdtempSync(path.join(os.tmpdir(), "gr-short-"));
+const scratch = mkdtempSync("/tmp/gr-short-"); // the eight agents and Chrome's profile, deleted at the end
 
 // eight agents under one request: the fixture's agents, copied with new ids and titles
 const fx = JSON.parse(readFileSync(path.join(ext, "test", "fixtures", "agents.json"), "utf8"));
@@ -48,3 +47,4 @@ for (const [scene, q] of scenes) for (const [w, h] of sizes) {
     `file://${path.join(ext, "media", "preview.html")}?${q}&theme=cursor`], { stdio: "ignore" });
   console.log(png);
 }
+rmSync(scratch, { recursive: true, force: true });

@@ -693,7 +693,8 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
-    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
+    // asked for (fit all), down to ZOOM_MIN: whole cards that do not fit even at that leave it to the compact ones
+    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f, fitAll ? ZOOM_MIN : ROWS_FROM) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
     // the card that matters: on a session's or a run's page in a narrow tab the card in hand, else the one that needs
     // you, else those at work, else the first not done yet, else the drawing's start; its badge with it. Wider (laid
@@ -746,6 +747,7 @@ function graph(s: StateX, dir: "across" | "down") {
   const room = `${innerWidth}x${innerHeight}`;
   const sized = (l: Layout) => `${l.width}x${l.height}`;
   const free = !moved && !drawing;
+  if (!free || paneMoved) fitAll = false; // a pan, a zoom, a pane opening or shutting: fit all is over
   let at: Placed | null = place(s, down, level);
   const kept = at !== null && sized(at.lay) === fitSize && room === fitRoom; // neither the window nor the plan changed
   const same = kept && !(paneMoved && ($("details").hidden || canvasCard)); // nor did the pane close (on a session's or a run's page, nor open: it is refitted beside it)
@@ -1954,7 +1956,9 @@ function actual() {
 const detail = (id: string) => turn("full", 1, { id, sx: $("canvas").clientWidth / 2, sy: $("canvas").clientHeight / 2 });
 
 /** The whole plan in the pane again, as `f` and a double click on the canvas ask: however small that draws it,
- *  which the plan opening does not (`opening`). */
+ *  which the plan opening does not (`opening`). On a session's or a run's page it holds while the page is live, a card
+ *  growing a chip or a new agent fitted whole again, until the person pans, zooms or a pane opens or shuts (`graph`):
+ *  else the next redraw opened it at its own size on the card that matters, the rest off screen */
 let fitAll = false;
 function refit() {
   moved = false;
@@ -1962,7 +1966,7 @@ function refit() {
   fitRoom = "";
   fitAll = true;
   render();
-  fitAll = false;
+  if (!(state?.sessions || state?.runInfo)) fitAll = false;
 }
 
 /** The minimap, drawn again with the graph: every card a small rect in its mark's colour (as its row is), the

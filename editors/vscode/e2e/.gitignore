@@ -2,3 +2,5 @@ node_modules/
 .pw/
 shots/
 drive-shots/
+cursor-shots/
+sessions-shots/

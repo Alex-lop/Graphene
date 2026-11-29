@@ -30,10 +30,12 @@ Real Cursor windows: the run's walk (`e2e/runs.mjs --app cursor --beside --width
 walks: [../walk/cursor-06b-merged-goal-passed.png](../walk/cursor-06b-merged-goal-passed.png) (graph at about a
 quarter, after the walk's fit all) and [../cursor/cursor-680-prompt.png](../cursor/cursor-680-prompt.png). After:
 
-| Step 4, an agent in hand | Step 6, Review, a step in hand |
+| Step 4, an agent in hand | Step 6b, Review, the whole goal in hand |
 |---|---|
-| ![](after-cursor-04-agent.png) | ![](after-cursor-06-review.png) |
+| ![](after-cursor-04-agent.png) | ![](after-cursor-06b-goal.png) |
 
-The canvas there is about 120 px tall: the cards are drawn at the floor, as compact cards, whole and clear of the
-buttons, with no legend. The walk did not finish. The first run stopped at step 4, the second at step 6b. Both
-times a card it clicked after the pane closed and fit all was not on screen.
+The canvas there is about 120 px tall: the cards are drawn whole and clear of the buttons, with no legend. Two
+walks on this branch stopped, at step 4 and at step 6b: a card clicked after the pane closed and fit all was not on
+screen. Fit all had not fitted. Whole cards did not fit even at 20%, and the compact ones were not tried under 79%,
+so it opened the page at its own size on the card that needs you. And on a live page the next redraw undid it. Both
+are fixed (zoom.ts `downFit`, main.ts `refit`), and the walk then passed all eight steps (`/tmp/gr-a28-walk-4`).
