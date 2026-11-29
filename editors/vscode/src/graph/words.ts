@@ -482,7 +482,9 @@ const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
 export function flagsWords(r: Receipt): string {
   const { shown, more } = flagsFold(r);
   const words = shown.map(({ flag: { kind: k }, n }) => {
-    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
+    const said = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
+    // a guess (`git push && gh pr create` on a line that exited 4) is never said as what it did
+    const word = r.flags.filter((f) => f.kind === k).every((f) => f.guess) ? `may have ${said.replace(/^ran\b/, "run").replace(/^wrote\b/, "written")}` : said;
     return n > 1 ? `${word} ×${n}` : word;
   });
   return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
