@@ -4,7 +4,7 @@ import { ASK, NOT_CURSOR } from "../home/who.ts"; // Home's words for the agents
 import type { Layout } from "../layout.ts";
 import type { PageAct } from "../sessions/acts.ts";
 import { inScope } from "../owners.ts";
-import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type State, type Task } from "../state.ts";
+import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type State, type Task, type Totals } from "../state.ts";
 
 /** What the snapshot gains tonight (dev/process/editor/CONTRACT.md): read when present, nothing when not. */
 export type ForkX = Fork & { attempts?: number; idle?: number | null };
@@ -651,3 +651,43 @@ export function newsLine(s: Pick<StateX, "news" | "questions">, autoShown: boole
  *  (`proposed: <title>`, `proposed goal: …`, `<title> came back: why`), so a title that says proposed keeps it. */
 export const newsWords = (line: string): string =>
   screenWords(line).replace(/^(the planner )?proposed(?=:| goal:| \d)/, `$1${SAY.proposed}`).replace(/ came back(?=: )/, ` ${SAY["came back"]}`);
+
+// ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost (dev/ui/canvas.html) ----
+
+/** A time as a clock says it: `0:42`, `1:58`, `1:02:03`; "" for none. */
+export function clock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "";
+  const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), two = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+/** Seconds from one ISO time to another (or to ``now`` while it is not over); null when it began at no known time. */
+export function lasted(began: string, ended: string, now = Date.now()): number | null {
+  const a = Date.parse(began), b = ended ? Date.parse(ended) : now;
+  return Number.isFinite(a) && Number.isFinite(b) && b >= a ? (b - a) / 1000 : null;
+}
+
+/** Tokens in a few characters: `940`, `118k`, `2.4M`. */
+export function kilo(n: number): string {
+  if (n < 1000) return String(Math.round(n));
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** A dollar figure from tokens: an estimate, marked so (`≈$0.61`), with its hover saying what it is. "" for none. */
+export const estimate = (n: number | null | undefined): string => (usd(n) ? `≈${usd(n)}` : "");
+export const ESTIMATE = "an estimate: what these tokens would cost at API prices. On a subscription you pay none of it per token";
+
+/** The header's right side, as the canvas has it: `1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61`, each
+ *  number its own part (drawn bold). A count of none is left out; so is the cost on a page that spends nothing. */
+export function totalsParts(t: Totals, priced = true): { n: string; words: string; hover?: string }[] {
+  const parts: { n: string; words: string; hover?: string }[] = [];
+  if (t.done) parts.push({ n: String(t.done), words: "done" });
+  if (t.working) parts.push({ n: String(t.working), words: "working" });
+  if (t.waiting) parts.push({ n: String(t.waiting), words: "waiting" });
+  if (t.needsYou) parts.push({ n: String(t.needsYou), words: t.needsYou === 1 ? "needs you" : "need you" });
+  if (t.tokens) parts.push({ n: kilo(t.tokens), words: "tokens" });
+  if (priced && estimate(t.usd)) parts.push({ n: estimate(t.usd), words: "", hover: ESTIMATE });
+  return parts;
+}
+export const totalsLine = (t: Totals, priced = true): string => totalsParts(t, priced).map((p) => [p.n, p.words].filter(Boolean).join(" ")).join(" · ");

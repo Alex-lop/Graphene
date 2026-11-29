@@ -508,3 +508,29 @@ test("every state says what an edit does now, in the screen's words; only a fini
   assert.match(whenEdit({ state: "done" }), /not edited\. Send it back, from the …,/, "Send back… waits in the …, not at the foot");
   assert.equal(whenEdit({ state: "done", command: "uv run pytest -q" }), "Done: a finished task is not edited.", "a command step has no Send back… to point to");
 });
+
+// ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost ----
+import { clock, estimate, kilo, lasted, totalsLine, totalsParts } from "../src/graph/words.ts";
+
+test("a time reads as a clock: 0:42, 1:58, 1:02:03; none for no time", () => {
+  assert.equal(clock(42), "0:42");
+  assert.equal(clock(118), "1:58");
+  assert.equal(clock(3723), "1:02:03");
+  assert.equal(clock(null), "");
+  assert.equal(lasted("2026-11-28T10:00:00Z", "2026-11-28T10:01:58Z"), 118);
+  assert.equal(lasted("2026-11-28T10:00:00Z", "", Date.parse("2026-11-28T10:00:42Z")), 42, "while it works: until now");
+  assert.equal(lasted("", ""), null);
+});
+
+test("tokens read short: 940, 118k, 2.4M; a cost is an estimate and says so", () => {
+  assert.deepEqual([kilo(940), kilo(118_400), kilo(999_600), kilo(2_400_000)], ["940", "118k", "1M", "2.4M"]);
+  assert.equal(estimate(0.61), "≈$0.61");
+  assert.equal(estimate(null), "");
+});
+
+test("the header's totals, as the canvas has them; nothing for a count of none, no cost on a page that spends nothing", () => {
+  const t = { done: 1, working: 2, waiting: 2, needsYou: 0, tokens: 118_000, usd: 0.61 };
+  assert.equal(totalsLine(t), "1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61");
+  assert.equal(totalsLine({ ...t, needsYou: 2 }, false), "1 done · 2 working · 2 waiting · 2 need you · 118k tokens");
+  assert.match(totalsParts(t).at(-1)!.hover!, /estimate.*API prices/);
+});
