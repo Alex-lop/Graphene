@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -475,6 +475,7 @@ function header(s: StateX, blank: boolean) {
   const h = headerFor(s); // each number once: the stages and Run's cost here, what needs you in its chip
   $("goal").textContent = $("goal").title = h.goal; // cut to its row: the hover says it whole
   $("auto").textContent = $("auto").title = h.auto;
+  headChips(s);
   $("auto").hidden = !h.auto;
   // a page of sessions: the line's dot says what they are doing between them, loudest first
   const doing = s.sessions?.map((x) => x.status) ?? [];
@@ -1260,6 +1261,24 @@ function tile(grp: SVGGElement, by: { kind: string; mark: string; label: string 
  *  its state's mark on its corner. From afar (the compact level) it is a row instead. The group says its mark
  *  (`data-mark`: graph.css colours by it) and the attempts it is set to and has not started (`data-attempts`),
  *  for a script to read as a person reads `3 agents at once`. */
+/** A page of one session: what is worth a look as chips after its header's line (words.ts `sessionChips`), its own
+ *  row in a narrow tab (graph.css); `+N` opens its first card's pane, where every flag is. */
+function headChips(s: StateX) {
+  const chips = s.sessions ? sessionChips(s.sessions) : [];
+  if (!chips.length) return;
+  const row = $("auto").appendChild(document.createElement("span"));
+  row.className = "h-chips";
+  for (const c of chips) {
+    const b = row.appendChild(document.createElement(c.tone === "more" ? "button" : "span"));
+    b.className = `h-chip ${c.tone}`;
+    b.textContent = c.text;
+    b.title = c.tone === "more" ? `${c.title}: each one in the pane` : c.title;
+    const first = s.tasks[0]?.id;
+    if (c.tone === "more" && first) b.addEventListener("click", () => select(first));
+  }
+  $("auto").title = [$("auto").title, ...chips.map((c) => (c.tone === "more" ? c.title : c.text))].join(" · ");
+}
+
 /** What a card on a session's or a run's page carries in a badge over it: what it asks, whole, when it needs you
  *  and the page knows what for (its note); else its flag most worth a look (`delete ×22`), the rest in its pane.
  *  A run's plan question has its own badge (`runRegion`). Strict mode: none. */

@@ -486,10 +486,32 @@ export function sessionsLine(sessions: NonNullable<StateX["sessions"]>): string 
   const who = (x: { agent: string }) => (x.agent === "codex" ? "Codex" : "Claude Code");
   if (sessions.length === 1) {
     const s = sessions[0]!;
-    return [who(s), s.status, s.branch, s.receipt && s.requests ? receiptLine(s.receipt) : ""].filter(Boolean).join(" · ");
+    const r = s.receipt && s.requests ? s.receipt : null, n = r?.changed.length ?? 0; // what is worth a look is its chips (`sessionChips`)
+    const files = r ? (n ? `${n} file${n > 1 ? "s" : ""} changed` : "wrote no file") : "";
+    return [who(s), s.status, s.branch, files, r && r.tests !== "unseen" && r.tests !== "failed" ? testsWords(r) : ""].filter(Boolean).join(" · ");
   }
   const n = (st: string) => sessions.filter((x) => x.status === st).length;
   return [n("needs you") ? `${n("needs you")} need you` : "", n("working") ? `${n("working")} working` : "", n("idle") ? `${n("idle")} idle` : ""].filter(Boolean).join(" · ");
+}
+
+/** A page of one session: what is worth a look, as small chips after its header's line, at most three then `+N`: tests run
+ *  with no result seen (amber), a failed test, then its flags a kind each, loudest first (`delete ×22`); the rest
+ *  one `+N` chip, N the flags it holds, whose hover names them. None for a page of several, or a file not read. */
+export type HeadChip = { text: string; tone: "warn" | "bad" | "more"; title: string };
+export function sessionChips(sessions: NonNullable<StateX["sessions"]>, most = 3): HeadChip[] {
+  const s = sessions.length === 1 && !sessions[0]!.error ? sessions[0]! : null, r = s?.requests ? s.receipt : null;
+  if (!r) return [];
+  const all: (HeadChip & { n: number })[] = [];
+  if (r.tests === "unseen") all.push({ text: testsWords(r), tone: "warn", title: "tests ran and no result was seen: the receipt does not say they passed", n: 0 });
+  if (r.tests === "failed") all.push({ text: failedWords(r), tone: "bad", title: failedWords(r), n: 0 });
+  for (const k of [...new Set(r.flags.map((f) => f.kind))]) {
+    const flags = r.flags.filter((f) => f.kind === k);
+    all.push({ text: flagsWords({ ...r, flags }), tone: "bad", title: flags[0]!.note || flags[0]!.line, n: flags.length });
+  }
+  if (all.length <= most) return all.map(({ n: _, ...c }) => c);
+  const rest = all.slice(most);
+  return [...all.slice(0, most).map(({ n: _, ...c }) => c),
+          { text: `+${rest.reduce((sum, c) => sum + Math.max(1, c.n), 0)}`, tone: "more", title: rest.map((c) => c.text).join(" · ") }];
 }
 
 /** A fork's chip: its letter and model, then that it is kept and why (`b ✓ kept: 4 lines against 12`, the

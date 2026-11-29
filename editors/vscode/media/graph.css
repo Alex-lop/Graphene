@@ -83,6 +83,18 @@ body[data-source="sessions"] #auto { white-space: normal; } /* beside a file the
 #auto[hidden] { display: none; }
 #auto[data-status="idle"]::before { background: var(--waiting); } /* a session that is idle is not at work: its dot is not the working colour */
 #auto[data-status="needs you"]::before { background: var(--review); }
+/* a page of one session: what is worth a look, small chips after its line (main.ts `headChips`); their own row when narrow */
+.h-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: 1px; }
+.h-chip { font: 11px/16px var(--font); padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; color: var(--dim); white-space: nowrap; }
+.h-chip.warn { color: var(--running); border-color: color-mix(in srgb, var(--running) 55%, transparent); }
+.h-chip.bad { color: var(--came-back); border-color: color-mix(in srgb, var(--came-back) 55%, transparent); }
+button.h-chip { cursor: pointer; }
+button.h-chip:hover, button.h-chip:focus-visible { color: var(--fg); border-color: var(--focus); outline: none; }
+@media (max-width: 700px) { /* one row of their own: a chip too long for it is cut, its hover whole, and +N is never */
+  .h-chips { display: flex; flex-wrap: nowrap; margin: 4px 0 0; min-width: 0; }
+  .h-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .h-chip.more { flex: none; }
+}
 .stage { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 99px; color: var(--dim); white-space: nowrap; }
 .stage + .stage { margin-left: 22px; position: relative; }
 .stage + .stage::before { content: ""; position: absolute; left: -20px; top: 50%; width: 18px; height: 1px; background: var(--line-2); }

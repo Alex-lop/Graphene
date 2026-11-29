@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { cardAct, cardLine, cornerMark, filesLine, legend, receiptFoot, receiptMark, stateMark } from "../src/graph/marks.ts";
-import { actsFor, headerFor, receiptLine, sessionsLine, sub, testsWords, who } from "../src/graph/words.ts";
+import { actsFor, headerFor, receiptLine, sessionChips, sessionsLine, sub, testsWords, who } from "../src/graph/words.ts";
 import { parseState } from "../src/state.ts";
 
 const fixture = (name: string) => parseState(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
@@ -77,4 +77,20 @@ test("a plan's snapshot says nothing of sessions, and reads as it did", () => {
   assert.equal(s.sessions, undefined);
   assert.ok(s.tasks.every((t) => t.card === undefined));
   assert.ok(headerFor(s).stages.length > 0);
+});
+
+test("a page of one session: its line says who, status, branch and files, and what is worth a look is at most three chips and +N", () => {
+  const one = fixture("sessions").sessions![0]!;
+  const f = (kind: "delete" | "force" | "push" | "outside the folder", n = 1) => Array.from({ length: n }, () => ({ kind, line: `${kind} x`, note: "", guess: false }));
+  const receipt = { changed: [{ file: "a.py", how: "edited" as const, outside: false }, { file: "b.py", how: "edited" as const, outside: false }],
+                    checks: [{ tool: "pytest", kind: "test" as const, command: "pytest", verdict: "unseen" as const, why: "", at: "" }],
+                    tests: "unseen" as const, flags: [...f("outside the folder", 6), ...f("force"), ...f("delete", 22), ...f("push", 7)] };
+  const s = { ...one, status: "idle" as const, branch: "main", requests: 1, receipt };
+  assert.equal(sessionsLine([s]), "Claude Code · idle · main · 2 files changed");
+  const chips = sessionChips([s]);
+  assert.deepEqual(chips.map((c) => [c.text, c.tone]), [["pytest ran, result not seen", "warn"], ["a write outside the folder ×6", "bad"], ["force flag", "bad"], ["+29", "more"]]);
+  assert.equal(chips.at(-1)!.title, "delete ×22 · push ×7");
+  assert.deepEqual(sessionChips([s, s]), []); // a page of several: its line counts them
+  assert.deepEqual(sessionChips([{ ...s, receipt: { ...receipt, tests: "passed" as const, flags: [] } }]), []);
+  assert.equal(sessionsLine([{ ...s, receipt: { ...receipt, tests: "passed" as const, checks: [{ ...receipt.checks[0]!, verdict: "passed" as const }], flags: [] } }]), "Claude Code · idle · main · 2 files changed · pytest passed");
 });
