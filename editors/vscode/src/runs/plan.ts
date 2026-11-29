@@ -15,9 +15,17 @@ export const titled = (t: string): string => t.trim().split(/\s+/).slice(0, TITL
  *  decides by itself to push is not stopped (nothing here holds an agent), and its receipt flags it. */
 export function leavesByWords(...words: (string | null | undefined)[]): boolean {
   const text = words.filter(Boolean).join("\n");
-  const said = /\bgit\s+push\b|\bgh\s+(?:pr\s+create|release)\b|\bopen\s+a\s+pull\s+request\b|\bpush\s+the\s+branch\b|\bnpm\s+publish\b|\btwine\s+upload\b/gi;
-  // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause
-  return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
+  // as a person writes it too: "open a PR", "push main to origin", "publish it to npm" (none of them a command)
+  const said = new RegExp([
+    String.raw`\bgit\s+push\b`, String.raw`\bgh\s+(?:pr\s+create|release)\b`,
+    String.raw`\b(?:open|create|make|raise|submit|file|put\s+up)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?(?:PR|pull\s+request|merge\s+request)\b`,
+    String.raw`\bpush(?:es|ing)?\s+(?:the\s+|this\s+|your\s+|its\s+)?(?:branch|changes|commits?)\b`,
+    String.raw`\bpush(?:es|ing)?\b[^.,;\n]{0,40}\b(?:origin|remote|upstream|github|gitlab)\b`,
+    String.raw`\b(?:npm|pnpm|yarn|uv|poetry|cargo|vsce|ovsx)\s+publish\b`, String.raw`\btwine\s+upload\b`,
+    String.raw`\bpublish(?:es|ing)?\b[^.,;\n]{0,30}\b(?:npm|pypi|crates\.io|registry|marketplace|open\s?vsx)\b`,
+  ].join("|"), "gi");
+  // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause ("don't forget to" is)
+  return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b(?!\s+(?:forget|fail)\b)[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
 }
 
 /** Steps that wait in a ring, as `a → b → a`; "" when nothing does. */
