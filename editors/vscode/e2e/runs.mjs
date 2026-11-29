@@ -11,7 +11,7 @@
 // (dev/process/runs/walk by default): <app>-01-plan.png and so on. The folders are scratch ones of its own
 // (/tmp/gr-walk-<n>): for Cursor, close() deletes the folder's entry under ~/.cursor/projects.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as L from "./lib.mjs";
 
@@ -333,29 +333,40 @@ try {
   const sent = await until("its Prompt tab", () => f.evaluate(() => document.querySelector("#details pre.pr-text")?.textContent ?? ""), 10000);
   say(`its Prompt tab: ${sent.length} characters, beginning ${JSON.stringify(sent.slice(0, 80))}`);
   await shot(page, "04-agent-prompt");
+  // its own transcript, as its Prompt tab names it (none yet: it is looked for again below)
+  const transcript = () => f.evaluate(() => {
+    for (const r of document.querySelectorAll("#details .pr-kv > *")) { const [k, ...v] = r.innerText.split("\n").map((x) => x.trim()); if (k === "Transcript") return v.join(" "); }
+    return "";
+  }).catch(() => "");
+  const bytes = (file) => { try { return file ? statSync(file).size : 0; } catch { return 0; } };
+  let file4 = await transcript();
   await paneButton(f, "Open in terminal").click();
   // its terminal may open before its transcript is written (the agent's first write waits on a prompt in its step's
   // terminal): it says so, and the loop below answers that prompt and looks again until the agent's own lines move it
   const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length ? t : null; }, 20000);
   // the agent likely waits on a permission prompt in its step's terminal: that is answered there, and its own
   // terminal looked at again until it has moved on
-  const seen4 = view.rows.join("\n");
+  // moved: its text is not what it was, and the agent's own transcript grew between the two looks (a redraw alone, 12
+  // rows read as 9, moves nothing)
+  const seen4 = view.rows.join("\n"), size4 = bytes(file4);
+  const moved = (t) => t.name.startsWith("◆") && t.rows.join("\n") !== seen4 && bytes(file4) > size4;
   let later = view;
-  for (const end = Date.now() + 90000; later.rows.join("\n") === seen4 && Date.now() < end;) {
+  for (const end = Date.now() + 90000; !moved(later) && Date.now() < end;) {
     await sleep(2000);
     later = await terminal(page);
-    if (later.name.startsWith("◆") && later.rows.join("\n") !== seen4) break;
+    if (moved(later)) break;
     await tend(page);
     await clickCard(f, agent.id);
+    file4 ||= await transcript();
     await paneButton(f, "Open in terminal").click();
     await sleep(1500);
     later = await terminal(page);
     if (!later.name.startsWith("◆")) later = view;
   }
-  if (later.rows.join("\n") === seen4) throw new Error("the agent's terminal never moved");
-  say(`Open in terminal: ${JSON.stringify(view.name)}, ${view.rows.length} rows, then ${later.rows.length}; the last ${JSON.stringify(later.rows.at(-1)?.slice(0, 80))}`);
+  if (!moved(later)) throw new Error(`the agent's terminal never moved: its transcript ${file4 ? `${size4} → ${bytes(file4)} bytes` : "not named"}`);
+  say(`Open in terminal: ${JSON.stringify(view.name)}, ${view.rows.length} rows, then ${later.rows.length}, its transcript ${size4} → ${bytes(file4)} bytes; the last ${JSON.stringify(later.rows.at(-1)?.slice(0, 80))}`);
   await shot(page, "04b-agent-terminal");
-  result[4] = `agent "${titleOf(agent)}" (${agent.mark}) under its step, ${sent.length}-character prompt, terminal ${view.name} ${view.rows.length}→${later.rows.length} rows`;
+  result[4] = `agent "${titleOf(agent)}" (${agent.mark}) under its step, ${sent.length}-character prompt, terminal ${view.name} ${view.rows.length}→${later.rows.length} rows, its transcript ${size4}→${bytes(file4)} bytes`;
   tending = () => tend(page);
   if (!short) {
     // 5. a permission prompt: its card says needs you within seconds; answered in its terminal, it works again
