@@ -704,6 +704,11 @@ test("a card's badge says its flag most worth a look and how many of its kind, t
   assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "! deleted files ×22");
   assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "! force-pushed");
   assert.equal(topFlag(r()), "");
+  // `git push && gh pr create` on a line that exited 4 (gh signed in to nothing): whether either worked is not seen
+  const guess = (kind: Receipt["flags"][number]["kind"], line = "") => ({ ...f(kind, line), guess: true });
+  assert.equal(topFlag(r(guess("pull request", "gh pr create --fill"), guess("push", "git push -u origin x"))), "! may have opened a pull request");
+  assert.equal(flagsWords(r(guess("push"), guess("hard reset"), guess("force", "git push -f"))), "may have pushed · may have run a hard reset · may have force-pushed");
+  assert.equal(flagsWords(r(guess("push"), f("push"))), "pushed ×2", "one push that surely ran says it pushed");
 });
 
 import { agentName, modelName, sessionLine, wordCut } from "../src/graph/words.ts";

@@ -6,7 +6,7 @@
 // `claude -w`: it puts the worktree in the repository's .claude/, which is the person's. Never a force flag.
 import { execFile } from "node:child_process";
 import { mkdir, rmdir, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 
 /** Git in a folder: its output, its error's last line, and all it said on stderr. Never throws. */
 export function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string; said: string }> {
@@ -24,13 +24,20 @@ export async function baseOf(folder: string): Promise<string> {
   return name === "HEAD" ? (await git(folder, ["rev-parse", "HEAD"])).out.trim() : name;
 }
 
-/** One line when the folder has changes not committed: a worktree starts from the last commit, so they are not in
- *  it. "" when it is clean. */
-export async function uncommitted(folder: string): Promise<string> {
+/** One line when the folder has changes not committed, naming them: a worktree starts from the last commit, so they
+ *  are not in it. A step whose files name one of them is said too: its merge will wait on that file being
+ *  committed or stashed. "" when it is clean. */
+export async function uncommitted(folder: string, steps: readonly { title: string; files: readonly string[] }[] = []): Promise<string> {
   const s = await git(folder, ["status", "--porcelain"]);
-  const n = s.ok ? s.out.split("\n").filter(Boolean).length : 0;
-  return n ? `${n} uncommitted change${n === 1 ? "" : "s"} in the folder ${n === 1 ? "is" : "are"} not in the steps' worktrees` : "";
+  const files = s.ok ? s.out.split("\n").filter(Boolean).map((l) => l.slice(3).split(" -> ").at(-1)!.replace(/^"|"$/g, "")) : [];
+  if (!files.length) return "";
+  const named = files.length <= 3 ? and(files) : `${files.slice(0, 2).join(", ")} and ${files.length - 2} more files`;
+  const line = `${named} ${files.length === 1 ? "is" : "are"} changed and not committed: the steps' worktrees start from the last commit, without ${files.length === 1 ? "it" : "them"}`;
+  const glob = (g: string, f: string) => { try { return matchesGlob(f, g); } catch { return false; } };
+  const touch = steps.map((st) => ({ st, f: files.find((f) => st.files.some((g) => g === f || glob(g, f))) })).find((x) => x.f);
+  return touch ? `${line}; “${touch.st.title}” will change ${touch.f}: commit or stash it before that step's merge` : line;
 }
+const and = (xs: string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 /** A run's or a step's id as one safe part of a path and a branch name: the planner writes step ids. */
 const part = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, "-").replace(/^-+/, "") || "step";
