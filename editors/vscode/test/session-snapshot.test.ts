@@ -109,12 +109,13 @@ test("subagents and workflows are a card each, fanning out from the request that
     ["Review the parser", "subagent", "done"], // back, by its own file's last line and its call's result
     ["Review the printer", "subagent", "working"], // launched behind the request, its thread not at its end
     ["release-check", "workflow", "done"], // every agent of its run ended
-    ["lint", "subagent", "done"], // and each of them is a card under it, titled by its first line where no note names it
+    ["check:lint", "subagent", "done"], // and each of them is a card under it, titled by its label, as its note names it
     ["Thanks. Fix what the parser review found.", "request", "working"],
   ]);
-  const req = s.tasks[0]!.id, parser = by.get("Review the parser")!, printer = by.get("Review the printer")!, flow = by.get("release-check")!, lint = by.get("lint")!, next = s.tasks[5]!.id;
+  const req = s.tasks[0]!.id, parser = by.get("Review the parser")!, printer = by.get("Review the printer")!, flow = by.get("release-check")!, lint = by.get("check:lint")!, next = s.tasks[5]!.id;
   assert.deepEqual(s.edges, [[req, parser.id, "needs"], [req, printer.id, "needs"], [req, flow.id, "needs"], [flow.id, lint.id, "needs"], [parser.id, next, "needs"], [flow.id, next, "needs"]]);
   assert.deepEqual([lint.card!.side, lint.card!.sent!.prompt, lint.card!.sent!.by, lint.card!.sent!.file.endsWith("wf_abc-123/agent-ccc333.jsonl")], ["ccc333", "lint", flow.id, true]);
+  assert.deepEqual([lint.agent, lint.model, lint.card!.sent!.effort, lint.card!.sent!.background], ["workflow-subagent", "claude-haiku-5-5", "low", false]); // its note's type and effort; the model its replies name
   assert.deepEqual([flow.card!.began, flow.card!.ended], ["2026-11-24T10:00:21.000Z", lint.card!.ended]); // a workflow ends with its last agent, not with its launch's answer
   // what each agent was sent, whole, and what it returned: the parser's from its call, the printer's still out
   assert.deepEqual([parser.card!.sent!.prompt, parser.card!.sent!.by, parser.card!.sent!.type, parser.card!.sent!.returned], ["Read parser.py and list what is wrong.", req, "general-purpose", "The parser drops the last token."]);
