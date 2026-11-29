@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, modelName, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -1397,7 +1397,7 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
     }
   };
   if (t.command) for (const part of (c.goal ? t.command : commandChip(t.command)).split(" && ")) chip("run", "$", part); // the whole goal's: each command whole
-  if (agentCard(t) && t.card?.sent?.model) chip("model", "", t.card.sent.model);
+  if (agentCard(t) && t.card?.sent?.model) chip("model", "", modelName(t.card.sent.model)); // short and whole: opus-5.5, never claude-… cut
   const files = filesLine(t);
   if (files.text) chip(`files ${files.tone}`, files.mark, files.text, files.refused ? ` · ${files.refused}` : "");
   if (t.card?.kind === "plan" && t.note) chip("plan", "", t.note);
@@ -1547,7 +1547,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   let chipX = PAD;
   const model = agentCard(t) ? t.card?.sent?.model ?? "" : "";
   if (model) {
-    pill(grp, "model", "", model, PAD, 48, 96);
+    pill(grp, "model", "", modelName(model), PAD, 48, 96);
     chipX += Number(grp.lastElementChild!.querySelector("rect")!.getAttribute("width")) + 6;
   }
   if (files.text) pill(grp, `files ${files.tone}`, files.mark, files.text, chipX, 48, BOX_W - PAD - chipX, files.refused && ` · ${files.refused}`);
