@@ -96,8 +96,9 @@ export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Z
 
 /** A session's or a run's page: its frames at least this far from the window's sides and top. */
 export const EDGE = 24;
-/** With a pane open beside it, a session's or a run's page is fitted whole into the width that is left down to this. */
-export const PANE_FIT = 0.8;
+/** With a pane open beside it, a session's or a run's page is fitted whole into the width that is left down to this:
+ *  a run of six columns fits whole beside the pane at 1440. */
+export const PANE_FIT = 0.72;
 
 /** A session's or a run's page with its pane open: the whole drawing fitted into what is left, `EDGE` clear of its
  *  sides and top and ``foot`` of its foot, down to `PANE_FIT`; under that at `PANE_FIT`, panned so that every box of

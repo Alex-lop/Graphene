@@ -279,7 +279,7 @@ test("laid downward at 680, a page whose whole cards would fit only under 80% op
   assert.deepEqual([huge.level, huge.k, huge.ty, huge.whole], ["full", 1, 0, false]);
 });
 
-test("with its pane open a page is refitted whole into the width left, 24 px clear, down to 80%; under that the card in hand and the one that needs you are whole", () => {
+test("with its pane open a page is refitted whole into the width left, 24 px clear, down to 72%; under that the card in hand and the one that needs you are whole", () => {
   const left = { w: 1100, h: 820 }, foot = 56;
   const fits = paneFit(left, { w: 1000, h: 500 }, foot, []);
   assert.ok(fits.whole && fits.k <= 1 && fits.k >= PANE_FIT);
