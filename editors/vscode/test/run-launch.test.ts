@@ -66,7 +66,7 @@ function setup(folder: string, steps: PlanStep[]) {
 
 test("Run: a fan-out starts at once, each in its terminal and worktree; the join starts on both their work; the goal's check after the merges", async () => {
   const folder = repo();
-  const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2", [], { check: "test -f b.py" }), plan("s3", ["s1", "s2"])]);
+  const { host, l, hook, run } = setup(folder, [plan("s1", [], { check: "test -f a.py" }), plan("s2", [], { check: "test -f b.py" }), plan("s3", ["s1", "s2"])]);
   let r = await l.start(run);
   assert.deepEqual([r.stage, r.base, states(r)], ["run", "main", { s1: "working", s2: "working", s3: "waiting" }]);
   const [t1, t2] = host.made as Fake[];
@@ -99,12 +99,17 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   r = await l.mergeAll(r);
   assert.deepEqual(r.steps.map((s) => [s.merged, s.conflict]), [[true, ""], [true, ""], [true, ""]]);
   assert.ok(!existsSync(t1!.cwd)); // a merged step's worktree goes
+  assert.deepEqual((await l.diff(r, r.steps[0]!)).files, [{ path: "a.py", status: "A" }]); // its branch went, its diff stays
+  assert.deepEqual((await l.diff(r, r.steps[2]!)).files, [{ path: "c.py", status: "A" }]);
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: folder }).toString(), "");
   r = await l.checkGoal(r);
   assert.deepEqual([r.checked, r.checkLine], ["passed", "goal ok"]);
   for (const t of [...host.made]) t.dispose();
   r = await l.resume(r, "s1");
   assert.equal((host.made.at(-1) as Fake).cwd, folder); // its worktree went with its merge: resumed from the folder
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "done");
+  assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.worktree], ["passed", folder]); // and checked again there
 });
 
 test("a closed terminal stops its step; Retry is a new session told the old one's last words; Resume is the same session", async () => {

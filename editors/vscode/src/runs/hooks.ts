@@ -34,7 +34,7 @@ export type Own =
   | { kind: "stopped"; step: string }
   | { kind: "check"; session: string; ok: boolean; line: string }
   | { kind: "approve"; step: string }
-  | { kind: "merged"; step: string; ok: boolean; line: string }
+  | { kind: "merged"; step: string; ok: boolean; line: string; tip?: string }
   | { kind: "goal"; ok: boolean | null; line: string };
 
 /** One line of the file: what a session said through a hook, or what Graphene noted. */

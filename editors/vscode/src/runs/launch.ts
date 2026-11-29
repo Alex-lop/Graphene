@@ -14,7 +14,7 @@ import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./ho
 import { diffOf, mergeBranch, runCheck, type StepDiff } from "./merge.ts";
 import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
 import type { Run, Step, Store } from "./types.ts";
-import { baseOf, branchOf, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
+import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
 
 /** One of the editor's terminals. `session`: the session Graphene started in it ("" for anyone else's). */
 export interface Terminal { readonly name: string; readonly session: string; send(text: string): void; show(): void; dispose(): void }
@@ -154,7 +154,7 @@ export class Launcher {
       const wt = await worktreeFor(run.folder, run.id, step.id, run.base, waits);
       if (wt.error) return note(events, { kind: "failed", step: step.id, line: wt.error });
       ({ path: cwd, branch } = wt);
-      if (step.waits_for.length) from = wt.from;
+      from = wt.from;
       worktree = cwd;
     }
     const session = randomUUID();
@@ -210,9 +210,9 @@ export class Launcher {
       open.show();
       return now;
     }
-    await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: step.worktree, branch: step.branch, resume: true });
+    const cwd = step.worktree && existsSync(step.worktree) ? step.worktree : now.folder;
+    await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: cwd, branch: step.branch, resume: true });
     open?.dispose();
-    const cwd = step.worktree && existsSync(step.worktree) ? step.worktree : run.folder;
     const t = this.host.terminal({ name: step.title, cwd, session: step.session });
     t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude }));
     return this.tick(run.id);
@@ -223,12 +223,17 @@ export class Launcher {
     return this.add(run.id, { kind: "approve", step: stepId });
   }
 
-  /** A step's work against the run's base; for a step that waited, against its start, so the work it took in
-   *  from the steps before it is theirs, not its own. */
+  /** A step's work from the commit its worktree started at, so for a step that waited the work it took in from the
+   *  steps before it is theirs, not its own. Once merged, up to the commit its branch was at then: the branch is
+   *  gone, and the base has its work. */
   async diff(run: Run, step: Step): Promise<StepDiff> {
-    let from = "";
-    for (const e of await this.events(run)) if (e.hook === undefined && e.kind === "start" && e.step === step.id && !e.resume) { from = e.from ?? ""; break; }
-    return diffOf(run.folder, run.base, step.branch, from);
+    let from = "", tip = "";
+    for (const e of await this.events(run)) {
+      if (e.hook !== undefined || !("step" in e) || e.step !== step.id) continue;
+      if (e.kind === "start" && !e.resume && !from) from = e.from ?? "";
+      if (e.kind === "merged" && e.ok && e.tip) tip = e.tip;
+    }
+    return diffOf(run.folder, run.base, tip || step.branch, from);
   }
 
   /** Brings a done step's branch back onto the branch the run started from. Then its worktree goes, and its branch
@@ -236,9 +241,10 @@ export class Launcher {
   async merge(run: Run, stepId: string): Promise<Run> {
     const { run: now, step } = await this.find(run, stepId);
     if (!now.base || !step.branch || step.merged) return now;
+    const tip = (await git(now.folder, ["rev-parse", step.branch])).out.trim();
     const line = await mergeBranch(now.folder, now.base, step.branch);
     if (!line) await removeWorktree(now.folder, step.worktree, step.branch);
-    return this.add(run.id, { kind: "merged", step: step.id, ok: !line, line });
+    return this.add(run.id, { kind: "merged", step: step.id, ok: !line, line, ...(tip ? { tip } : {}) });
   }
 
   /** Every done step that is not merged yet, in the plan's order; a conflict does not stop the others. */
