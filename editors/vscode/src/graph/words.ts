@@ -390,10 +390,15 @@ export function sub(t: TaskX, max = 25): string {
   return fitWords(parts, max);
 }
 
-/** A session card's status line: its state in a session's words, how long a working one has been quiet, then what
- *  it is doing now, or said last. */
+/** The words a session's or a step's card says that its border and its corner already say: under the card they
+ *  are left out, and a card with nothing else to say has no line at all. */
+const STATE_WORDS = new Set(["done", "working", "needs you", "drafted", "planned", "waiting", "asks", "passed"]);
+
+/** A session card's status line: what its state does not say already (`idle`, `interrupted`, why it failed), how
+ *  long a working one has been quiet, then what it is doing now, or said last. */
 export function sessionLine(t: Pick<TaskX, "card" | "state" | "idle" | "note">, max: number): string {
-  const head = [t.card?.says ?? "", t.state === "running" ? quiet(t.idle) : ""].filter(Boolean).join(" · ");
+  const says = t.card?.says ?? "";
+  const head = [STATE_WORDS.has(says) ? "" : says, t.state === "running" ? quiet(t.idle) : ""].filter(Boolean).join(" · ");
   return cut([head, t.note].filter(Boolean).join(" · "), max);
 }
 

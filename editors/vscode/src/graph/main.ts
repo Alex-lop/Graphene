@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -1183,7 +1183,14 @@ const SUB_X = 2; // the status line starts at the card's left edge, a hair in: i
 /** A card's status line, under the card, in its room (``right``: where its act or its tail starts). ``words`` says it in as many
  *  characters as it is given, a part dropped at a time (words.ts `sub`), so no word is cut while a shorter line
  *  says it whole. */
-function status(grp: SVGGElement, words: (n: number) => string, right: number, bad = false, y = STATUS_Y) {
+function status(grp: SVGGElement, words: (n: number) => string, right: number, bad = false, y = STATUS_Y, wide = 0) {
+  if (wide) { // a session's or a run's card with no act: its line whole, as wide as its column's pitch, on a second line before it is ever cut
+    const text = grp.appendChild(el("text", { class: `sub${bad ? " bad" : ""}`, x: SUB_X, y }));
+    const lines = twoLines(words(1000), wide, (s) => { text.textContent = s; return text.getComputedTextLength() || s.length * 6.6; });
+    text.textContent = lines[0] ?? "";
+    if (lines[1]) grp.appendChild(el("text", { class: `sub${bad ? " bad" : ""}`, x: SUB_X, y: y + 14 }, lines[1]));
+    return;
+  }
   const room = right - SUB_X - 8, n = Math.floor(room / 6.6);
   let line = words(n);
   if (line.endsWith("…")) { // cut: back to the last whole part when a word or two of the next is all that shows (`asks yo…`); the pane says it whole
@@ -1284,7 +1291,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     if (end) right -= (end.getComputedTextLength() || tail.length * 7) + 8;
     if (end && tail === times) end.appendChild(el("title", {}, attemptsWhy(parseInt(times))));
   }
-  status(grp, lineIn, right, false, subY);
+  status(grp, lineIn, right, false, subY, t.card && right === BOX_W ? (down ? BOX_W - 4 : BOX_W + D.gapX - 12) : 0);
   if (acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true }); // pressed, and gone: the card has it
   // its attempts: a row each, over its foot, its mark and its words as a status reads (no box: they are not
   // fields); the kept one on a quiet fill, its why in its hover. Once it is done they are history (the pane's Activity)

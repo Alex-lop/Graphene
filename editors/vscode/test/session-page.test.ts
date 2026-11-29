@@ -24,13 +24,14 @@ test("a page of two sessions says how many, and what they are doing between them
   assert.equal(sessionsLine([{ ...a!, error: "cannot read /x/s.jsonl: EACCES" }, b!]), "cannot read /x/s.jsonl: EACCES"); // a file it cannot read: one line
 });
 
-test("a session's card says its state in a session's words, then what it is doing; its files are what it wrote", () => {
+test("a session's card says what its border does not, then what it is doing; its files are what it wrote", () => {
   const s = fixture("sessions"), by = (title: string) => s.tasks.find((t) => t.title.startsWith(title))!;
-  assert.equal(cardLine(by("Fix the word counter"), 60), "done · Fixed, and both tests pass.");
+  assert.equal(cardLine(by("Fix the word counter"), 60), "Fixed, and both tests pass.", "no leading done: its border says it");
   assert.equal(cardLine(by("/review"), 60), "interrupted · $ git diff --stat");
-  assert.equal(cardLine(by("Now make it count"), 60), "working · 29 s quiet · $ python3 -m unittest");
+  assert.equal(cardLine(by("Now make it count"), 60), "29 s quiet · $ python3 -m unittest");
   assert.equal(cardLine(by("Say it in the README"), 60), "not started");
-  assert.equal(sub(by("Now make it count"), 60), "working · 29 s quiet · $ python3 -m unittest"); // and as a lane, in a narrow tab
+  assert.equal(sub(by("Now make it count"), 60), "29 s quiet · $ python3 -m unittest"); // and as a lane, in a narrow tab
+  assert.equal(cardLine({ ...by("Fix the word counter"), note: "" }, 60), "", "a bare done has no line");
   assert.deepEqual(filesLine(by("Fix the word counter")), { tone: "plain", mark: "edit", text: "wordcount.py +1", refused: "" });
   assert.deepEqual(filesLine(by("/review")), { tone: "plain", mark: "", text: "", refused: "" }); // it wrote nothing: no chip
   assert.equal(stateMark(by("Now make it count")), "working");
