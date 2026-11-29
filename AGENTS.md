@@ -9,8 +9,9 @@ Three things that have put a red build on `main`:
 - **Never merge a pull request whose checks are running or red**, and never push to `main`. `main` requires the
   three `test (ubuntu-latest, …)` checks; do not pass `--admin` to get past them.
 
-The direction is [dev/VISION.md](dev/VISION.md): a page that draws an agent's session as a graph, with nothing
-to set up. The prompt that carries it out is [dev/prompts/sessions.md](dev/prompts/sessions.md); read both before
+The direction is [dev/VISION.md](dev/VISION.md): type a goal and the page draws its plan as a graph, runs each
+step as a session and shows each agent's prompt and receipt; a session you started yourself draws too, with
+nothing to set up. The prompt that carries it out is [dev/prompts/runs.md](dev/prompts/runs.md); read both before
 the code. A request that names no files is not a task. Do not search the repository for more to do.
 
 The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
