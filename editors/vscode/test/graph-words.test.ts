@@ -660,6 +660,9 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.equal(runTone(review.runInfo!, review.tasks.map((t) => ({ ...t, state: "done" as const, needs_you: false }))), "over");
   assert.deepEqual([mainAct(plan)?.label, mainAct(plan)?.main], ["Run", true]);
   assert.equal(runMain({ ...plan.runInfo!, planning: true }, plan.tasks)?.off, true, "nothing to run while it plans");
+  // the window reloaded while it planned (a real VS Code): Run sat greyed with no plan; the page asks for one again
+  const went = runMain({ ...plan.runInfo!, planning: false, plan: { ...plan.runInfo!.plan, steps: 0, error: "the window closed while it planned" } }, []);
+  assert.deepEqual([went?.label, went?.act, went?.main, RUN_PRESS.includes(went!.act)], ["Plan again", "replan", true, true]);
   assert.equal(mainAct(work)?.label, "Stop");
   const left = review.tasks.some((t) => t.card?.kind === "step" && t.state === "done" && !review.runInfo!.merged.includes(t.id.split("/")[1]!));
   assert.equal(mainAct(review)?.label, left ? "Merge all" : undefined);
