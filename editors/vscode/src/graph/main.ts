@@ -1572,7 +1572,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   if (times) grp.dataset.attempts = String(parseInt(times)); else delete grp.dataset.attempts;
   // its state in words where its line says something else (a question): only its mark says it to the eye
-  const word = markWord(stateMark(t), t), said = (l: string) => (l.startsWith(word) ? l : `${word}, ${l}`);
+  const word = markWord(stateMark(t), t), said = (l: string) => (!l || l.startsWith(word) ? l || word : `${word}, ${l}`);
   const by = who(t, state?.executor ?? ""); // who is on it: its tile's letter, and in words in its label and its hover
   grp.setAttribute("aria-label", `${t.title}: ${said(line)}${what ? `; ${what}` : ""}; ${by.label}${t.id === selected ? ", selected" : ""}`);
   const hover = [t.title, what, said(lineIn(LONG)), check.words, by.label].filter(Boolean).join(" · "); // what it covers whole, the whole line, the check's verdict, and who
