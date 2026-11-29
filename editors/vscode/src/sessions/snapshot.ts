@@ -9,6 +9,7 @@ import { cutWhole } from "../graph/marks.ts";
 import { parseState, tokensOf, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Totals, type Word } from "../state.ts";
 import { COMMAND, str, SUBAGENT, WORKFLOW, WRITES, type Raw } from "./events.ts";
 import { addSpend, sidesOf, spent, subOver, type Call, type Model, type Side, type Spend, type Todo, type Turn } from "./model.ts";
+import { commitsOf, pushes, saidMade } from "./commits.ts";
 import { receipt, shared } from "./receipt.ts";
 
 export type Status = SessionInfo["status"];
@@ -26,6 +27,50 @@ const ASKS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
 export const SHOWN = 8;
 /** The agents drawn under one card: past these, the rest are one card that says how many and names them. */
 export const FAN = 8;
+
+/** One commit of the session's, from a `git commit` in its own thread or an agent's. `call`: the command that made
+ *  it; `amended`: how many amends and fixups it took after. */
+export interface Commit { subject: string; at: string; call: Call | null; amended: number; gone: boolean }
+/** Commits that went out together: one push closes a group, and so does the end of the request they were made in. */
+export interface Group { turn: number; commits: Commit[]; pushed: boolean; from: string; to: string }
+
+/** A session's commits as groups, oldest first. A command that failed made none, unless git's own words say it did;
+ *  an amend or a fixup is the commit before it, said again; a commit in another folder is not the session's. `log`:
+ *  git's log since the session was first seen, where it was read: a commit in it that no call made (a script's, an
+ *  agent's in a shell) joins in its time, and a call's commit that is not in it was reset or rebased away since. */
+export function groups(m: Model, log?: readonly { sha: string; at: string; subject: string }[]): Group[] {
+  const calls = [...m.calls.values()].filter((c) => c.name === COMMAND && c.done).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const turnAt = (at: string) => m.turns.filter((t) => t.at <= at).at(-1)?.n ?? m.turns[0]?.n ?? 0;
+  const runs = calls.map((c) => {
+    const said = saidMade(c.out), made = c.exit === 0 || said.length ? commitsOf(str(c.input.command), m.cwd) : [];
+    return { c, made: made.map((x, i) => ({ ...x, subject: x.subject || said[i]?.subject || "" })), push: c.exit === 0 && pushes(str(c.input.command)) };
+  });
+  const mine = new Set(runs.flatMap((r) => r.made.map((x) => x.subject))), logged = new Set(log?.map((x) => x.subject));
+  const theirs = (log ?? []).filter((x) => x.at && !mine.has(x.subject));
+  const out: Group[] = [], state = { open: null as Group | null };
+  const add = (n: number, c: Commit) => {
+    let g = state.open;
+    if (!g || g.turn !== n) { if (g) out.push(g); g = state.open = { turn: n, commits: [], pushed: false, from: "", to: "" }; }
+    g.commits.push(c);
+    g.to = c.at;
+  };
+  const upTo = (when: string) => { while (theirs.length && theirs[0]!.at <= when) { const x = theirs.shift()!; add(turnAt(x.at), { subject: x.subject, at: x.at, call: null, amended: 0, gone: false }); } };
+  for (const { c, made, push } of runs) {
+    const when = c.endAt || c.at;
+    upTo(when);
+    for (const x of made) {
+      const last = state.open?.commits.at(-1);
+      if (x.amend) { if (last) { last.amended++; if (x.subject && !/^(fixup|squash|amend)!/.test(x.subject)) Object.assign(last, { subject: x.subject, gone: Boolean(log) && !logged.has(x.subject) }); } continue; }
+      add(turnAt(c.at), { subject: x.subject || "a commit", at: when, call: c, amended: 0, gone: Boolean(log) && Boolean(x.subject) && !logged.has(x.subject) });
+    }
+    if (push && state.open) { state.open.pushed = true; out.push(state.open); state.open = null; }
+  }
+  upTo("\uffff");
+  if (state.open) out.push(state.open);
+  // what the session ran for a group: from the group before it to its last commit
+  out.forEach((g, i) => { g.from = i ? out[i - 1]!.to : ""; });
+  return out;
+}
 
 const ms = (iso: string): number => { const t = Date.parse(iso); return Number.isFinite(t) ? t : 0; };
 

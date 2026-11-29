@@ -6,6 +6,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { commitsOf, pushes, saidMade } from "../src/sessions/commits.ts";
+import { groups } from "../src/sessions/snapshot.ts";
+import { read } from "./sessions.ts";
 
 const CWD = "/work/app";
 const subjects = (line: string) => commitsOf(line, CWD).map((c) => [c.subject, c.amend]);
@@ -45,4 +47,29 @@ test("a push is a git push among the line's commands; git's own words name the c
   assert.equal(pushes('grep -rn "git push" README.md'), false);
   assert.deepEqual(saidMade("[main 1a2b3c4] a subject\n 1 file changed"), [{ sha: "1a2b3c4", subject: "a subject" }]);
   assert.deepEqual(saidMade("[main (root-commit) 1a2b3c4] first"), [{ sha: "1a2b3c4", subject: "first" }]);
+});
+
+test("a session's commits as groups: a push closes one, and so does the end of a request; an amend is said on the commit it changed", async () => {
+  const m = await read("commits.jsonl");
+  assert.deepEqual(groups(m).map((g) => [g.turn, g.pushed, g.commits.map((c) => [c.subject, c.amended])]), [
+    [1, true, [["words: a hyphenated word counts once", 0], ["tests: two hyphens in a row are two words", 1]]],
+    // a commit that failed made none, one in /tmp/scratch is not this folder's, and one an agent made is the session's
+    [2, false, [["slug: lowercase words joined by hyphens", 0], ["docs: how a slug is made", 0]]],
+  ]);
+});
+
+const LOG = [
+  { sha: "a".repeat(40), at: "2026-11-24T10:00:04.000Z", subject: "words: a hyphenated word counts once" },
+  // the amended one is in the log under its subject; a hook's commit after the push is no call's
+  { sha: "b".repeat(40), at: "2026-11-24T10:00:06.000Z", subject: "tests: two hyphens in a row are two words" },
+  { sha: "c".repeat(40), at: "2026-11-24T10:01:05.500Z", subject: "chore: a formatter's commit, from a hook" },
+  // the second request's two are not in it: reset away since
+];
+
+test("git's log, where it was read: a commit no call made joins in its time, and one reset away says so", async () => {
+  const m = await read("commits.jsonl");
+  assert.deepEqual(groups(m, LOG).map((g) => g.commits.map((c) => [c.subject, c.call ? "call" : "log", c.gone])), [
+    [["words: a hyphenated word counts once", "call", false], ["tests: two hyphens in a row are two words", "call", false]],
+    [["chore: a formatter's commit, from a hook", "log", false], ["slug: lowercase words joined by hyphens", "call", true], ["docs: how a slug is made", "call", true]],
+  ]);
 });
