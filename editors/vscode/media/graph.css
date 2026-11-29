@@ -786,6 +786,10 @@ body.vscode-high-contrast #svg.has-sel .edge, body.vscode-high-contrast-light #s
   .task.fresh, .lane.fresh, .edge.run, .mk .spin, #planning::before, .wave.planning::before { animation: none; }
 }
 /* the frame, as the canvas has it (dev/ui/canvas.html): a run's switch beside its stepper, the page's totals at the right */
+/* Plan again, right after the Plan stage's line that says why (a plan without the question its goal asked for) */
+#b-replan { order: 5; display: flex; align-items: center; gap: 6px; height: 24px; margin-right: 10px; padding: 0 8px; border-color: var(--line-2); background: none; color: var(--fg); font-size: 12.5px; white-space: nowrap; }
+#b-replan[hidden] { display: none; }
+#b-replan:hover { background: var(--hover); }
 #b-pause { order: 6; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; border-color: transparent; background: none; color: var(--dim); font-size: 12.5px; white-space: nowrap; }
 #b-pause[hidden] { display: none; }
 #b-pause:hover { color: var(--fg); background: none; }

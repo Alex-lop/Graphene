@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { besideLine, clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
-import { headerFor } from "../src/graph/words.ts";
+import { headerFor, planAgain, runMain } from "../src/graph/words.ts";
 import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 import { checkLines, checkMark, cornerMark, ownChip, receiptSays, stateMark } from "../src/graph/marks.ts";
@@ -40,7 +40,7 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.deepEqual(s.questions, [{ id: "r1/s2/q1", text: "CSV or Excel", default: "CSV", options: ["CSV", "Excel"], about: "r1/s2", kind: "question" }]);
   assert.equal(s.tasks[0]!.note, "0:42 · 4 steps · 1 question");
   assert.equal(s.goal, "export the inventory");
-  assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
+  assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "", unasked: "" }, stopAfterPlan: true,
     started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [], unbegun: [], beside: "" });
   assert.equal(s.totals?.waiting, 0, "a drafted step waits for nothing: nothing has started");
   assert.equal(s.totals?.done, 1);
@@ -251,4 +251,18 @@ test("a run started where another is at work says so in one calm line, and with 
   assert.equal(headerFor(s).auto, besideLine(fresh, [going]), "said under the page's goal");
   assert.equal(headerFor(runSnapshot(fresh, new Map(), NOW)).auto, "");
   assert.equal(s.runInfo?.stage, "plan", "and nothing about the run changes: Run is still there to press");
+});
+
+test("a plan without the question its goal asked for says so under the Plan stage, with Plan again beside it, and Run still the header's act", () => {
+  const goal = "export the inventory; ask me whether it is CSV or Excel, CSV by default";
+  const bare = run({ goal, steps: run().steps.map((x) => ({ ...x, questions: [] })) });
+  const s = runSnapshot(bare, new Map(), NOW), r = s.runInfo!;
+  assert.equal(r.plan.unasked, "the goal asked for a question and the plan has none");
+  assert.equal(headerFor(s).stages[0]!.note, "the goal asked for a question and the plan has none");
+  assert.deepEqual([planAgain(r)?.act, planAgain(r)?.label], ["replan", "Plan again"]);
+  assert.deepEqual([runMain(r, s.tasks)?.act, runMain(r, s.tasks)?.main], ["run", true], "nothing holds the plan: it runs as drafted if the person likes");
+  const asked = runSnapshot(run({ goal }), new Map(), NOW).runInfo!;
+  assert.deepEqual([asked.plan.unasked, planAgain(asked)], ["", null], "it carries the question");
+  assert.equal(runSnapshot({ ...bare, stage: "run" }, new Map(), NOW).runInfo!.plan.unasked, "", "once it runs, the plan is as it was sent");
+  assert.equal(runSnapshot({ ...bare, planner: { ...bare.planner, ended: "" } }, new Map(), NOW).runInfo!.plan.unasked, "", "while it plans, nothing to say yet");
 });

@@ -164,7 +164,8 @@ export interface RunInfo {
   id: string;
   stage: "plan" | "run" | "review";
   planning: boolean;
-  plan: { seconds: number | null; steps: number; questions: number; error: string };
+  /** `unasked`: the goal asked the person a question and the plan carries none (runs/plan.ts `unasked`); "" when not. */
+  plan: { seconds: number | null; steps: number; questions: number; error: string; unasked?: string };
   stopAfterPlan: boolean;
   started: string;
   ended: string;
@@ -393,7 +394,7 @@ function parseRunInfo(v: unknown): RunInfo | null {
   const r = v as Raw, plan = obj(r.plan), check = obj(r.check);
   if (!str(r.id)) return null;
   return { id: str(r.id), stage: one(r.stage, ["plan", "run", "review"] as const, "plan"), planning: bool(r.planning),
-           plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error) },
+           plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error), unasked: str(plan.unasked) },
            stopAfterPlan: r.stopAfterPlan !== false, started: str(r.started), ended: str(r.ended), base: str(r.base), worktrees: int(r.worktrees, 0),
            merged: strs(r.merged), check: { command: str(check.command), verdict: one(check.verdict, ["passed", "failed", "running", ""] as const, ""), line: str(check.line) },
            conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun), beside: str(r.beside) };
