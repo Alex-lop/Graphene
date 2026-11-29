@@ -34,8 +34,13 @@ export const GROUPS = 6;
 /** One commit of the session's, from a `git commit` in its own thread or an agent's. `call`: the command that made
  *  it; `amended`: how many amends and fixups it took after. */
 export interface Commit { subject: string; at: string; call: Call | null; amended: number; gone: boolean }
-/** Commits that went out together: one push closes a group, and so does the end of the request they were made in. */
+/** Commits that went out together: a review closes a group (an agent sent a commit's hash, which reads what just
+ *  landed), in a request that has none a push does, and so does the end of the request they were made in. */
 export interface Group { turn: number; commits: Commit[]; pushed: boolean; from: string; to: string }
+
+/** A word that looks like a commit's hash: hex, with a digit and a letter in it. */
+// ponytail: a prompt that names any other such word (a uuid's part) counts as a review; read the shas git printed if that misleads
+const HASH = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/;
 
 /** A session's commits as groups, oldest first. A command that failed made none, unless git's own words say it did;
  *  an amend or a fixup is the commit before it, said again; a commit in another folder is not the session's. `log`:
@@ -51,9 +56,14 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
   });
   const mine = new Set(runs.flatMap((r) => r.made.map((x) => x.subject))), logged = new Set(log?.map((x) => x.subject));
   const theirs = (log ?? []).filter((x) => x.at && !mine.has(x.subject));
+  // a request that sends its commits to an agent to review is cut by those launches, the pieces it reviews them by;
+  // its pushes then go out with more than one piece (a piece's fixes and the next one's landing) and cut nothing
+  const reviews = m.subs.filter((x) => HASH.test(str(x.call.input.prompt))).map((x) => ({ turn: x.turn, at: x.call.at }));
+  const reviewed = new Set(reviews.map((x) => x.turn));
   const out: Group[] = [], state = { open: null as Group | null };
   const add = (n: number, c: Commit) => {
     let g = state.open;
+    if (g && reviews.some((x) => x.turn === g!.turn && x.at > g!.to && x.at <= c.at)) { out.push(g); g = state.open = null; }
     if (!g || g.turn !== n) { if (g) out.push(g); g = state.open = { turn: n, commits: [], pushed: false, from: "", to: "" }; }
     g.commits.push(c);
     g.to = c.at;
@@ -67,7 +77,7 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
       if (x.amend) { if (last) { last.amended++; if (x.subject && !/^(fixup|squash|amend)!/.test(x.subject)) Object.assign(last, { subject: x.subject, gone: gone(x.subject) }); } continue; }
       add(turnAt(c.at), { subject: x.subject || "a commit", at: when, call: c, amended: 0, gone: gone(x.subject) });
     }
-    if (push && state.open) { state.open.pushed = true; out.push(state.open); state.open = null; }
+    if (push && state.open) { state.open.pushed = true; if (!reviewed.has(state.open.turn)) { out.push(state.open); state.open = null; } }
   }
   upTo("\uffff");
   if (state.open) out.push(state.open);
@@ -76,12 +86,19 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
   return out;
 }
 
-/** The commit a group is titled by: the first of its largest landing (the command that made the most of its
- *  commits), as the work it went out for; a fix made alone after it is not what the group is. */
+/** Commits this close to the one before them are one landing, however many commands made them. */
+export const LANDING = 5 * 60_000;
+
+/** The commit a group is titled by, as the work it went out for: of its largest landing (commits made `LANDING`
+ *  apart or less), the first of the command that made the most of them, the earlier on a tie; a fix made alone
+ *  before or after it is not what the group is. */
 export function lead(cs: readonly Commit[]): Commit {
+  const landings: Commit[][] = [];
+  for (const c of cs) { const l = landings.at(-1); if (l && ms(c.at) - ms(l.at(-1)!.at) <= LANDING) l.push(c); else landings.push([c]); }
+  const largest = (ls: Commit[][]) => ls.reduce((a, b) => (b.length > a.length ? b : a));
   const by = new Map<Call | null, Commit[]>();
-  for (const c of cs) { const l = by.get(c.call); if (l) l.push(c); else by.set(c.call, [c]); } // git's own, with no call: one landing
-  return [...by.values()].reduce((a, b) => (b.length > a.length ? b : a))[0]!;
+  for (const c of largest(landings)) { const l = by.get(c.call); if (l) l.push(c); else by.set(c.call, [c]); } // git's own, with no call: one command
+  return largest([...by.values()])[0]!;
 }
 
 const ms = (iso: string): number => { const t = Date.parse(iso); return Number.isFinite(t) ? t : 0; };

@@ -172,3 +172,28 @@ test("a commit card keeps its id when an older group folds, and one folded push 
   for (const [id, title] of after) if (before.has(id)) assert.equal(title, before.get(id), id);
   assert.equal(after.get("r1cm"), "1 earlier push · 1 commit");
 });
+
+test("an agent sent a commit's hash reviews what just landed: its launch closes a group, and the request's pushes then cut nothing", () => {
+  const m = empty("claude", "x", "s");
+  m.cwd = CWD;
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Build it in pieces, each reviewed.", side: "" });
+  let n = 0;
+  const t = () => `2026-11-24T10:${String(++n).padStart(2, "0")}:00.000Z`;
+  const run = (cmd: string) => { const at = t(), id = `c${n}`; fold(m, { k: "tool", at, id, name: "Bash", input: { command: cmd }, side: "" }); fold(m, { k: "result", at, id, error: false, out: "", err: "", interrupted: false, exit: 0, more: {} }); };
+  const launch = (prompt: string) => { const at = t(); fold(m, { k: "tool", at, id: `a${n}`, name: "Agent", input: { description: "an agent", prompt }, side: "" }); };
+  run('git commit -qm "one: its landing" && git commit -qm "one: its test"');
+  launch("Review git diff 1a2b3c4d..HEAD and report.");
+  run('git commit -qm "what a reader of one found" && git commit -qm "its test, steadier"'); // a reader's fix, then the next landing, then one push
+  n += 10; // the next landing, a while after the fix
+  run('git commit -qm "two: its landing" && git commit -qm "two: its test"');
+  run('git commit -qm "two: its words" && git push');
+  launch("Review 5e6f7a8b..HEAD.");
+  launch("Follow the README in an empty folder."); // names no commit: it reviews no landing, and cuts nothing
+  run('git commit -qm "what a stand-in stumbled on"');
+  run('git commit -qm "three: its landing" && git push');
+  assert.deepEqual(groups(m).map((g) => [g.commits.length, g.pushed, lead(g.commits).subject]), [
+    [2, false, "one: its landing"],
+    [5, true, "two: its landing"], // a fix and a landing of the same size: the landing, the larger in a run of commands minutes apart
+    [2, true, "what a stand-in stumbled on"],
+  ]);
+});
