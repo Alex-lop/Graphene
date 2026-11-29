@@ -65,6 +65,8 @@ export function activate(context: vscode.ExtensionContext) {
   const graph = new GraphHost(context, session);
   // strict mode is a folder that has a Graphene plan; any other folder shows its sessions, and runs no graphene
   const hub = new Hub(context);
+  const runs = new Runs(context, hub); // a run's page a reload brings back, and New run…
+  context.subscriptions.push(runs, vscode.window.registerWebviewPanelSerializer(RUN_PAGE, runs));
   const strict = () => (vscode.workspace.workspaceFolders ?? []).some((f) => existsSync(path.join(f.uri.fsPath, STORE)));
   let mode = "";
   const setMode = () => {
@@ -74,11 +76,9 @@ export function activate(context: vscode.ExtensionContext) {
     void vscode.commands.executeCommand("setContext", "graphene.mode", mode);
     if (mode === "sessions") hub.start(); else hub.stop();
   };
-  const home = new HomeHost(context, session, (on) => graph.sidebar(on), { hub, on: () => mode === "sessions" });
+  const home = new HomeHost(context, session, (on) => graph.sidebar(on), { hub, on: () => mode === "sessions", runs });
   // a session's page a reload brings back: the hub takes it up with the sessions it drew
   context.subscriptions.push(hub, vscode.window.registerWebviewPanelSerializer(PAGE, hub), vscode.workspace.registerTextDocumentContentProvider(BEFORE, { provideTextDocumentContent: (uri) => hub.before(uri) }));
-  const runs = new Runs(context, hub); // a run's page a reload brings back, and New run…
-  context.subscriptions.push(runs, vscode.window.registerWebviewPanelSerializer(RUN_PAGE, runs));
   const bar = vscode.window.createStatusBarItem("graphene", vscode.StatusBarAlignment.Left, 50);
   bar.name = "Graphene";
   bar.command = "graphene.home";

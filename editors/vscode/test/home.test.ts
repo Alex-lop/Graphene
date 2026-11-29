@@ -388,3 +388,10 @@ test("a folder with no plan: Home may ask for a session's page by its file, and 
   assert.deepEqual(checkHome({ type: "act", act: "strict", flag: false }, null), { type: "act", act: "strict", id: "", flag: false });
   assert.equal(checkHome({ type: "act", act: "strict" }, null), null); // on or off, said
 });
+
+test("New run… and a run Home lists: any folder, and a run's id, never a path", () => {
+  assert.deepEqual(checkHome({ type: "act", act: "newRun" }, null), { type: "act", act: "newRun", id: "" });
+  assert.deepEqual(checkHome({ type: "act", act: "showRun", arg: "rmikx2a1b2" }, null), { type: "act", act: "showRun", id: "", arg: "rmikx2a1b2" });
+  assert.equal(checkHome({ type: "act", act: "showRun", arg: "../x" }, null), null);
+  assert.equal(checkHome({ type: "act", act: "showRun" }, null), null);
+});

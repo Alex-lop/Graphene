@@ -46,6 +46,9 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private readonly texts = new Map<string, string>(); // a plan opened as text: its file -> the run's id
   private readonly subs: vscode.Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** A run was kept: Home lists the folder's runs again. */
+  readonly onDidChange = this.changed.event;
 
   constructor(context: vscode.ExtensionContext, hub: Hub) {
     this.context = context;
@@ -80,6 +83,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   async save(run: Run): Promise<void> {
     this.runs.set(run.id, run);
     await this.store.save(run);
+    this.changed.fire();
     await this.draw(run.id);
   }
 
@@ -230,5 +234,6 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     for (const p of this.planning.values()) p.cancel(); // our own children, by their pids
     clearInterval(this.timer);
     for (const s of this.subs) s.dispose();
+    this.changed.dispose();
   }
 }

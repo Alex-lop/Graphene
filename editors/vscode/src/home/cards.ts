@@ -10,7 +10,7 @@ import { WHO } from "./who.ts";
 
 export const ACTS = ["strict", "startAll", "discardAll", "run", "stop", "drop", "answer", "openDiff", "compare", "keep",
                      "approve", "sendBack", "offer", "tryAgain", "allow", "message", "markDone", "showGraph", "demo", "setup",
-                     "install", "setKey", "refresh", "openFolder", "exact", "stopAfter", "review", "runWorkflow"] as const;
+                     "install", "setKey", "refresh", "openFolder", "exact", "stopAfter", "review", "runWorkflow", "newRun", "showRun"] as const;
 export type Act = (typeof ACTS)[number];
 
 /** ``main``: the card's one filled button, if any. ``note``: a dim word after the label (a question's default). */
@@ -284,7 +284,7 @@ export type FromHome = { type: "ready" } | { type: "act"; act: Act; id: string; 
 
 /** The acts that take no task: each still checked for what it carries. */
 const GLOBAL: readonly Act[] = ["startAll", "discardAll", "run", "stop", "showGraph", "demo", "setup", "install",
-                                "setKey", "refresh", "openFolder", "exact", "stopAfter", "review", "runWorkflow"];
+                                "setKey", "refresh", "openFolder", "exact", "stopAfter", "review", "runWorkflow", "newRun"];
 
 /** A message from the page, checked against the plan before anything runs: a known act; a planner the Set Up
  *  offers; a task the plan has (a question, for answer); an option the question has; an offer
@@ -298,6 +298,7 @@ export function checkHome(m: unknown, s: State | null, workflows: readonly Pick<
   const id = typeof r.id === "string" ? r.id : "";
   const arg = typeof r.arg === "string" ? r.arg : undefined;
   if (act === "exact" || act === "stopAfter" || act === "review" || act === "strict") return typeof r.flag === "boolean" ? { type: "act", act, id: "", flag: r.flag } : null;
+  if (act === "showRun") return arg && /^[\w-]{1,64}$/.test(arg) ? { type: "act", act, id: "", arg } : null; // a run's id: the host opens only one it keeps
   if (act === "runWorkflow") return workflows.some((w) => w.name === arg && !w.error) ? { type: "act", act, id: "", arg } : null; // one the repository has
   if (act === "setup") return WHO.some((w) => w.word === arg) ? { type: "act", act, id: "", arg, flag: r.flag === true } : null;
   if (act === "setKey") return arg === undefined || /^\w+$/.test(arg) ? { type: "act", act, id: "", arg } : null;

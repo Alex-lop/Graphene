@@ -341,7 +341,8 @@ const ago = (iso: string): string => {
   return !(s >= 60) ? "now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 };
 
-type Sessions = { type: "sessions"; folder: boolean; sessions: { id: string; agent: string; title: string; status: string; file: string; last: string; error: string }[] };
+type Sessions = { type: "sessions"; folder: boolean; sessions: { id: string; agent: string; title: string; status: string; file: string; last: string; error: string }[];
+                  runs?: { id: string; goal: string; note: string }[] };
 
 /** Home in a folder with no plan: its Claude Code and Codex sessions, the ones at work first; a click opens one
  *  as a graph. */
@@ -354,6 +355,19 @@ function drawSessions(m: Sessions) {
     el("p", "", "Graphene draws the Claude Code and Codex sessions of the folder you open.", screen);
     button({ label: "Open Folder", act: "openFolder", main: true }, el("div", "acts", undefined, screen));
     return;
+  }
+  // a run: a goal Claude Code plans into steps, drawn as a graph; nothing starts until Run
+  button({ label: "New run…", act: "newRun", main: true, title: "A goal, planned into steps by Claude Code in this folder: nothing starts until you press Run" }, el("div", "acts new-run", undefined, screen));
+  if (m.runs?.length) {
+    el("h2", "", "Runs", screen);
+    const runs = el("div", "picks runs", undefined, screen);
+    for (const r of m.runs) {
+      const b = el("button", "pick run", undefined, runs);
+      el("span", "pick-name", r.goal, b);
+      el("span", "pick-note", r.note, b);
+      b.title = "open this run as a graph";
+      b.addEventListener("click", () => send("showRun", { arg: r.id }));
+    }
   }
   el("h2", "", "Sessions", screen);
   if (!m.sessions.length) el("p", "", "Start Claude Code or Codex in this folder, the way you always do: its work appears as a graph.", screen);
