@@ -667,7 +667,9 @@ body[data-mode="down"] .task > text.sub, body[data-mode="down"] .task > text.tim
 :where(#svg[data-level="compact"]) [data-mark="ready"] > .box { stroke: color-mix(in srgb, var(--card-border) 65%, var(--fg)); } /* from the card's border, which in high contrast is the contrast border */
 :where(#svg[data-level="compact"]) [data-mark="you"] > .box { fill: color-mix(in srgb, var(--wash, var(--c)) 22%, var(--card)); }
 :where(#svg[data-level="compact"]) [data-mark="back"] > .box { fill: color-mix(in srgb, var(--wash, var(--c)) 18%, var(--card)); }
-:where(#svg[data-level="compact"]) [data-mark="landed"] > .box { fill: var(--card); } /* landed steps back: its tick says it, and the colour is kept for what wants you */
+:where(#svg[data-level="compact"]) [data-mark="landed"] > .box { fill: var(--card); }
+/* a session's or a run's page: a card that needs you is its outline and its diamond at every width, never a fill */
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="compact"] [data-mark="you"] > .box { fill: var(--card); } /* landed steps back: its tick says it, and the colour is kept for what wants you */
 :where(#svg[data-level="compact"]) :is([data-mark="waiting"], [data-mark="suggested"]) .title { fill: var(--dim); font-weight: 500; }
 /* from far (rows under 45%) nobody reads a title: it goes, the fills grow stronger, and what wants you keeps its
    size: the diamond and the triangle are 16 px on screen however small the plan is drawn (`--k` is the zoom) */
@@ -875,9 +877,8 @@ select.pr-add { appearance: none; -webkit-appearance: none; width: auto; height:
 .q-badge:hover rect, .q-badge:focus-visible rect { stroke: var(--review); }
 .q-badge:focus { outline: none; }
 body.vscode-high-contrast .region.here, body.vscode-high-contrast-light .region.here { stroke: var(--line-1); }
-/* a run's drafted step, as the canvas draws one: dashed in the drafted colour, its line under it in that colour */
+/* a run's drafted step, as the canvas draws one: dashed in the drafted colour; its line under it as muted as a working page's */
 body[data-run] .task.st-proposed .box { stroke: color-mix(in srgb, var(--proposed) 60%, transparent); stroke-dasharray: 5 4; }
-body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
 
 /* The canvas's card, on a session's or a run's page (main.ts `canvasTask`): its title one weight in every state (done
    and waiting step back by their colour), its 32 px tile's letter larger, the check a chip with its mark, and one
@@ -887,6 +888,7 @@ body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
 .sub.under { fill: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 11.5px; }
 .sub.under .num { fill: var(--fg); }
 :is(body.vscode-high-contrast, body.vscode-high-contrast-light) .sub.under { fill: var(--dim); }
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] :is([data-mark="waiting"], [data-mark="suggested"]) > .box { fill: var(--card-quiet); stroke: var(--card-border-quiet); }
 .pill.check .chk-ring { fill: none; stroke: var(--dim); stroke-width: 1.3; }
 .pill.check.warn .pill-text, .pill.check.warn .chk-ring { fill: var(--running); stroke: var(--running); }
 .pill.check.warn .pill-text { stroke: none; }

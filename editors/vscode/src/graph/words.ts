@@ -352,6 +352,7 @@ export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: (Pick<TaskX
   if (to?.state === "running") return "run";
   const c = to?.card; // into a session's or a run's done card with no pass seen: a plain line, green only into a tick
   if (c && to!.state === "done" && c.receipt?.tests !== "passed" && !(c.kind === "check" && c.says === "passed")) return "over";
+  if (c && to!.state !== "done") return "wait"; // into a waiting or a drafted card: dotted and neutral, whatever it leaves
   return from?.state === "done" || to?.state === "done" ? "done" : "wait";
 }
 

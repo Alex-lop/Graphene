@@ -709,6 +709,8 @@ test("a line into a done card with no pass seen is plain; green only into a tick
   assert.equal(edgeKind({ state: "done" }, card("")), "over");
   assert.equal(edgeKind({ state: "done" }, card("", { kind: "check", says: "passed" })), "done");
   assert.equal(edgeKind({ state: "done" }, { state: "done" }), "done", "a strict plan's line as today");
+  assert.equal(edgeKind({ state: "done" }, { state: "proposed", card: { kind: "step" } } as never), "wait", "into a drafted card: dotted and neutral");
+  assert.equal(edgeKind({ state: "done" }, { state: "proposed" }), "done", "a strict plan's, as today");
 });
 
 import { chipCommand, resultCount } from "../src/graph/words.ts";

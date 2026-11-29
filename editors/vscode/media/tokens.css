@@ -72,3 +72,13 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light):is([data-source="ses
   --line-1: color-mix(in srgb, var(--fg) 60%, var(--bg)); --line-2: var(--line-1); --line-3: var(--line-1);
   --divider: var(--line-1); --border: var(--line-1);
 }
+/* a session's or a run's page in a dark theme: a card sits near the page, about sixteen steps over it and a hair cool,
+   as the canvas's; a waiting or a drafted card recedes, its fill halfway to the page and its hairline at half strength
+   (high contrast keeps its full card and border: its lines are what it reads by) */
+body:is([data-source="sessions"], [data-run]):not(.vscode-light, .vscode-high-contrast, .vscode-high-contrast-light) {
+  --card: color-mix(in srgb, color-mix(in srgb, var(--bg) 91%, var(--fg)) 96%, var(--proposed));
+}
+body:is([data-source="sessions"], [data-run]) {
+  --card-quiet: color-mix(in srgb, var(--card) 50%, var(--bg)); --card-border-quiet: color-mix(in srgb, var(--card-border) 50%, var(--bg));
+}
+body:is([data-source="sessions"], [data-run]):is(.vscode-high-contrast, .vscode-high-contrast-light) { --card-quiet: var(--card); --card-border-quiet: var(--card-border); }

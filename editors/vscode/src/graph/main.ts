@@ -1527,7 +1527,8 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.setAttribute("aria-label", `${t.title}: ${said(line)}${what ? `; ${what}` : ""}; ${by.label}${t.id === selected ? ", selected" : ""}`);
   const hover = [t.title, what, said(lineIn(LONG)), check.words, by.label].filter(Boolean).join(" · "); // what it covers whole, the whole line, the check's verdict, and who
   if (level === "compact") {
-    return drawCompact(grp, { title: t.title, hover, mark: stateMark(t), selected: t.id === selected,
+    // its state's own mark: the tick for a pass that was seen, as its corner wears it whole
+    return drawCompact(grp, { title: t.title, hover, mark: cornerMark(t) === "landed" ? "landed" : stateMark(t), selected: t.id === selected,
                               port: replaying() || t.leaves ? undefined : t.id, hollow: check.box === "hollow", forks: t.forks });
   }
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
