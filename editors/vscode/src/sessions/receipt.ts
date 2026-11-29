@@ -132,7 +132,9 @@ function unittest(out: string): Said {
   const ran = last(out, /^Ran \d+ tests? in [\d.]+s$/gm);
   if (/^FAILED \(/m.test(out)) return { failed: first(out, /^FAILED \([^)]*\)/m) };
   if (/^NO TESTS RAN\b/m.test(out) || ran.startsWith("Ran 0 tests")) return { none: "its output says it ran 0 tests" };
-  return ran && /^OK\b/m.test(out) ? { passed: `${ran}, OK` } : {};
+  // each run that passed ends in its own `Ran N tests` and `OK`: two runs on a line are seen by two of them
+  const n = Math.min(out.match(/^Ran \d+ tests? in [\d.]+s$/gm)?.length ?? 0, out.match(/^OK\b/gm)?.length ?? 0);
+  return ran && n ? { passed: `${ran}, OK`, n } : {};
 }
 /** Node's test runner counts: `ℹ pass 4`, `ℹ fail 0` (as TAP, `# pass 4`). */
 function nodeTest(out: string): Said {
@@ -239,7 +241,7 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
   if (said.passed && !own) {
     // a pass read from the output alone needs the output to be all of it, and to be this run's
     if (t.whole && (clipped(c) || parts[at]!.then === "|")) return { verdict: "unseen", why: "its output was cut (a pipe, or its length), and no last line sums it up" };
-    if (times > 1 && (said.n ?? 1) < times) return { verdict: "unseen", why: `the line ran it ${times} times, and its output sums up fewer` };
+    if (times > 1 && (said.n ?? 1) < times) return { verdict: "unseen", why: `the line ran it ${times} times, and its output says how only ${said.n ?? 1} of them ended` };
   }
   if (said.passed && !said.failed) return { verdict: "passed", why: `its output says ${said.passed}` };
   if (own) return { verdict: "passed", why: "it exited 0" };

@@ -344,3 +344,12 @@ test("a test run whose output went to a file, to /dev/null or into a pipe that p
   assert.deepEqual(one(`pytest -q -k "a > b"`)[0], "passed");
   assert.deepEqual(one("pytest -q > out.txt; cat out.txt", "1 failed, 2 passed in 0.1s")[0], "failed");
 });
+
+// What a user's step ran (strangers B2): two unittest runs on a line, each into a tail, the first never loading its tests.
+test("two unittest runs on a line are seen by two summaries: one that did not load its tests is said in plain words", () => {
+  const res = (out: string) => { const r = receipt([sh(`python3 -m unittest discover -s tests -t . 2>&1 | tail -5; echo "exit=$?"; python3 -m unittest tests.test_a 2>&1 | tail -3`, 0, out)], CWD);
+                                 return [r.tests, r.checks.map((c) => c.why)]; };
+  const loaded = "Ran 2 tests in 0.000s\n\nOK", broken = "ImportError: Start directory is not importable: '/work/app/tests'\nexit=0\n";
+  assert.deepEqual(res(broken + loaded), ["unseen", Array(2).fill("the line ran it 2 times, and its output says how only 1 of them ended")]);
+  assert.deepEqual(res(`${loaded}\nexit=0\n${loaded}`), ["passed", Array(2).fill("its output says Ran 2 tests in 0.000s, OK")]);
+});
