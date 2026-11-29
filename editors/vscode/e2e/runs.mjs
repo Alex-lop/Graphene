@@ -395,7 +395,10 @@ try {
     const before = await read(f);
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
-    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
+    // Cursor brings the window back at its own 1000x800 a moment after it reloads, not the size the walk set: the page
+    // would be 500 px wide and drawn as the list. A person's window keeps its size across a reload, so the walk's is set
+    // again once Cursor has moved it
+    if (app.name === "cursor") { await L.cursorClassic(page, profile); await sleep(1500); await L.setSize(session.electronApp, page, width, height); } // its wall and its agent layout are back with the window
     tending = null;
     const f7 = await until("the run's page back after a reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(before).length ? x : null; }, 60000);
     const after = await read(f7);
@@ -458,7 +461,10 @@ try {
     tending = null;
     await L.palette(page, "Developer: Reload Window");
     await page.waitForSelector(".monaco-workbench", { timeout: 60000 });
-    if (app.name === "cursor") await L.cursorClassic(page, profile); // its wall and its agent layout are back with the window
+    // Cursor brings the window back at its own 1000x800 a moment after it reloads, not the size the walk set: the page
+    // would be 500 px wide and drawn as the list. A person's window keeps its size across a reload, so the walk's is set
+    // again once Cursor has moved it
+    if (app.name === "cursor") { await L.cursorClassic(page, profile); await sleep(1500); await L.setSize(session.electronApp, page, width, height); } // its wall and its agent layout are back with the window
     const f7b = await until("the run's page back after the second reload", async () => { const x = await runFrame(page); return x && steps(await read(x)).length === steps(g8b).length ? x : null; }, 60000);
     const end = await read(f7b);
     say(`reloaded after: ${brief(end)}; stages ${JSON.stringify(end.stages)}; totals ${JSON.stringify(end.totals)}`);
