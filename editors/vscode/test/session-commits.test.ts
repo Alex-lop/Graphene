@@ -153,3 +153,22 @@ test("an amend after a push changes the commit that was pushed", () => {
   });
   assert.deepEqual(groups(m).flatMap((g) => g.commits.map((c) => [c.subject, c.amended])), [["fixed subject", 1]]);
 });
+
+test("a commit card keeps its id when an older group folds, and one folded push is said as one", () => {
+  const m = empty("claude", "x", "s");
+  m.cwd = CWD;
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Build it, piece by piece.", side: "" });
+  let n = 0;
+  const run = (cmd: string) => {
+    const id = `c${++n}`, t = `2026-11-24T10:${String(n).padStart(2, "0")}:00.000Z`;
+    fold(m, { k: "tool", at: t, id, name: "Bash", input: { command: cmd }, side: "" });
+    fold(m, { k: "result", at: t, id, error: false, out: "", err: "", interrupted: false, exit: 0, more: {} });
+  };
+  const shown = () => new Map(snapshot([m], at("2026-11-24T11:00:00.000Z")).tasks.filter((t) => t.card!.kind === "commit").map((t) => [t.id.split("/").pop(), t.title]));
+  for (let p = 1; p <= GROUPS; p++) { run(`git commit -qm "piece ${p}"`); run("git push"); }
+  const before = shown();
+  run(`git commit -qm "piece ${GROUPS + 1}"`); run("git push");
+  const after = shown();
+  for (const [id, title] of after) if (before.has(id)) assert.equal(title, before.get(id), id);
+  assert.equal(after.get("r1cm"), "1 earlier push · 1 commit");
+});

@@ -196,7 +196,8 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
    *  since the group before it, its commits listed whole in its `full` and the last of them in its Activity. */
   const commitCard = (k: string, gs: readonly Group[], folded: boolean): RawTask => {
     const cs = gs.flatMap((g) => g.commits), from = gs[0]!.from, to = gs.at(-1)!.to, n = cs.length;
-    const title = folded ? `${gs.length} earlier ${gs.every((g) => g.pushed) ? "pushes" : "groups"} · ${n} commits` : titleOf(lead(cs).subject);
+    const kind = gs.every((g) => g.pushed) ? ["push", "pushes"] : ["group", "groups"];
+    const title = folded ? `${gs.length} earlier ${kind[gs.length > 1 ? 1 : 0]} · ${n} commit${n > 1 ? "s" : ""}` : titleOf(lead(cs).subject);
     const full = cs.map((c) => `${c.subject}${c.amended ? `  (amended ${c.amended > 1 ? `${c.amended} times` : "once"})` : ""}${c.gone ? "  (no longer in git's log: reset or rebased away)" : ""}${c.call ? "" : "  (in git's log, by no command of the session's)"}`).join("\n");
     const t = did(base(k, title, full, "commit"), ran.filter((c) => c.at > from && c.at <= to));
     const pushed = gs.every((g) => g.pushed);
@@ -351,7 +352,8 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     if (!t.todos.length && !steps.length) {
       const mine = all.filter((g) => g.turn === t.n), old = mine.filter((g) => !newest.has(g));
       const cardsOf: [string, Group[], boolean][] = [...(old.length ? [[`r${t.n}cm`, old, true] as [string, Group[], boolean]] : []),
-        ...mine.filter((g) => newest.has(g)).map((g, i): [string, Group[], boolean] => [`r${t.n}c${i + 1}`, [g], false])];
+        // numbered among all of the request's groups, so that a card keeps its id when an older one folds
+        ...mine.filter((g) => newest.has(g)).map((g): [string, Group[], boolean] => [`r${t.n}c${mine.indexOf(g) + 1}`, [g], false])];
       for (const [k, gs, folded] of cardsOf) {
         const d = commitCard(k, gs, folded);
         tasks.push(d);
