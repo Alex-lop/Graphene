@@ -21,8 +21,10 @@ What changed on them:
   kinds most worth a look, counted, and how many more. The brief's "sixteen agent transcripts" were sixteen
   files: eight transcripts and eight `.meta.json` notes. The session launched eight agents, and eight are drawn,
   each under the request that launched it with its model as a chip, its tests' tick, and its time and cost under
-  it. The header's right end has the page's totals: 10 done · 297.3M tokens · ≈$137.32 (API prices, an
-  estimate). At 680 px the cards are compact, each a mark and its title with its flag over it.
+  it. Its 49 commits are cards too, a push closing a group: seven cards between its two requests and its
+  agents, each titled by its first commit and saying pushed or committed and how many. The header's right end
+  has the page's totals: 17 done · 297.3M tokens · ≈$137.32 (API prices, an estimate). At 680 px the cards are
+  compact, each a mark and its title with its flag over it.
 - **The session that planned this run.** `/clear` and `/model` were cards; they are not any more (9 cards, now
   7). Every card said "ran no tests" though none changed code; none says it now. Its header: "wrote outside
   the folder ×5", and 7 done · 11M tokens · ≈$7.04.
