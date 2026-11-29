@@ -340,9 +340,10 @@ export function planningLine(s: Pick<StateX, "drafting" | "tasks" | "goals">): s
 export const filesChip = (scope: readonly string[]): string => (scope.length > 1 ? `${scope[0]} +${scope.length - 1}` : scope[0] ?? "");
 
 /** How an edge is drawn, by the tasks at its ends (the goal has none): `run` where an agent is working on what
- *  it leads to, `done` where the work it carries landed, `wait` until then. Either end done says it landed: a
+ *  it leads to (`you` where that card, a session's or a run's, needs you), `done` where the work it carries landed, `wait` until then. Either end done says it landed: a
  *  done task's needs are done, and the edge that crosses the line starts at the goal. */
-export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: Pick<TaskX, "state"> | undefined): "run" | "done" | "wait" {
+export function edgeKind(from: Pick<TaskX, "state"> | undefined, to: (Pick<TaskX, "state"> & Partial<Pick<TaskX, "needs_you" | "card">>) | undefined): "run" | "done" | "wait" | "you" {
+  if (to?.card && to.needs_you) return "you"; // a session's or a run's card that needs you is stopped for you: a still line, not work on its way
   if (to?.state === "running") return "run";
   return from?.state === "done" || to?.state === "done" ? "done" : "wait";
 }

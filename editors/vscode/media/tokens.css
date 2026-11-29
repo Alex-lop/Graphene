@@ -50,6 +50,12 @@
   --pop: 0 0 0 1px var(--border), 0 8px 24px -6px var(--shadow);
 }
 :root:has(> body.vscode-light) { --shadow: rgba(0, 0, 0, 0.1); }
+/* a session's or a run's page in a light theme: the working colour a darker amber that reads on white as a border,
+   a ring and a dashed line, and the failed colour a red that does not shout (a strict plan's page keeps its own) */
+body.vscode-light:is([data-source="sessions"], [data-run]) {
+  --running: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 80%, var(--fg));
+  --came-back: color-mix(in srgb, var(--vscode-charts-red, #e51400) 85%, var(--fg));
+}
 :root:has(> body.vscode-high-contrast), :root:has(> body.vscode-high-contrast-light) {
   --fill-1: transparent; --fill-2: transparent; --fill-3: transparent; --hover: transparent; --accent-soft: transparent;
   --line-1: var(--vscode-contrastBorder, #6fc3df); --line-2: var(--line-1); --line-3: var(--line-1);

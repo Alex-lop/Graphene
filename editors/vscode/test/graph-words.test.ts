@@ -270,6 +270,7 @@ test("the files chip names the first path and counts the rest; a card with no fi
 test("an edge moves where an agent is working, is green where the work landed, and waits until then", () => {
   assert.equal(edgeKind(task("hello"), task("greet")), "run"); // done into running: the work is on its way
   assert.equal(edgeKind(task("hello"), task("bye")), "done");
+  assert.equal(edgeKind(task("hello"), { ...task("greet"), needs_you: true, card: { kind: "step" } as TaskX["card"] }), "you", "into a card that needs you: still");
   assert.equal(edgeKind(task("hello"), undefined), "done", "a landed task's edge into the goal");
   assert.equal(edgeKind(task("farewell"), undefined), "wait", "in review: nothing landed yet");
   assert.equal(edgeKind(task("logs"), task("docs")), "wait");
