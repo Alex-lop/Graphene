@@ -177,6 +177,8 @@ export interface RunInfo {
   conflicts?: string[];
   /** The steps whose session never began (no line from it): nothing to resume, so Retry alone; [] when none. */
   unbegun?: string[];
+  /** Another run of the folder at work beside this one, in one line (runs/snapshot.ts `besideLine`); "" when none. */
+  beside?: string;
 }
 
 /** A session on a page: one agent conversation, as Claude Code, Codex or Cursor records it on disk. `status`: needs you
@@ -394,7 +396,7 @@ function parseRunInfo(v: unknown): RunInfo | null {
            plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error) },
            stopAfterPlan: r.stopAfterPlan !== false, started: str(r.started), ended: str(r.ended), base: str(r.base), worktrees: int(r.worktrees, 0),
            merged: strs(r.merged), check: { command: str(check.command), verdict: one(check.verdict, ["passed", "failed", "running", ""] as const, ""), line: str(check.line) },
-           conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun) };
+           conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun), beside: str(r.beside) };
 }
 
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { besideLine, clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { headerFor } from "../src/graph/words.ts";
 import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 import { checkLines, checkMark, cornerMark, ownChip, receiptSays, stateMark } from "../src/graph/marks.ts";
@@ -40,7 +41,7 @@ test("a drafted plan: the planning card, a drafted card a step, the fan-out and 
   assert.equal(s.tasks[0]!.note, "0:42 · 4 steps · 1 question");
   assert.equal(s.goal, "export the inventory");
   assert.deepEqual(s.runInfo, { id: "r1", stage: "plan", planning: false, plan: { seconds: 42, steps: 4, questions: 1, error: "" }, stopAfterPlan: true,
-    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [], unbegun: [] });
+    started: "", ended: "", base: "main", worktrees: 0, merged: [], check: { command: "python -m pytest -q", verdict: "", line: "" }, conflict: "", conflicts: [], unbegun: [], beside: "" });
   assert.equal(s.totals?.waiting, 0, "a drafted step waits for nothing: nothing has started");
   assert.equal(s.totals?.done, 1);
 });
@@ -234,4 +235,20 @@ test("a step's Changed has the files its branch's diff has as well as its tool c
   const diff = { files: [{ path: "calc.py", status: "M" }, { path: "notes.md", status: "M" }, { path: "new/place.py", status: "R" }, { path: "gone.py", status: "D" }], stat: "" };
   assert.deepEqual(withDiff(tool, diff).map((c) => [c.file, c.how]), [["calc.py", "edited"], ["notes.md", "edited"], ["new/place.py", "created"], ["gone.py", "deleted"]]);
   assert.deepEqual(withDiff(tool, undefined), tool, "outside git: tool calls alone");
+});
+
+test("a run started where another is at work says so in one calm line, and with no git that both change the folder itself; nothing holds it", () => {
+  const going = run({ id: "r0", goal: "add a CSV export to the inventory report, with tests for every column", stage: "run",
+                      steps: run().steps.map((x) => (x.id === "s1" ? { ...x, state: "working", session: "u1" } : x)) });
+  const fresh = run({ id: "r2", goal: "rename the counter" });
+  assert.equal(besideLine(fresh, [going, fresh]), "another run is at work in this folder: add a CSV export to the inventory report, with…");
+  assert.equal(besideLine({ ...fresh, base: "" }, [{ ...going, base: "" }]), "another run is at work in this folder: add a CSV export to the inventory report, with…, and with no git here both change this folder itself");
+  assert.equal(besideLine(fresh, [{ ...going, folder: "/work/other" }]), "", "another folder's run is not this one's business");
+  assert.equal(besideLine(fresh, [{ ...going, stage: "review" }]), "", "a run that is over works no more");
+  assert.equal(besideLine(fresh, [run({ id: "r0" })]), "", "a run still at Plan changes nothing");
+  assert.equal(besideLine({ ...fresh, stage: "review" }, [going]), "", "a run that is over has nothing left to change");
+  const s = runSnapshot(fresh, new Map(), NOW, new Map(), besideLine(fresh, [going]));
+  assert.equal(headerFor(s).auto, besideLine(fresh, [going]), "said under the page's goal");
+  assert.equal(headerFor(runSnapshot(fresh, new Map(), NOW)).auto, "");
+  assert.equal(s.runInfo?.stage, "plan", "and nothing about the run changes: Run is still there to press");
 });
