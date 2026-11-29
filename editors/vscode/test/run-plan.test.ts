@@ -16,6 +16,11 @@ test("a fan-out and a join is a plan, as the planner wrote it", () => {
   assert.equal(check, "python -m pytest -q");
 });
 
+test("a wait another wait already gives goes: s3 waits for s2, which waits for s1, so not for s1 as well", () => {
+  const p = checkPlan(plan(step("s1"), step("s2", ["s1"]), step("s3", ["s1", "s2"]), step("s4", ["s1"]), step("s5", ["s3", "s4", "s1"]))) as Plan;
+  assert.deepEqual(p.steps.map((s) => [s.id, s.waits_for]), [["s1", []], ["s2", ["s1"]], ["s3", ["s2"]], ["s4", ["s1"]], ["s5", ["s3", "s4"]]]);
+});
+
 test("the schema says two to seven steps and what each must have", () => {
   assert.equal(PLAN_SCHEMA.properties.steps.minItems, 2);
   assert.equal(PLAN_SCHEMA.properties.steps.maxItems, 7);

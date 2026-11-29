@@ -59,6 +59,13 @@ export function checkPlan(v: unknown): Plan | string {
   for (const s of steps) for (const w of s.waits_for) if (!ids.has(w)) return `step ${s.id} waits for ${w}, which is not in the plan`;
   const r = ring(steps);
   if (r) return `steps wait for each other in a ring: ${r}`;
+  // a wait another wait already gives (s3 waits for s1 and s2, s2 for s1) goes: the order holds, one curve fewer
+  const by = new Map(steps.map((s) => [s.id, s.waits_for]));
+  const before = (id: string, seen = new Set<string>()): Set<string> => {
+    for (const w of by.get(id) ?? []) if (!seen.has(w)) { seen.add(w); before(w, seen); }
+    return seen;
+  };
+  for (const s of steps) s.waits_for = s.waits_for.filter((w) => !s.waits_for.some((o) => o !== w && before(o).has(w)));
   return { steps, check: typeof p.check === "string" && p.check.trim() ? p.check.trim() : null };
 }
 
