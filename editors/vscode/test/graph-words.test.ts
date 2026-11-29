@@ -510,7 +510,7 @@ test("every state says what an edit does now, in the screen's words; only a fini
 });
 
 // ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost ----
-import { clock, estimate, footLine, kilo, lasted, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
+import { clock, costParts, estimate, footLine, kilo, lasted, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
 
 test("a time reads as a clock: 0:42, 1:58, 1:02:03; none for no time", () => {
   assert.equal(clock(42), "0:42");
@@ -562,4 +562,14 @@ test("a card's foot: today's words, then files · time · cost; a step that wait
   assert.equal(waitsFor(waits, tasks), "waits for “Export the visible rows”");
   assert.equal(footLine(waits, tasks, () => "", 60), "waits for “Export the visible rows”");
   assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, [], (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
+});
+
+test("the Cost bar: reading, writing and what was written to the cache, in shares that add to 100", () => {
+  const c = costParts({ input: 1000, cacheRead: 40_000, cacheWrite: 2000, output: 6000 })!;
+  assert.equal(c.total, "43k in · 6k out");
+  assert.deepEqual(c.parts.map((p) => [p.key, p.pct]), [["reading", 84], ["writing", 12], ["cached", 4]]);
+  assert.equal(c.parts.reduce((a, p) => a + p.pct, 0), 100);
+  assert.equal(c.line, "reading 84% · writing 12% · cache written 4%");
+  assert.equal(costParts(null), null);
+  assert.equal(costParts({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }), null);
 });

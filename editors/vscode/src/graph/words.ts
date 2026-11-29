@@ -4,7 +4,7 @@ import { ASK, NOT_CURSOR } from "../home/who.ts"; // Home's words for the agents
 import type { Layout } from "../layout.ts";
 import type { PageAct } from "../sessions/acts.ts";
 import { inScope } from "../owners.ts";
-import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type RunInfo, type State, type Task, type Totals } from "../state.ts";
+import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type RunInfo, type State, type Task, type Totals, type Usage } from "../state.ts";
 
 /** What the snapshot gains tonight (dev/process/editor/CONTRACT.md): read when present, nothing when not. */
 export type ForkX = Fork & { attempts?: number; idle?: number | null };
@@ -738,4 +738,19 @@ export function footLine(t: Pick<TaskX, "card" | "needs" | "state">, tasks: read
   if (parts.join(" · ").length <= n) return parts.join(" · ");
   if (head && head.length <= n) return fitWords(parts, n);
   return head ? today(n) : fitWords(facts, n);
+}
+
+/** The pane's Cost: the canvas's bar from a card's tokens. Reading is what it read fresh and from cache, writing
+ *  what it wrote; what it wrote to the cache is its own part. Shares in whole percents that add to 100. */
+export function costParts(u: Usage | null | undefined): { total: string; parts: { key: "reading" | "writing" | "cached"; pct: number; tokens: number }[]; line: string } | null {
+  if (!u) return null;
+  const all = u.input + u.cacheRead + u.output + u.cacheWrite;
+  if (!all) return null;
+  const raw = [["reading", u.input + u.cacheRead], ["writing", u.output], ["cached", u.cacheWrite]] as const;
+  const parts = raw.filter(([, k]) => k > 0).map(([key, tokens]) => ({ key, tokens, pct: Math.round((tokens / all) * 100) }));
+  const off = 100 - parts.reduce((a, p) => a + p.pct, 0); // rounding: the largest part takes what is over or short
+  if (off) parts.reduce((a, p) => (p.tokens > a.tokens ? p : a)).pct += off;
+  const word = { reading: "reading", writing: "writing", cached: "cache written" } as const;
+  return { total: `${kilo(u.input + u.cacheRead + u.cacheWrite)} in · ${kilo(u.output)} out`, parts,
+           line: parts.map((p) => `${word[p.key]} ${p.pct}%`).join(" · ") };
 }
