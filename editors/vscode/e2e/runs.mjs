@@ -98,7 +98,8 @@ async function runFrame(page) {
   return null;
 }
 /** The run's page as a person reads it: the stage it is at, the totals, the header's act, its cards (each its title,
- *  its state as its mark and class say it, and its line as its label reads), the question badges, the regions. */
+ *  its state as its mark and class say it, its verdict, and its line as its label reads; a lane row in a narrow tab says
+ *  the same as its card), the question badges, the regions. */
 const read = (f) => f.evaluate(() => {
   const lanes = document.querySelector("#lanes:not([hidden])");
   const card = (g) => ({ id: g.dataset.id ?? "", label: g.getAttribute("aria-label") ?? "", mark: g.dataset.mark ?? "", cls: g.getAttribute("class") ?? "", tests: g.dataset.tests ?? "" });
@@ -107,7 +108,7 @@ const read = (f) => f.evaluate(() => {
     totals: document.querySelector("#totals")?.textContent.trim().replace(/\s+/g, " ") ?? "",
     main: document.querySelector("#b-run:not([hidden])")?.textContent.trim() ?? "",
     view: lanes ? "lanes" : "graph",
-    cards: lanes ? [...lanes.querySelectorAll(".lane[data-id]")].map((r) => ({ id: r.dataset.id, label: r.getAttribute("aria-label") || r.textContent.trim(), mark: r.dataset.mark ?? "", cls: r.getAttribute("class") ?? "" }))
+    cards: lanes ? [...lanes.querySelectorAll(".lane[data-id]")].map((r) => ({ id: r.dataset.id, label: r.getAttribute("aria-label") || r.textContent.trim(), mark: r.dataset.mark ?? "", cls: r.getAttribute("class") ?? "", tests: r.dataset.tests ?? "" }))
       : [...document.querySelectorAll("#view g.task")].map(card),
     badges: [...document.querySelectorAll(".q-badge > text")].map((b) => b.textContent.trim()),
     regions: [...document.querySelectorAll(".region-label")].map((r) => r.textContent.trim()),
