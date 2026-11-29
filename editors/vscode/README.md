@@ -17,6 +17,8 @@ carries a receipt: the files it changed and whether its tests passed.
 opens on the exact prompt it was sent. **Open in terminal** follows it while it works, and **Talk to this agent**
 takes its conversation up in a new `claude` you can talk to.
 
+![An agent a run's step launched, seen into. "Add multiply and divide" launched "Write test_muldiv.py unittest file", a card beside it with its haiku chip and the file it wrote. Its pane is open on Prompt: general-purpose, claude-haiku-5-5, working, and what it was sent, 1,690 characters, then Open in terminal and Talk to this agent. Under the page, the agent's own terminal shows the end of its prompt, its two reads, its write of test_muldiv.py and the test it runs](media/agents.png)
+
 Nothing refuses, delays or holds your agent.
 
 ![Graphene in VS Code. In the side bar, Home lists the folder's session. In the editor, the session's page: four cards joined by curved lines, left to right. The request, done, with the files it changed and a ticked "unittest passed" at its foot; the two subagents it started, side by side, each with what it found; and a follow-up request, done, with its own ticked test. Under each card, one line of what it said last](media/session.png)

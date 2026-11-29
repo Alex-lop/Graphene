@@ -18,6 +18,8 @@ draws that session as a graph, with nothing to set up. Click a card for its term
 opens on the exact prompt it was sent. **Open in terminal** follows it while it works, and **Talk to this agent**
 takes its conversation up in a new `claude` you can talk to.
 
+![An agent a run's step launched, seen into. "Add multiply and divide" launched "Write test_muldiv.py unittest file", a card beside it with its haiku chip and the file it wrote. Its pane is open on Prompt: general-purpose, claude-haiku-5-5, working, and what it was sent, 1,690 characters, then Open in terminal and Talk to this agent. Under the page, the agent's own terminal shows the end of its prompt, its two reads, its write of test_muldiv.py and the test it runs](https://raw.githubusercontent.com/Alex-lop/Graphene/main/editors/vscode/media/agents.png)
+
 Nothing refuses, delays or holds your agent.
 
 <p align="center">
