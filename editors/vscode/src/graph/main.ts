@@ -1257,7 +1257,14 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   }
   const files = filesLine(t); // the latest fact about its files: what it may change, has written, or wrote outside them
   if (t.command) pill(grp, "run", "$", commandChip(t.command), PAD, 48, BOX_W - 2 * PAD); // a command step: what runs, with no agent
-  if (files.text) pill(grp, `files ${files.tone}`, files.mark, files.text, PAD, 48, BOX_W - 2 * PAD, files.refused && ` · ${files.refused}`);
+  // an agent's card: its model as a chip, as the canvas's tile says its type; what it wrote after it
+  let chipX = PAD;
+  const model = agentCard(t) ? t.card?.sent?.model ?? "" : "";
+  if (model) {
+    pill(grp, "model", "circle-filled", model, PAD, 48, 96);
+    chipX += Number(grp.lastElementChild!.querySelector("rect")!.getAttribute("width")) + 6;
+  }
+  if (files.text) pill(grp, `files ${files.tone}`, files.mark, files.text, chipX, 48, BOX_W - PAD - chipX, files.refused && ` · ${files.refused}`);
   // the status; at its end the card's act, else its model while one agent runs it (attempts each name theirs), or
   // the agents it is set to, whose hover says what that costs. Chosen, it has none: its pane holds that act, once
   const chosen = t.id === selected;
