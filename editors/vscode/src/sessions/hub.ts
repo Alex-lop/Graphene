@@ -391,7 +391,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const pid = this.live.get(follow.model.id)?.pid;
     const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
     if (own) return own.show(true);
-    const who = follow.found.agent === "codex" ? "Codex" : "Claude Code", title = page.drawn?.tasks.find((t) => t.id === id)?.title ?? "";
+    const who = readerOf(follow.found.agent).name, title = page.drawn?.tasks.find((t) => t.id === id)?.title ?? "";
     const view = agent
       ? this.terminals.tailOf(`card:${id}`, fileOf, follow.found, title, "this agent's own transcript", null)
       : this.terminals.tailOf(follow.found.file, () => follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
@@ -405,7 +405,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     const file = (card.side && follow.model.sides.get(card.side)?.file) || "";
-    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage("Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one.");
+    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage(follow.found.agent === "codex" ? "Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one." : "Only a Claude Code agent can be talked to.");
     if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
     try {
       const { file: fork, no } = await this.terminals.talk(file, follow.found, task.title);
@@ -451,7 +451,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const rest = (await this.list(30)).filter((s) => !page.has(s.file));
     if (!rest.length) return void vscode.window.showInformationMessage("This folder has no other session to add.");
     const pick = await vscode.window.showQuickPick(rest.map((s) => ({
-      label: s.title, description: `${s.agent === "codex" ? "Codex" : "Claude Code"} · ${s.status}`, file: s.file,
+      label: s.title, description: `${readerOf(s.agent).name} · ${s.status}`, file: s.file,
     })), { placeHolder: "the session to draw on this page, as a band of its own" });
     const found = pick && this.found.find((f) => f.file === pick.file);
     if (!found) return;
