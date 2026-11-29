@@ -3,7 +3,7 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
@@ -1362,7 +1362,7 @@ function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }) 
   const box = g.appendChild(el("rect", { x: 0, y: 0, width: BOX_W, height: tall, rx: 6 }));
   const text = g.appendChild(el("text", { x: 9, y: 15 }));
   const width = (w: string) => { text.textContent = w; return text.getComputedTextLength() || w.length * 6.5; };
-  const lines = lineUnder(() => "", words, BOX_W - 18, width), two = tall > 22 ? [lines[0] ?? "", lines.slice(1).join(" ")] : [lines.join(" ")];
+  const lines = wrapWords(words, BOX_W - 18, width), two = tall > 22 ? [lines[0] ?? "", lines.slice(1).join(" ")] : [lines.join(" ")];
   if (two[1] && width(two[1]) > BOX_W - 18) two[1] = fitWhole(two[1], BOX_W - 18, width); // past two lines its end is cut at a word: its hover has it whole
   const w = Math.max(...two.map(width));
   text.replaceChildren(...two.filter(Boolean).map((l, i) => el("tspan", { x: 9, y: 15 + i * 14 }, i || two.length < 2 ? l : `${l} `)));
@@ -1435,7 +1435,7 @@ function underLine(grp: SVGGElement, words: (n: number) => string, facts: string
   const width = (s: string) => { text.textContent = s; return text.getComputedTextLength() || s.length * 6.2; };
   const lines = lineUnder(words, facts, max, width);
   text.replaceChildren(...lines.map((l, i) => el("tspan", { x: SUB_X, y: y + i * 14 }, i < lines.length - 1 ? `${l} ` : l))); // read whole, a space between its lines
-  for (const span of Array.from(text.querySelectorAll("tspan"))) { // its numbers at full strength
+  for (const span of Array.from(text.querySelectorAll("tspan")).filter((s) => facts.includes((s.textContent ?? "").trim()))) { // its facts' numbers at full strength, never a sentence's
     const parts = (span.textContent ?? "").split(/(?<![\w.])(≈?\$[\d.,]*\d|\d[\d:.,]*\d|\d)(?![\w])/); // a number alone, not a hash's digits
     if (parts.length > 1) span.replaceChildren(...parts.filter(Boolean).map((p: string) => (/^(≈?\$|\d)/.test(p) ? el("tspan", { class: "num" }, p) : document.createTextNode(p))));
   }
@@ -1463,10 +1463,11 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
     right = actButton(grp, { label: "Answer…", act: "answer", icon: "", main: true, title: `its answers, in its pane: ${c.asked}` }, t.id, t.title,
                       () => { select(t.id); document.querySelector<HTMLElement>("#details .ask-opts button")?.focus(); }, false, y);
   }
-  // the capsule's count (`5 steps · 1 question`) is its line's, before its time
-  const facts = [capsule(t) ? t.note ?? "" : "", t.card ? footLine(t, () => "", 1000) : ""].filter(Boolean).join(" · ");
-  // laid downward, left of its outgoing line, which leaves its frame's foot at the middle: never struck through
-  underLine(grp, c.lineIn, facts, y, right ? right - SUB_X - 8 : down ? (wired.out.has(t.id) ? BOX_W / 2 - 10 : BOX_W - 4) : BOX_W + 24);
+  // its facts alone: the capsule's count is the stepper's, and a card with a tick on its corner says nothing more of it
+  const facts = t.card ? footLine(t, () => "", 1000) : "";
+  const lineIn = capsule(t) || cornerMark(t) === "landed" ? () => "" : c.lineIn;
+  // as wide as its card; laid downward, left of its outgoing line, which leaves its frame's foot at the middle: never struck through
+  underLine(grp, lineIn, facts, y, right ? right - SUB_X - 8 : down && wired.out.has(t.id) ? cw / 2 - 10 : cw - SUB_X);
   if (term) termButton(grp, t, fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
   // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)

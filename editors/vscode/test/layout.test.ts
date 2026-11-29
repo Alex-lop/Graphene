@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { curve, curveHits, layout, lineUnder, modeFor, order, ranks, rounded, route, routeDown, spread, step, trunk, type Edge } from "../src/layout.ts";
 import { parseState } from "../src/state.ts";
+import { cutWhole } from "../src/graph/marks.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8");
 
@@ -334,14 +335,16 @@ test("the line under a canvas card wraps on words onto two lines and never drops
   const width = (s: string) => s.length * 6; // 6 px a character
   const facts = "2 files · 1:58 · ≈$0.21";
   assert.deepEqual(lineUnder(() => "", facts, 240, width), [facts]);
-  const head = (n: number) => "Editing src/export/csv.py and its test in tests/export".slice(0, n);
-  const two = lineUnder(head, facts, 120, width);
-  assert.ok(two.length <= 2 && two.every((l) => width(l) <= 120), JSON.stringify(two));
-  assert.ok(two.join(" ").endsWith(facts), "every fact whole, at its end");
-  assert.ok(two.join(" ").startsWith("Editing"), "what it is doing, as much as fits");
+  const head = (n: number) => cutWhole("Editing src/export/csv.py and its test in tests/export", n);
+  const two = lineUnder(head, facts, 150, width);
+  assert.equal(two.length, 2, JSON.stringify(two));
+  assert.ok(two.every((l) => width(l) <= 150), "no wider than its card");
+  assert.equal(two[1], facts, "the facts one group on their own line");
+  assert.match(two[0]!, /^Editing .*…$/, "what it is doing on one line, ended on a word");
+  assert.ok(two.every((l) => !/^·|·$/.test(l.trim())), "no dot at a line's start or end");
+  assert.deepEqual(lineUnder(() => "", facts, 90, width), ["2 files · 1:58", "≈$0.21"], "too narrow for its facts: broken only at a dot");
   const waits = lineUnder(() => "waits for “Export the visible rows” and 1 more", "", 300, width);
   assert.deepEqual(waits, ["waits for “Export the visible rows” and 1 more"]);
-  assert.deepEqual(lineUnder(() => "x".repeat(400), facts, 60, width).join(" "), facts, "with no room at all, its facts alone");
 });
 
 test("a fan's columns share one row pitch with their tops in line, a badge over one card and none over its neighbour", () => {

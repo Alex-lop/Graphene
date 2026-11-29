@@ -479,22 +479,25 @@ export function step(lay: Layout, from: string, key: "left" | "right" | "up" | "
   return next.length ? nearest(next) : null;
 }
 
-/** The line under a canvas card on at most two lines of ``max`` px, wrapped on words: what it is doing or waits for
- *  (``head``, in as many characters as it is given), then its ``facts`` (files · time · cost) whole. What it is doing
- *  gives way first, a few characters at a time, then goes; a fact is never dropped. */
-export function lineUnder(head: (n: number) => string, facts: string, max: number, width: (t: string) => number): string[] {
-  const wrapped = (s: string) => {
-    const out: string[] = [];
-    for (const w of s.split(/\s+/).filter(Boolean)) {
-      const last = out.at(-1);
-      if (last !== undefined && width(`${last} ${w}`) <= max) out[out.length - 1] = `${last} ${w}`;
-      else out.push(w);
-    }
-    return out;
-  };
-  for (let n = 80; n > 0; n -= 4) {
-    const h = head(n), lines = wrapped([h, facts].filter(Boolean).join(" · "));
-    if (!h || lines.length <= 2) return lines;
+/** Words wrapped onto lines of ``max`` px, a line broken only between words. */
+export function wrapWords(s: string, max: number, width: (t: string) => number, by = /\s+/, glue = " "): string[] {
+  const out: string[] = [];
+  for (const w of s.split(by).filter(Boolean)) {
+    const last = out.at(-1);
+    if (last !== undefined && width(`${last}${glue}${w}`) <= max) out[out.length - 1] = `${last}${glue}${w}`;
+    else out.push(w);
   }
-  return wrapped(facts);
+  return out;
+}
+
+/** The line under a canvas card, a block no wider than ``max`` px in two slots: what it is doing or waits for
+ *  (``head``, in as many characters as it is given) on one line ending on a word, then its ``facts`` (files · time ·
+ *  cost) as one group on the next, never broken, so no dot starts or ends a line. Facts wider than the block (a card
+ *  laid downward, beside its outgoing line) break only at their dots. What it is doing goes before a fact does. */
+export function lineUnder(head: (n: number) => string, facts: string, max: number, width: (t: string) => number): string[] {
+  let h = "";
+  for (let n = 80; n > 0; n -= 2) if (!(h = head(n)) || width(h) <= max) break;
+  if (h && width(h) > max) h = "";
+  const f = !facts || width(facts) <= max ? [facts] : wrapWords(facts, max, width, / · /, " · ");
+  return [h, ...f].filter(Boolean);
 }
