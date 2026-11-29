@@ -334,7 +334,9 @@ try {
   say(`its Prompt tab: ${sent.length} characters, beginning ${JSON.stringify(sent.slice(0, 80))}`);
   await shot(page, "04-agent-prompt");
   await paneButton(f, "Open in terminal").click();
-  const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length > 2 ? t : null; }, 20000);
+  // its terminal may open before its transcript is written (the agent's first write waits on a prompt in its step's
+  // terminal): it says so, and the loop below answers that prompt and looks again until the agent's own lines move it
+  const view = await until("the agent's terminal", async () => { const t = await terminal(page); return t.name.startsWith("◆") && t.rows.length ? t : null; }, 20000);
   // the agent likely waits on a permission prompt in its step's terminal: that is answered there, and its own
   // terminal looked at again until it has moved on
   const seen4 = view.rows.join("\n");
