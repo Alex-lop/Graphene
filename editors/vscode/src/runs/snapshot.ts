@@ -34,7 +34,7 @@ function fold(card: Raw, m: Model, now: number): Raw[] {
   for (const k of ["receipt", "usage", "usd", "began", "ended"]) if (theirs[k] !== undefined) own[k] = theirs[k];
   if (own.sent && theirs.sent && typeof theirs.sent === "object") own.sent = { ...(theirs.sent as Raw), prompt: (own.sent as Sent).prompt, type: (own.sent as Sent).type };
   for (const k of ["changed", "tail", "model", "idle"]) if (first[k] !== undefined) card[k] = first[k];
-  if (first.note) card.note = first.note;
+  if (first.note && !card.note) card.note = first.note; // the planner's card keeps its count and time
   const rest = d.tasks.filter((t) => t !== first);
   card.edges = d.edges.map(([a, b, k]) => [a === first.id ? card.id : a, b === first.id ? card.id : b, k]).filter(([a, b]) => a !== b);
   return rest;
@@ -59,9 +59,9 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   const plan = base(planId, "Plan", run.goal, "plan", p.session, p.error ? { state: "came back" } : planning ? { state: "running" } : { state: "done" },
                     p.error ? "no plan" : planning ? "planning" : "planned", run.goal, "planner");
   plan.note = planNote;
-  Object.assign(plan.card as Raw, { began: p.started, ended: p.ended });
   const pm = p.session ? models.get(p.session) : undefined;
   const planRest = pm ? fold(plan, pm, now) : [];
+  Object.assign(plan.card as Raw, { began: p.started, ended: p.ended }); // its own times: the run's, whatever its file says
   add(plan);
   planRest.forEach(add);
 

@@ -98,3 +98,13 @@ test("a run in Home's one line", () => {
   going.steps[0]!.state = "done";
   assert.equal(runLine(going), "Run · 1 of 4 done");
 });
+
+test("the planner's session folds onto the plan card, which keeps its count and time", async () => {
+  const m = await read("requests.jsonl");
+  const s = runSnapshot(run({ planner: { session: m.id, started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" } }), new Map([[m.id, m]]), NOW);
+  const p = s.tasks[0]!;
+  assert.equal(p.note, "0:42 · 4 steps · 1 question");
+  assert.equal(p.card?.session, m.id);
+  assert.equal(p.card?.began, "2026-11-28T23:00:00.000Z");
+  assert.equal(p.card?.sent?.prompt, "export the inventory", "it was sent the goal");
+});
