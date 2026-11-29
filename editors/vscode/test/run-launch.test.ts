@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { goalDue } from "../src/runs/edit.ts";
 import { EXITED, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
@@ -268,6 +269,22 @@ test("Retry on a step whose check failed tells the new session that check and it
   r = await l.retry(r, "s1");
   const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
   assert.match(prompt, /ended with these words:\nDone: the tests pass\.\n\nThen its check, echo 'FAILED \(failures=1\)'; exit 1, failed: FAILED \(failures=1\)\n/);
+});
+
+test("a step whose check failed, merged on the person's click, is taken as it is: done, its check still failed, and the run at Review", async () => {
+  const folder = repo();
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "python -c 'import nothing_here'" })]);
+  let r = await l.start(run);
+  writeFileSync(join(r.steps[0]!.worktree, "a.py"), "");
+  execFileSync("git", ["add", "-A"], { cwd: r.steps[0]!.worktree });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qm", "a"], { cwd: r.steps[0]!.worktree });
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  assert.equal(r.stage, "run");
+  r = await l.merge(r, "s1");
+  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checked, r.steps[0]!.merged, r.stage], ["done", "failed", true, "review"]);
+  assert.ok(existsSync(join(folder, "a.py")));
+  assert.equal(goalDue(r), true, "the whole goal's check runs after, as for any merge");
 });
 
 test("Stop ends each working step's Claude Code before its terminal closes, and the step is stopped", async () => {

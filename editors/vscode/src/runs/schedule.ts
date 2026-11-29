@@ -77,7 +77,13 @@ export function fold(run: Run, events: Ev[]): Run {
         }
         break;
       case "approve": approved.add(e.step); break;
-      case "merged": if (s) { s.merged = e.ok; s.conflict = e.ok ? "" : e.line; if (e.left) s.left = e.left; else delete s.left; } break;
+      case "merged":
+        if (!s) break;
+        s.merged = e.ok; s.conflict = e.ok ? "" : e.line;
+        if (e.left) s.left = e.left; else delete s.left;
+        // a step whose check failed, merged on the person's click: taken as it is, so done, its check still failed
+        if (e.ok && s.state === "failed" && s.checked === "failed") Object.assign(s, { state: "done", why: "" });
+        break;
       case "goal": checked = e.ok === null ? "running" : e.ok ? "passed" : "failed"; checkLine = e.line; break;
     }
   }

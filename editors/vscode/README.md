@@ -53,8 +53,8 @@ else to install.
    is done; in a git repository each works in its own worktree. **Needs you** comes from hooks Graphene passes to
    that session alone with `--settings`: nothing in your own settings changes. A step that pushes, opens a pull
    request or publishes waits, in the **leaves your machine** region, for your click. One that fails or stops offers
-   **Retry** (a new session, told the old one's last words) and **Resume**. **Stop** and **Merge all** are in the
-   header.
+   **Retry** (a new session, told the old one's last words and the check that failed) and **Resume**; one whose
+   check failed, **Merge anyway**, which takes its work as it is. **Stop** and **Merge all** are in the header.
 3. **Review.** Each step's receipt and diff, a button that merges it into the branch the run started from (a
    conflict said in one line), and the goal's check, run once after the merges.
 4. **A session of your own.** Start Claude Code or Codex in any folder, git or not, in a terminal or in its own
@@ -203,13 +203,10 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 - VS Code 1.95 or later, or Cursor 3.25.6 or later (its agent layout hides the side bar: Home needs the classic
   layout).
 - On Claude Code 2.1.332, on macOS, on scratch repositories: sessions started in a terminal were walked in VS Code
-  and in Cursor; a whole run was walked in VS Code, from its plan to its push (two steps at once in the editor's
-  own terminals and in worktrees, an agent's Prompt tab and terminal, needs you and its answer, Review, the merges,
-  the goal's check, a reload mid-run, a push only after its click), and its first four steps in Cursor with the
-  page 680 px wide; Talk to this agent, Stop and Retry ran on real sessions. The whole run was not walked in Cursor
-  (its walk stops after a reload), and Retry after a failed check and Resume ran only in unit tests. A run
-  starts only Claude Code. Codex sessions and sessions of Cursor's own agent draw from their files and were not
-  walked in an editor; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+  and in Cursor; runs were walked whole in VS Code, from the plan through steps at once in the editor's own
+  terminals and worktrees, needs you, their checks, Retry and Merge anyway, Review, the merges and the goal's check,
+  and their first four steps in Cursor; an agent's terminal and Talk to this agent ran on real agents. A run
+  starts only Claude Code. Codex sessions and sessions of Cursor's own agent draw from their files and were not walked in an editor; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end; one whose background agent is still at work stays working until the turn
   that takes that agent's report. A step's worktree starts
   from the last commit: changes you have not committed are not in it. A folder that is not a git repository runs
