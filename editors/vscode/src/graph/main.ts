@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -2123,15 +2123,24 @@ function receiptParts(body: HTMLElement, t: TaskX, r: Receipt | null) {
     div(`dot ${tone[c.verdict]}`, undefined, row);
     const words = div("", undefined, row);
     code(c.command, words);
-    small(`${c.tool} ${said[c.verdict]}: ${c.why}`, words);
+    small(`${c.tool} ${said[c.verdict]}: ${c.why}${hhmm(c.at) ? ` · ${hhmm(c.at)}` : ""}`, words);
   }
   if (r.flags.length) {
     const look = part(body, "Worth a second look", String(r.flags.length));
-    for (const f of r.flags) {
+    // the three most worth a look (the receipt ranks them), the rest folded behind a count, opened on a click
+    const more = r.flags.length > 3 ? document.createElement("button") : null;
+    for (const [i, f] of r.flags.entries()) {
       const row = div("rc-flag", undefined, look);
+      row.hidden = i >= 3;
       div("rc-kind", f.guess ? `${f.kind} · a guess` : f.kind, row);
       code(f.line, row);
       small(f.note, row);
+    }
+    if (more) {
+      more.className = "quiet rc-more";
+      more.textContent = `+${r.flags.length - 3} more`;
+      more.addEventListener("click", () => { look.querySelectorAll<HTMLElement>(".rc-flag").forEach((row) => { row.hidden = false; }); more.remove(); });
+      look.append(more);
     }
   }
   if (!git || state?.replay) return;

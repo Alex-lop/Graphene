@@ -413,6 +413,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 #details .rc-check small, #details .rc-flag small { display: block; color: var(--dim); margin-top: 2px; }
 #details .rc-flag { margin: 6px 0 10px; padding-left: 8px; border-left: 2px solid var(--line-2, var(--line-1)); }
 #details .rc-flag .rc-kind { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+#details .rc-more { background: none; border-color: transparent; padding: 2px 8px; color: var(--dim); } /* the flags folded behind their count */
 #details .rc-loose { margin: 2px 0 2px 14px; }
 .band-off { cursor: pointer; outline: none; }
 .band-off circle { fill: transparent; }
