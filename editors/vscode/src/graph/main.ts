@@ -747,7 +747,9 @@ function graph(s: StateX, dir: "across" | "down") {
   const kept = at !== null && sized(at.lay) === fitSize && room === fitRoom; // neither the window nor the plan changed
   const same = kept && !(paneMoved && ($("details").hidden || canvasCard)); // nor did the pane close (on a session's or a run's page, nor open: it is refitted beside it)
   let opened = free && !same ? opening(s, down) : null;
-  const stay = opened && kept && !opened.whole; // closed on a plan larger than its tab: the card just read stays where it is
+  // closed on a plan larger than its tab: the card just read stays where it is. Opened under the canvas of a
+  // session's or a run's page in a narrow tab, it took half the height: the page is fitted again on the card in hand
+  const stay = opened && kept && !opened.whole && !(canvasCard && narrow() && !$("details").hidden);
   if (stay) opened = null;
   if (opened) level = opened.level;
   at = opened?.at ?? at!;
