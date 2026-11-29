@@ -2358,7 +2358,7 @@ function planStep(body: HTMLElement, t: TaskX) {
   const more = div("pr-form", undefined, body);
   field(more, "step-files", "Files", t.scope.join(", "), "src/export/**, tests/test_export.py", "the files it will likely touch, a comma between", (v) => post("files", v));
   field(more, "step-check", "Check", t.check ?? "", "pytest -k export", "one command that shows it worked: empty, none", (v) => post("check", v));
-  const acts = div("d-acts", undefined, $("details"));
+  const acts = div("pr-remove", undefined, body); // quiet, right under Check: not the pane's act
   button({ label: "Remove step", act: "drop", icon: "trash", main: false, title: "the steps that waited for it wait for what it waited for" }, t.id, acts);
 }
 

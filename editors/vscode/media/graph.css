@@ -806,6 +806,15 @@ textarea.pr-edit:focus { outline: 1px solid var(--focus); outline-offset: -1px; 
 #details .pr-chip button:hover { color: var(--fg); background: var(--hover); }
 .pr-add { height: 22px; font: inherit; font-size: 12px; color: var(--dim); background: var(--vscode-dropdown-background, var(--bg)); border: 1px dashed var(--line-3); border-radius: var(--r-lg); padding: 0 6px; }
 .pr-add:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+/* a drafted step's form: hairline boxes as the pane's, a prompt that grows with its words, "+ waits for" a dashed chip
+   beside the chips it adds to, and Remove step quiet under Check */
+.pr-form input.f { border-color: var(--line-2); border-radius: var(--r-sm); padding: 6px 8px; }
+.pr-form input.f:focus, textarea.pr-edit:focus { outline: 1px solid var(--accent-line); outline-offset: -1px; }
+textarea.pr-edit { resize: none; field-sizing: content; min-height: 96px; border-color: var(--line-2); padding: 8px; }
+select.pr-add { appearance: none; -webkit-appearance: none; width: auto; height: 22px; background: none; padding: 0 8px; }
+.pr-remove { margin-top: 24px; }
+#details .pr-remove button { border-color: transparent; background: none; color: var(--dim); padding-left: 0; }
+#details .pr-remove button:hover { color: var(--fg); }
 .pr-why { flex-basis: 100%; margin-bottom: 6px; color: var(--came-back); font-size: 12px; }
 /* a run's plan in "this machine", and a question's badge over its step, as the canvas has them */
 .region.here { fill: none; stroke: var(--line-2); }
