@@ -137,19 +137,20 @@ test("a step's own check, run once its turn ended, is its chip's tick or cross w
   assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
 });
 
-test("a step merged over its own check that failed wears its cross, never its session's pytest passed,", () => {
+test("a step merged over its own check that failed wears its cross, never its session's pytest passed, and is not counted done", () => {
   const ran = (checked: "passed" | "failed") => {
     const s = runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", merged: checked === "failed", session: "u4", check: "pytest -q tests/test_s4.py", checked, checkLine: "1 failed" } : x)) }), new Map(), NOW);
     const t = s.tasks.find((x) => x.id === "r1/s4")!;
     t.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t.card>["receipt"]>; // its session saw pytest pass
     return { s, t };
   };
-  const { t } = ran("failed");
+  const { s, t } = ran("failed");
   assert.equal(receiptSays(t), false, "the chip is the check Graphene ran, not the session's tests");
   assert.equal(checkMark(t).box, "failed");
   assert.equal(cornerMark(t), "", "no tick in its corner");
+  assert.equal(s.totals?.done, 1, "the plan card alone: the step merged anyway is not done well");
   const good = ran("passed");
-  assert.deepEqual([checkMark(good.t).box, cornerMark(good.t)], ["passed", "landed"]);
+  assert.deepEqual([checkMark(good.t).box, cornerMark(good.t), good.s.totals?.done], ["passed", "landed", 2]);
   const t1 = runSnapshot(run({ stage: "run" }), new Map(), NOW).tasks.find((x) => x.id === "r1/s1")!;
   t1.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t1.card>["receipt"]>;
   assert.equal(receiptSays(t1), true, "a step whose own check has not run: its session's tests stand");

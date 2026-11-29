@@ -135,7 +135,8 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
   const said = (t: Raw) => ({ state: t.state as Word, needs_you: t.needs_you === true });
   const usage = tasks.map((t) => (t.card as Raw).usage as Usage | null), usds = tasks.map((t) => (t.card as Raw).usd).filter((u): u is number => typeof u === "number");
   const totals = {
-    done: tasks.filter((t) => said(t).state === "done").length, working: tasks.filter((t) => said(t).state === "running" && !said(t).needs_you).length,
+    // a step merged over a check that failed is done, not done well: the stepper counts it as failed, and so do these
+    done: tasks.filter((t) => said(t).state === "done" && !((t.card as Raw).kind === "step" && (t.checked as { after: unknown }).after === "failed")).length, working: tasks.filter((t) => said(t).state === "running" && !said(t).needs_you).length,
     waiting: tasks.filter((t) => ["waiting", "ready"].includes(said(t).state) && !said(t).needs_you).length, needsYou: tasks.filter((t) => said(t).needs_you).length,
     tokens: usage.reduce((n, u) => n + tokensOf(u), 0), usd: usds.length ? usds.reduce((a, b) => a + b, 0) : null,
   };
