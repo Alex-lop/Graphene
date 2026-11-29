@@ -647,6 +647,10 @@ test("a run's one act in its header and a step's in its pane, as each stage has 
   assert.deepEqual(stepActs(step("ready", true), at("run")).map((b) => b.act), ["approve"]);
   assert.deepEqual(stepActs(step("done"), at("review")).map((b) => b.act), ["merge"]);
   assert.deepEqual(stepActs(step("done"), at("review", ["s2"])), []);
+  // a step that left the machine (its push, its pull request) is done there: nothing of it is merged back
+  const pushed = { id: "r1/s4", state: "done", needs_you: false, leaves: true, card: { kind: "step" } } as never;
+  assert.deepEqual(stepActs(pushed, at("review")), []);
+  assert.equal(runMain({ ...at("review", ["s1", "s2", "s3"]), check: { command: "pytest", verdict: "passed", line: "" } }, [pushed]), null);
   assert.deepEqual(stepActs(step("proposed"), at("plan")), []);
   assert.deepEqual(stepActs(step("running"), at("run")), []);
   for (const b of [...stepActs(step("came back"), at("run")), runMain(at("review"), [step("done")])!]) assert.ok(RUN_PRESS.includes(b.act), b.act);

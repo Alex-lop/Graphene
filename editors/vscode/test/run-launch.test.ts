@@ -172,6 +172,9 @@ test("a step that leaves, let go after the work it waits for was merged (its bra
   r = await l.approve(r, "s2");
   assert.deepEqual([r.steps[1]!.state, r.steps[1]!.why], ["working", ""]);
   assert.ok(existsSync(join((host.made.at(-1) as Fake).cwd, "a.py"))); // the merged work, from the base
+  hook(r.steps[1]!.session, "Stop");
+  r = await l.mergeAll(await l.tick("r1"));
+  assert.deepEqual([r.steps[1]!.state, r.steps[1]!.merged], ["done", false]); // what left the machine is not merged back
 });
 
 test("a folder that is not a git repository runs its steps one at a time, in the folder, with no word of git", async () => {

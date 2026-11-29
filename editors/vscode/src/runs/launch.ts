@@ -270,7 +270,7 @@ export class Launcher {
   /** Every done step that is not merged yet, in the plan's order; a conflict does not stop the others. */
   async mergeAll(run: Run): Promise<Run> {
     let now = await this.now(run);
-    for (const s of now.steps) if (s.state === "done" && !s.merged && s.branch) now = await this.merge(now, s.id);
+    for (const s of now.steps) if (s.state === "done" && !s.merged && !s.leaves && s.branch) now = await this.merge(now, s.id); // a push went where it went
     return now;
   }
 

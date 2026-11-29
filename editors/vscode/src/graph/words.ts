@@ -620,14 +620,14 @@ export function machineWords(r: Pick<RunInfo, "base" | "worktrees" | "stage">): 
 
 /** A run's one act in its header, as the canvas has it: Run at Plan (filled: it starts the steps), Stop while they
  *  run, Merge all at Review while a done step's work is not back yet; none once it all is. */
-export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card">[]): Button | null {
+export function runMain(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state" | "card" | "leaves">[]): Button | null {
   if (r.stage === "plan") {
     const off = r.planning || !r.plan.steps;
     return { label: "Run", act: "run", icon: "play", main: !off, off,
              title: off ? "there is no plan to run yet" : `start the steps: each a Claude Code session in a terminal of its own, a step as soon as what it waits for is done` };
   }
   if (r.stage === "run") return { label: "Stop", act: "stop", icon: "debug-stop", title: "stop every step at work: its terminal closes, and its card says stopped" };
-  const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !r.merged.includes(stepPart(t.id))).length;
+  const left = tasks.filter((t) => t.card?.kind === "step" && t.state === "done" && !t.leaves && !r.merged.includes(stepPart(t.id))).length; // what left the machine went, and is not brought back
   return left && r.base ? { label: "Merge all", act: "mergeAll", icon: "check", main: true,
                             title: `bring the work of ${left === 1 ? "the step" : `the ${left} steps`} back onto ${r.base}, one merge each, then check the whole goal` } : checkGoal(r);
 }
@@ -642,7 +642,7 @@ function checkGoal(r: RunInfo): Button | null {
 
 /** What a step's pane offers once its run has started: Retry and Resume for one that failed or stopped, the click
  *  a step that leaves the machine waits for, Merge for a done step whose work is not back; the goal's card, its check. */
-export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card">, r: RunInfo): Button[] {
+export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card" | "leaves">, r: RunInfo): Button[] {
   if (t.card?.kind === "check") { const b = checkGoal(r); return b ? [b] : []; }
   if (r.stage === "plan" || t.card?.kind !== "step") return [];
   if (t.state === "came back") return [
@@ -650,7 +650,7 @@ export function stepActs(t: Pick<TaskX, "id" | "state" | "needs_you" | "card">, 
     { label: "Resume", act: "resume", icon: "play", title: "its own session again, in a terminal: claude --resume" },
   ];
   if (t.state === "ready" && t.needs_you) return [{ label: "Let it go", act: "approve", icon: "rocket", main: true, title: "it leaves your machine (a push, a pull request): it starts on this click, and not before" }];
-  if (t.state === "done" && r.base && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];
+  if (t.state === "done" && r.base && !t.leaves && !r.merged.includes(stepPart(t.id))) return [{ label: "Merge", act: "merge", icon: "check", main: r.stage === "review", title: `bring this step's work back onto ${r.base}: one merge, a conflict said in one line` }];
   return [];
 }
 
