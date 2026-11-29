@@ -88,12 +88,13 @@ export function fitView(canvas: Size, drawing: Size, foot = 0, most = 1, least =
 
 /** A session's or a run's page laid downward: whole cards fitted where they hold at DOWN_FIT or more; else the
  *  compact cards (mark and title, no chips, no line under them) fitted whole in one screen where they read
- *  (ROWS_FROM or more, never past their own size); else whole cards at their own size from the top (``whole`` false:
- *  the page then opens on the card that matters). */
-export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0): Zoom & { level: Level; whole: boolean } {
+ *  (``least``, ROWS_FROM unless asked for less, never past their own size); else whole cards at their own size from
+ *  the top (``whole`` false: the page then opens on the card that matters). "Fit all" asks for ZOOM_MIN: the whole page
+ *  however small, as compact cards where whole cards would not fit even at that. */
+export function downFit(canvas: Size, full: Size, rows: () => Size, foot = 0, least = ROWS_FROM): Zoom & { level: Level; whole: boolean } {
   const z = fitView(canvas, full, foot, 1, DOWN_FIT);
   if (z.whole) return { level: "full", ...z };
-  const r = fitView(canvas, rows(), foot, ROWS_MOST, ROWS_FROM);
+  const r = fitView(canvas, rows(), foot, ROWS_MOST, least);
   if (r.whole) return { level: "compact", ...r };
   return { level: "full", k: 1, tx: (canvas.w - full.w) / 2, ty: 0, whole: false };
 }

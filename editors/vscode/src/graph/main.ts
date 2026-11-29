@@ -693,7 +693,8 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
-    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
+    // asked for (fit all), down to ZOOM_MIN: whole cards that do not fit even at that leave it to the compact ones
+    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f, fitAll ? ZOOM_MIN : ROWS_FROM) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
     // the card that matters: on a session's or a run's page in a narrow tab the card in hand, else the one that needs
     // you, else those at work, else the first not done yet, else the drawing's start; its badge with it. Wider (laid
