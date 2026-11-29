@@ -144,3 +144,11 @@ test("the whole goal's card: the canvas's last card, after the work on this mach
   assert.deepEqual([s2.state, s2.why, s2.note], ["came back", "conflicts in app.py", ""], "a merge that did not go: not landed, its own line, the step's last words not replaced");
   assert.deepEqual(merge.runInfo!.conflicts, ["s2"]);
 });
+
+test("a step's Changed has the files its branch's diff has as well as its tool calls': a file a shell command wrote, a move", async () => {
+  const { withDiff } = await import("../src/runs/snapshot.ts");
+  const tool = [{ file: "calc.py", how: "edited" as const, outside: false }];
+  const diff = { files: [{ path: "calc.py", status: "M" }, { path: "notes.md", status: "M" }, { path: "new/place.py", status: "R" }, { path: "gone.py", status: "D" }], stat: "" };
+  assert.deepEqual(withDiff(tool, diff).map((c) => [c.file, c.how]), [["calc.py", "edited"], ["notes.md", "edited"], ["new/place.py", "created"], ["gone.py", "deleted"]]);
+  assert.deepEqual(withDiff(tool, undefined), tool, "outside git: tool calls alone");
+});

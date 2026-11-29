@@ -15,6 +15,7 @@ import { Page, type Hub } from "../sessions/hub.ts";
 import type { Model } from "../sessions/model.ts";
 import { checkRun, goalOnItsOwn, goesUnchecked, launchAct, runOfPage, type FromRunPage, pageEdit, planFromText, planText, runEdit, stepOf, withPlan } from "./edit.ts";
 import { terminalOf, type Host, type Launcher } from "./launch.ts";
+import type { StepDiff } from "./merge.ts";
 import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
 import { runSnapshot } from "./snapshot.ts";
 import { workingSteps } from "./schedule.ts";
@@ -214,10 +215,28 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
     return out;
   }
 
+  /** Each step's branch diff, for its Changed: read once a step's turn is over (or after its merge), and again
+   *  only when that moves. */
+  private async diffs(run: Run): Promise<Map<string, StepDiff>> {
+    const out = new Map<string, StepDiff>();
+    if (!run.base || !this.launcher) return out;
+    for (const s of run.steps) {
+      if (!s.branch || !["done", "failed", "stopped"].includes(s.state)) continue;
+      const key = `${s.session}:${s.ended}:${s.merged}`, was = this.diffed.get(`${run.id}/${s.id}`);
+      if (was?.key === key) { out.set(s.id, was.diff); continue; }
+      const diff = await this.launcher.diff(run, s).catch(() => null);
+      if (!diff) continue;
+      this.diffed.set(`${run.id}/${s.id}`, { key, diff });
+      out.set(s.id, diff);
+    }
+    return out;
+  }
+  private readonly diffed = new Map<string, { key: string; diff: StepDiff }>();
+
   private async draw(id: string) {
     const run = this.runs.get(id), page = this.pages.get(id);
     if (!run || !page || !page.panel.visible) return;
-    const state = runSnapshot(run, await this.models(run), Date.now());
+    const state = runSnapshot(run, await this.models(run), Date.now(), await this.diffs(run));
     page.follows.splice(0, page.follows.length, ...this.follows.values()); // the hub's acts on a card (its terminal, Talk) find its session here
     page.drawn = state;
     page.panel.title = tabTitle(run.goal);

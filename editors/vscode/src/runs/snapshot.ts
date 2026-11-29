@@ -1,7 +1,8 @@
 // A run as the State the page draws (state.ts), the same page a session has: a card for the planning session, a
 // card a step (drafted until Run, its session folded in once it has one), and a last card for the whole goal's
 // check, which waits for every step nothing else waits for. Pure: a run and the sessions it started in, a State out.
-import { parseState, tokensOf, type Card, type Sent, type State, type Usage, type Word } from "../state.ts";
+import type { StepDiff } from "./merge.ts";
+import { parseState, tokensOf, type Changed, type Card, type Sent, type State, type Usage, type Word } from "../state.ts";
 import type { Model } from "../sessions/model.ts";
 import { cards, status } from "../sessions/snapshot.ts";
 import type { Run, Step, StepState } from "./types.ts";
@@ -47,9 +48,21 @@ function fold(card: Raw, m: Model, now: number): Raw[] {
   return rest;
 }
 
+/** A step's Changed: the files its tool calls wrote, then any its branch's diff has that they do not (a file a shell
+ *  command wrote, both sides of a move), each as git says it. Outside git there is no diff, and tool calls alone. */
+export function withDiff(changed: readonly Changed[], diff: StepDiff | undefined): Changed[] {
+  const out = [...changed], have = new Set(changed.map((c) => c.file));
+  for (const f of diff?.files ?? []) {
+    if (have.has(f.path)) continue;
+    have.add(f.path);
+    out.push({ file: f.path, how: f.status === "A" || f.status === "R" || f.status === "C" ? "created" : f.status === "D" ? "deleted" : "edited", outside: false });
+  }
+  return out;
+}
+
 /** The run as the page's State. `models`: the sessions it started (the planner's, each step's), by session id, as
  *  sessions/model.ts reads them; a session with no model yet is drawn from the run alone. */
-export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number): State {
+export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: number, diffs: ReadonlyMap<string, StepDiff> = new Map()): State {
   const tasks: Raw[] = [], edges: [string, string, string][] = [];
   const add = (t: Raw) => { tasks.push(t); for (const e of (t.edges as typeof edges | undefined) ?? []) edges.push(e); delete t.edges; };
   const base = (id: string, title: string, full: string, kind: Card["kind"], session: string, w: { state: Word; needs_you?: boolean }, says: string, prompt: string, type: string): Raw => ({
@@ -83,6 +96,8 @@ export function runSnapshot(run: Run, models: ReadonlyMap<string, Model>, now: n
     Object.assign(t.card as Raw, { began: s.started, ended: s.ended });
     const m = s.session ? models.get(s.session) : undefined;
     const rest = m ? fold(t, m, now) : [];
+    const receipt = (t.card as Raw).receipt as { changed: Changed[] } | null;
+    if (receipt && diffs.has(s.id)) receipt.changed = withDiff(receipt.changed ?? [], diffs.get(s.id));
     add(t);
     for (const x of s.waits_for.length ? s.waits_for.map((x) => taskId(run, x)) : [planId]) edges.push([x, id, "needs"]);
     rest.forEach(add);
