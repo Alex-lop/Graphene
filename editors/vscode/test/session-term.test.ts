@@ -67,10 +67,10 @@ test("the editor's terminal a session runs in is the one above its process", () 
 });
 
 test("a session is taken up again by its id, and an id that is not one puts nothing on a shell's line", () => {
-  assert.equal(resumeLine("claude", "4a26adbb-6712-4d1f-9289-17fc4becbb73"), "claude --resume 4a26adbb-6712-4d1f-9289-17fc4becbb73");
+  assert.equal(resumeLine("claude", "0b7e3c1a-5d2f-4e8a-9c61-2f4a8d9e7b30"), "claude --resume 0b7e3c1a-5d2f-4e8a-9c61-2f4a8d9e7b30");
   assert.equal(resumeLine("codex", "01a20f92-f7bd-7743-aec6-1d9cea565dcf"), "codex resume 01a20f92-f7bd-7743-aec6-1d9cea565dcf");
   // Talk and Resume start Claude Code as a run does: the setting's program, else command claude past a shell function
-  assert.equal(resumeLine("claude", "4a26adbb-6712-4d1f-9289-17fc4becbb73", "command claude --model haiku"), "command claude --model haiku --resume 4a26adbb-6712-4d1f-9289-17fc4becbb73");
+  assert.equal(resumeLine("claude", "0b7e3c1a-5d2f-4e8a-9c61-2f4a8d9e7b30", "command claude --model haiku"), "command claude --model haiku --resume 0b7e3c1a-5d2f-4e8a-9c61-2f4a8d9e7b30");
   for (const bad of ["", "x", "a; rm -rf ~", "$(id)", "--help", "id with space", "a/../b"]) assert.equal(resumeLine("claude", bad), "", bad);
 });
 
