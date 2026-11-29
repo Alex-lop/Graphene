@@ -63,3 +63,12 @@ body.vscode-light:is([data-source="sessions"], [data-run]) {
   --focus: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder, #f38518)); --accent-line: var(--focus);
   --knob: var(--fg); --shadow: transparent; --pop: 0 0 0 1px var(--border);
 }
+/* a session's or a run's page: the agent's tile keeps one colour of its own in every theme, never the working one's */
+body:is([data-source="sessions"], [data-run]) { --agent-claude: #d97757; }
+/* in light, the hairline one step darker, so a white card reads as an object */
+body.vscode-light:is([data-source="sessions"], [data-run]) { --card-border: color-mix(in srgb, var(--bg) 78%, var(--fg)); }
+/* in high contrast, a neutral line is the plain contrast border, white-grey: cyan is drafted's alone */
+body:is(.vscode-high-contrast, .vscode-high-contrast-light):is([data-source="sessions"], [data-run]) {
+  --line-1: color-mix(in srgb, var(--fg) 60%, var(--bg)); --line-2: var(--line-1); --line-3: var(--line-1);
+  --divider: var(--line-1); --border: var(--line-1);
+}
