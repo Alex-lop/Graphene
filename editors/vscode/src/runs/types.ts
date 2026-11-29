@@ -73,6 +73,7 @@ export const PLANNER = [
   `Title each step in at most ${TITLE_WORDS} words. Write its prompt in full, for an agent that sees only that prompt and the folder: what to change, in which files, and how to check it. Do not tell it to commit, or to run git init: Graphene says that itself, where the folder is a git repository.`,
   "Name files by their paths from the folder's root, never by an absolute path: each step works in a copy of the folder of its own, elsewhere.",
   "Give a step a check command where one exists (the test that covers it), run from the folder's root with no absolute path. Give the plan the one command that checks the whole goal: it runs in the folder once every step's work is merged and before any step that leaves, so it checks the work, never a push or a remote.",
+  "A step sees only the folder's last commit and the work of the steps it waits for, never that of a step running beside it: so its check must pass on that alone (its own test file, not a whole suite another step makes pass), and the whole suite is the plan's check.",
   "Ask a question only where the folder cannot answer and the choice changes the work, with two or more options and the default you will go by. Most plans have none or one.",
   "Never plan a push or a pull request unless the goal asks for one; if it does, make it its own last step and mark it leaves.",
   "Answer with the plan only.",
