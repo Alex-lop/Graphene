@@ -25,11 +25,26 @@ function place(file: string, cwd: string): { file: string; outside: boolean } {
  *  last). `loose`: it runs inside a `sh -c`, whose exit code is not its own. */
 export interface Part { text: string; then: string; loose?: boolean }
 
-/** A command line as its simple commands. Quotes are respected, and a `sh -c '…'` is read for what it runs. A
- *  subshell or a here-document is read as words, which is enough to find a tool's name and never enough to prove
- *  an exit code. */
-export function commands(line: string): Part[] {
-  const out: Part[] = [];
+/** A line with its here-documents' bodies taken out: what `python3 - <<'EOF'` feeds its program is text, and a quote
+ *  in it is no shell's, so the commands after its `EOF` are read as commands. What it feeds a shell (`bash <<EOF`) is
+ *  commands, and kept. */
+function unfed(line: string): string {
+  const out: string[] = [], ends: string[] = [];
+  let shell = false;
+  for (const l of line.split("\n")) {
+    if (ends.length) { if (l.replace(/^\t+/, "") === ends[0]) ends.shift(); else if (shell) out.push(l); continue; }
+    out.push(l);
+    for (const m of l.matchAll(/(?<!<)<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/g)) ends.push(m[2]!);
+    shell = /(^|[;&|(]\s*)(\S*\/)?(ba|z|da)?sh(\s+-[a-bd-z]+)*\s*<</.test(l);
+  }
+  return out.join("\n");
+}
+
+/** A command line as its simple commands. Quotes are respected, a here-document's body is not read as commands, and
+ *  a `sh -c '…'` is read for what it runs. A subshell is read as words, which is enough to find a tool's name and
+ *  never enough to prove an exit code. */
+export function commands(whole: string): Part[] {
+  const out: Part[] = [], line = unfed(whole);
   let text = "", quote = "";
   const push = (t: string, then: string) => {
     const inner = /^(?:ba|z|da)?sh\s+-[a-z]*c\s+(['"])([\s\S]*)\1$/.exec(t.trim()); // `bash -lc "pytest -q"`: what it runs

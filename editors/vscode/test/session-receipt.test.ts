@@ -267,10 +267,16 @@ test("a suite is matched by what it runs: a later run that covers an earlier one
   assert.equal(receipt([sh("pytest -q", 1, FAIL), sh("pytest | tail -1", 0, "done")], CWD).tests, "unseen");
 });
 
-test("a subagent's cd moves only its own thread", () => {
+test("a subagent's cd moves only its own thread, and a here-document's body is not read as commands", () => {
   // the session's own runs, failed then passed, with an agent's cd between them: still one folder, one suite
   const r = receipt([sh("pytest -q", 1, "1 failed in 0.1s"), sh("cd /elsewhere/clone", 0, "", { side: "agent-a" }), sh("pytest -q", 0, "2 passed in 0.1s")], CWD);
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
+  // a here-document with a quote in it: the run after its end is a command, and its pass is seen
+  const fed = commands("python3 - <<'EOF'\nprint('it''s; | && rm -rf /')\nEOF\nnode --test 2>&1 | grep pass");
+  assert.deepEqual(fed.map((p) => p.text), ["python3 - <<'EOF'", "node --test 2>&1", "grep pass"]);
+  const t = receipt([sh("node --test", 1, "ℹ pass 1\nℹ fail 1"), sh("python3 - <<'EOF'\nopen('a','w').write('x')\nEOF\nnode --test 2>&1 | grep -E 'pass|fail'", 0, "ℹ pass 2\nℹ fail 0")], CWD);
+  assert.deepEqual([t.tests, t.flags], ["passed", []]); // and what the program was fed is no `rm` it ran
+  assert.deepEqual(receipt([sh("bash <<'EOF'\nrm -rf build\nEOF")], CWD).flags.map((f) => [f.kind, f.line]), [["delete", "rm -rf build"]]); // what a shell is fed, it runs
 });
 
 test("a runner known only by its name is a test run, decided by its own exit code and by nothing else", () => {
