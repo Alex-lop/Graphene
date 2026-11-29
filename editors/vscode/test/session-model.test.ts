@@ -196,6 +196,13 @@ test("a reply's tokens are counted once, on the thread that spent them, with wha
   assert.deepEqual([m.turns[0]!.spend.n, m.turns[0]!.spend.usd], [2, null]); // no row: no figure, never a guess
 });
 
+test("a reply whose lines say a growing usage (an older Claude Code) counts once, by its last line", () => {
+  const m = empty("claude", "x", "s1");
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
+  for (const output of [8, 8, 269]) fold(m, { k: "use", at: "2026-11-24T10:00:01.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", usage: { input: 10, cacheWrite: 0, cacheRead: 0, output }, hour: 0, fast: false });
+  assert.deepEqual([m.turns[0]!.spend.n, m.turns[0]!.spend.usage.output, m.turns[0]!.spend.usage.input], [1, 269, 10]);
+});
+
 test("an agent that hands back is over, and what it handed back is kept; its replies do not change the session's model", () => {
   const m = empty("claude", "x", "s1");
   fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });

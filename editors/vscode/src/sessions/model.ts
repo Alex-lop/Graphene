@@ -9,10 +9,11 @@ import { usd } from "./prices.ts";
  *  many replies said their usage (none: the file says no tokens). `usd`: null once one reply's model has no price. */
 export interface Spend { n: number; usage: Usage; usd: number | null }
 export const spent = (): Spend => ({ n: 0, usage: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }, usd: 0 });
-export function addSpend(to: Spend, from: Spend): Spend {
-  to.n += from.n;
-  for (const k of ["input", "cacheWrite", "cacheRead", "output"] as const) to.usage[k] += from.usage[k];
-  to.usd = to.usd === null || from.usd === null ? null : to.usd + from.usd;
+/** `by`: -1 takes `from` back out of `to`. */
+export function addSpend(to: Spend, from: Spend, by = 1): Spend {
+  to.n += by * from.n;
+  for (const k of ["input", "cacheWrite", "cacheRead", "output"] as const) to.usage[k] += by * from.usage[k];
+  to.usd = to.usd === null || from.usd === null ? null : to.usd + by * from.usd;
   return to;
 }
 
@@ -64,13 +65,15 @@ export interface Model {
   doing: Todo | null;
   /** A line this could not read, the last one: said on the page in one line. */
   error: string;
-  /** The replies whose tokens are counted: a reply is several lines, each saying the same usage. */
-  counted: Set<string>;
+  /** The replies whose tokens are counted, by thread and id: what was counted for each, and on which thread's spend.
+   *  A reply is several lines; 2.1.332 repeats its usage on each, an older Claude Code (2.1.282) says its final
+   *  output only on the last, so the last line read stands for the reply. */
+  counted: Map<string, { spend: Spend; on: Spend }>;
 }
 
 export const empty = (agent: Agent, file: string, id = ""): Model => ({
   agent, id, file, cwd: "", branch: "", title: "", head: "", model: "",
-  turns: [], subs: [], sides: new Map(), calls: new Map(), first: "", last: "", touched: 0, doing: null, error: "", counted: new Set(),
+  turns: [], subs: [], sides: new Map(), calls: new Map(), first: "", last: "", touched: 0, doing: null, error: "", counted: new Map(),
 });
 
 /** The session as it was before a line was read: for a file that was rewritten, and is read from its start again.
@@ -142,11 +145,12 @@ export function fold(m: Model, ev: Ev): void {
       m.doing = null; // a task an earlier request left in progress does not take this one's work
       return;
     case "use": {
-      const key = `${ev.side}:${ev.msg}`;
-      if (m.counted.has(key)) return; // another block of a reply already counted
-      m.counted.add(key);
+      const key = `${ev.side}:${ev.msg}`, was = m.counted.get(key), on = was?.on ?? (side ? side.spend : turn(m, ev.at).spend);
+      if (was) addSpend(on, was.spend, -1); // another line of a reply already counted: this one stands for it
       if (side && ev.model) side.model = ev.model;
-      return void addSpend(side ? side.spend : turn(m, ev.at).spend, { n: 1, usage: { ...ev.usage }, usd: usd(ev.model, ev.usage, ev.hour, ev.fast) });
+      const spend: Spend = { n: 1, usage: { ...ev.usage }, usd: usd(ev.model, ev.usage, ev.hour, ev.fast) };
+      m.counted.set(key, { spend, on });
+      return void addSpend(on, spend);
     }
     case "say": {
       if (side) { if (ev.model) side.model = ev.model; side.ended = false; return keep(side.said, ev.text); }
