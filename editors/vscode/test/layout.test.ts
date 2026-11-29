@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { curve, curveHits, layout, modeFor, order, ranks, rounded, route, routeDown, spread, step, type Edge } from "../src/layout.ts";
+import { curve, curveHits, layout, modeFor, order, ranks, rounded, route, routeDown, spread, step, trunk, type Edge } from "../src/layout.ts";
 import { parseState } from "../src/state.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8");
@@ -307,4 +307,12 @@ test("a fan of more than four stands in columns of four, top to bottom, each cen
   assert.ok(kids.slice(0, 4).every((k, i, a) => i === 0 || lay.boxes[k]!.y > lay.boxes[a[i - 1]!]!.y));
   const four = layout([{ id: "p", band: "" }, ...kids.slice(0, 4).map((id) => ({ id, band: "" }))], kids.slice(0, 4).map((k) => ["p", k] as Edge), { fan: 4 });
   assert.equal(new Set(kids.slice(0, 4).map((k) => four.boxes[k]!.x)).size, 1);
+});
+
+test("a fan's line runs on one trunk a column: into its first column by a short elbow, into a later one over the fan's top", () => {
+  assert.deepEqual(trunk(100, 50, 164, 90, 164, 10), [[100, 50], [140, 50], [140, 90], [164, 90]]);
+  assert.deepEqual(trunk(100, 50, 428, 30, 164, 10), [[100, 50], [140, 50], [140, 10], [404, 10], [404, 30], [428, 30]]);
+  // every line into one column shares its trunk's x
+  const into = [20, 60, 100].map((y) => trunk(100, 50, 428, y, 164, 10)[4]![0]);
+  assert.deepEqual(into, [404, 404, 404]);
 });

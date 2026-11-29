@@ -344,6 +344,15 @@ function handles(x1: number, y1: number, x2: number, y2: number, down: boolean):
   return [[x1, y1], [x1 + d, y1], [x2 - d, y2], [x2, y2]];
 }
 
+/** A line of a fan wrapped into columns (`fan`): out of the parent's port (x1, y1) along to one trunk ``lead`` px
+ *  before the fan's first column (at ``first``), down or up it and into a card there with a short elbow; into a card
+ *  of a later column, over the fan's top (``top``) to that column's own trunk and down it. One trunk a column, the
+ *  same for every card in it, where one curve each was a rope. */
+export function trunk(x1: number, y1: number, x2: number, y2: number, first: number, top: number, lead = 24): Point[] {
+  const a = first - lead, b = x2 - lead;
+  return x2 <= first ? [[x1, y1], [a, y1], [a, y2], [x2, y2]] : [[x1, y1], [a, y1], [a, top], [b, top], [b, y2], [x2, y2]];
+}
+
 /** Whether that curve would pass through one of ``blocks`` (the cards that are neither of its ends), found along
  *  it. A curve that would is not drawn: behind a card it reads as a line into that card and another out of it, a
  *  chain that is not there. Its line goes round instead, in the gaps (`route`). */

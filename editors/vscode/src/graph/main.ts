@@ -3,7 +3,7 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, modeFor, rounded, route, routeDown, spread, step, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, modeFor, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
@@ -740,6 +740,9 @@ function graph(s: StateX, dir: "across" | "down") {
   const seenEdges = new Set<string>();
   const taskOf = new Map(s.tasks.map((t) => [t.id, t]));
   wired = { out: new Set(), in: new Set() };
+  // a session's or a run's card of more children than a column holds (`FAN`): one trunk a column into them (layout.ts `trunk`)
+  const kids = new Map<string, Spot[]>();
+  if (!down && (s.sessions || s.runInfo)) for (const [a, b] of g.edges) if (lay.boxes[b]) kids.set(a, [...(kids.get(a) ?? []), lay.boxes[b]!]);
   for (const [a, b] of g.edges) {
     const p = lay.boxes[a], q = lay.boxes[b];
     if (!p || !q) continue;
@@ -749,7 +752,8 @@ function graph(s: StateX, dir: "across" | "down") {
     wired.out.add(a); wired.in.add(b);
     let path = edgeEls.get(key);
     if (!path) { path = el("path", { class: "edge" }); edgeEls.set(key, path); edges.appendChild(path); }
-    const d = edgeD(p, q, down, blocks);
+    const fan = (kids.get(a)?.length ?? 0) > FAN ? kids.get(a)! : null;
+    const d = fan ? rounded(trunk(p.x + D.w, p.y + portY(), q.x, q.y + portY(), Math.min(...fan.map((k) => k.x)), Math.min(...fan.map((k) => k.y)) - 14), 8) : edgeD(p, q, down, blocks);
     if (typeof d === "string") path.setAttribute("d", d); else round.push({ path, ...d });
     path.setAttribute("class", `edge ${kind}`);
   }
