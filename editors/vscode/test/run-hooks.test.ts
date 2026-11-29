@@ -20,6 +20,16 @@ test("a hook appends what Claude Code gives it as one line, with the time, to a 
   assert.match(evs[0]!.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
 });
 
+test("a tool's long output is cut from the line, and the line still says its event and session", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gr-hooks-"));
+  const file = join(dir, "events.jsonl");
+  const stdin = JSON.stringify({ session_id: "s-2", transcript_path: "/t.jsonl", hook_event_name: "PostToolUse", tool_name: "Read", tool_response: "é".repeat(50_000) });
+  execFileSync("sh", ["-c", hookOf(file)], { input: stdin });
+  const text = readFileSync(file, "utf8");
+  assert.ok(text.length < 5000);
+  assert.deepEqual(parseEvents(text).map((e: any) => [e.hook, e.session, e.type]), [["PostToolUse", "s-2", ""]]);
+});
+
 test("a hook that cannot write still exits 0, so it never stops the session", () => {
   const r = spawnSync("sh", ["-c", hookOf("/nonexistent/dir/events.jsonl")], { input: "{}" });
   assert.deepEqual([r.status, String(r.stderr)], [0, ""]);

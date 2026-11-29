@@ -15,9 +15,13 @@ export const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostTo
 /** A string as one word for a POSIX shell. */
 export const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
+/** The most of what a hook is given that its line keeps. A tool's whole output rides on PostToolUse; what the fold
+ *  needs comes before it, and a line cut short is read by its fields (`parseEvents`). */
+export const KEPT_BYTES = 4000;
+
 /** The settings a session Graphene starts is given: one hook an event, each appending a line to `file`. */
 export function hookSettings(file: string): { hooks: Record<string, unknown> } {
-  const command = `{ printf '{"at":"%s","e":%s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat)"; } 2>/dev/null >> ${quote(file)}; exit 0`;
+  const command = `{ printf '{"at":"%s","e":%.${KEPT_BYTES}s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat)"; } 2>/dev/null >> ${quote(file)}; exit 0`;
   return { hooks: Object.fromEntries(EVENTS.map((e) => [e, [{ matcher: "", hooks: [{ type: "command", command, timeout: 5 }] }]])) };
 }
 
@@ -38,13 +42,23 @@ export type Ev =
   | { at: string; hook: string; session: string; type: string; last: string }
   | ({ at: string; hook?: undefined } & Own);
 
-/** The file's lines, in order; a line cut short or not JSON is passed over. */
+/** A hook's line cut at KEPT_BYTES, read by its fields: Claude Code writes them before the tool's output. */
+function cut(line: string): any {
+  const at = /^\{"at":"([^"]*)","e":/.exec(line)?.[1];
+  const field = (k: string) => new RegExp(`"${k}":"([^"\\\\]*)"`).exec(line)?.[1];
+  const hook_event_name = field("hook_event_name");
+  if (at === undefined || !hook_event_name) return null;
+  return { at, e: { hook_event_name, session_id: field("session_id"), notification_type: field("notification_type"), reason: field("reason") } };
+}
+
+/** The file's lines, in order; a hook's line cut short is read by its fields, any other line that is not JSON is
+ *  passed over. */
 export function parseEvents(text: string): Ev[] {
   const out: Ev[] = [];
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     let j: any;
-    try { j = JSON.parse(line); } catch { continue; }
+    try { j = JSON.parse(line); } catch { j = cut(line); }
     if (!j || typeof j !== "object") continue;
     const at = typeof j.at === "string" ? j.at : "";
     if (j.e && typeof j.e === "object" && typeof j.e.hook_event_name === "string") {
