@@ -20,6 +20,9 @@ export const wheelK = (k: number, deltaY: number) => zoomK(k * Math.exp(-Math.ma
 export const CARD: Record<Level, Size> = { full: { w: 200, h: 116 }, compact: { w: 168, h: 48 } };
 /** A whole card's smallest words, in px at the drawing's own size: its files, its status, its check. */
 export const CARD_TEXT = 12;
+/** A session's or a run's page laid downward (a tab of 680 px) opens fitted to its height down to this scale, and
+ *  under it at its own size from its top card: a scroll, not cards too small to read. */
+export const DOWN_FIT = 0.8;
 /** A fit keeps whole cards down to this scale, where a card's smallest words are still drawn at 11 px: under
  *  it nobody reads them, and the plan is fitted as rows. */
 export const FULL_FROM = 11 / CARD_TEXT;

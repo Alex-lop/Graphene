@@ -14,7 +14,7 @@ import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChi
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, DOWN_FIT, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -645,7 +645,10 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
   const keep = fitted && !$("details").hidden ? level : "compact"; // a pane open beside whole cards keeps them whole a little further
   const room = { w: pane.w, h: pane.h - f };
   if (down) {
-    const size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : FULL_FROM), id = matters(full.lay);
+    // a session's or a run's page: fitted where it is whole at DOWN_FIT, else at its own size from its top card, on the
+    // card in hand only (zoom.ts DOWN_FIT)
+    const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
+    const id = page ? (selected && full.lay.boxes[selected] ? selected : undefined) : matters(full.lay);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
     const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, p = id ? full.lay.boxes[id] : undefined, at = p ? onto(start, room, size, p) : hold(start, room, size);
     // from its top, the rest a scroll down; scrolled to the card that matters, so that the canvas's top and foot

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
+import { CARD, CARD_TEXT, DOWN_FIT, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
          ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
@@ -245,4 +245,11 @@ test("a session's or a run's page takes the roomiest layout the canvas still hol
   assert.equal(roomiest([1700, 1560, 1500], size, canvas), 1560); // 1440 / 1560 = 0.923, over FULL_FROM
   assert.equal(roomiest([1700, 1650], size, canvas), 1650);
   assert.equal(roomiest([1200, 1000], size, canvas), 1200);
+});
+
+test("a session's or a run's page laid downward opens fitted to its height at 80% or more, else at its own size", () => {
+  const canvas = { w: 680, h: 846 }; // 900 less a 54 px header; the foot of 46 px
+  assert.equal(fitView(canvas, { w: 600, h: 900 }, 46, 1, DOWN_FIT).whole, true); // 800 / 900 = 0.89
+  assert.equal(fitView(canvas, { w: 600, h: 1100 }, 46, 1, DOWN_FIT).whole, false); // 0.73: a scroll from the top
+  assert.ok(DOWN_FIT < FULL_FROM);
 });
