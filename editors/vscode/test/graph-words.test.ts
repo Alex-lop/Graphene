@@ -510,7 +510,7 @@ test("every state says what an edit does now, in the screen's words; only a fini
 });
 
 // ---- the frame: the header's totals and a run's stages, a card's foot line, the pane's Cost ----
-import { clock, estimate, kilo, lasted, totalsLine, totalsParts } from "../src/graph/words.ts";
+import { clock, estimate, footLine, kilo, lasted, runStages, totalsLine, totalsParts, waitsFor } from "../src/graph/words.ts";
 
 test("a time reads as a clock: 0:42, 1:58, 1:02:03; none for no time", () => {
   assert.equal(clock(42), "0:42");
@@ -533,4 +533,33 @@ test("the header's totals, as the canvas has them; nothing for a count of none, 
   assert.equal(totalsLine(t), "1 done · 2 working · 2 waiting · 118k tokens · ≈$0.61");
   assert.equal(totalsLine({ ...t, needsYou: 2 }, false), "1 done · 2 working · 2 waiting · 2 need you · 118k tokens");
   assert.match(totalsParts(t).at(-1)!.hover!, /estimate.*API prices/);
+});
+
+const runStep = (id: string, state: TaskX["state"], extra: Partial<TaskX> = {}) =>
+  ({ id, title: `Step ${id}`, state, needs: [], needs_you: false, card: { kind: "step" } as TaskX["card"], ...extra }) as TaskX;
+
+test("a run's stages say each stage's time and count, at the stage the run is at", () => {
+  const info = { id: "r", stage: "run", planning: false, plan: { seconds: 42, steps: 5, questions: 1, error: "" }, stopAfterPlan: true, started: "", ended: "",
+                 base: "main", worktrees: 2, merged: [], check: { command: "", verdict: "", line: "" }, conflict: "" } as const;
+  const tasks = [runStep("a", "done"), runStep("b", "running"), runStep("c", "running"), runStep("d", "waiting"), runStep("e", "running", { needs_you: true })];
+  const st = runStages({ ...info, merged: [] }, tasks);
+  assert.deepEqual(st.map((x) => [x.label, x.at, x.note]), [["Plan", "done", "0:42 · 5 steps · 1 question"], ["Run", "now", "2 working · 1 needs you"], ["Review", "next", ""]]);
+  assert.equal(runStages({ ...info, merged: [], stage: "plan", planning: true }, [])[0]!.note, "planning");
+  assert.equal(runStages({ ...info, merged: [], stage: "plan", plan: { ...info.plan, error: "the plan did not parse" } }, [])[0]!.note, "the plan did not parse");
+  const review = runStages({ ...info, stage: "review", merged: ["a", "b"], check: { command: "pytest", verdict: "passed", line: "" } }, tasks);
+  assert.deepEqual(review.map((x) => x.at), ["done", "done", "now"]);
+  assert.equal(review[2]!.note, "2 merged · check passed");
+});
+
+test("a card's foot: today's words, then files · time · cost; a step that waits says what for", () => {
+  const card = { kind: "subagent", receipt: { changed: [{ file: "a" }, { file: "b" }] }, began: "2026-11-28T10:00:00Z", ended: "2026-11-28T10:01:58Z", usd: 0.21 } as unknown as TaskX["card"];
+  const t = { card, needs: [], state: "done" } as unknown as TaskX;
+  assert.equal(footLine(t, [], () => "", 60), "✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, [], () => "pytest passed", 60), "pytest passed · ✎ 2 files · 1:58 · ≈$0.21");
+  assert.equal(footLine(t, [], () => "pytest passed", 33), "pytest passed · ✎ 2 files · 1:58", "the last part goes first");
+  const tasks = [runStep("s1", "running", { title: "Export the visible rows" }), runStep("s2", "done")];
+  const waits = { ...t, state: "waiting", needs: ["s1", "s2"] } as unknown as TaskX;
+  assert.equal(waitsFor(waits, tasks), "waits for “Export the visible rows”");
+  assert.equal(footLine(waits, tasks, () => "", 60), "waits for “Export the visible rows”");
+  assert.equal(footLine({ ...t, card: undefined } as unknown as TaskX, [], (n) => `plan's own ${n}`, 9), "plan's own 9", "a plan's task: its foot as it was");
 });

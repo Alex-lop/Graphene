@@ -4,7 +4,7 @@ import { ASK, NOT_CURSOR } from "../home/who.ts"; // Home's words for the agents
 import type { Layout } from "../layout.ts";
 import type { PageAct } from "../sessions/acts.ts";
 import { inScope } from "../owners.ts";
-import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type State, type Task, type Totals } from "../state.ts";
+import { autoLine, free, headline, SAY, screenWords, usd, type DraftStep, type Fork, type Kept, type Question, type Receipt, type RunInfo, type State, type Task, type Totals } from "../state.ts";
 
 /** What the snapshot gains tonight (dev/process/editor/CONTRACT.md): read when present, nothing when not. */
 export type ForkX = Fork & { attempts?: number; idle?: number | null };
@@ -691,3 +691,51 @@ export function totalsParts(t: Totals, priced = true): { n: string; words: strin
   return parts;
 }
 export const totalsLine = (t: Totals, priced = true): string => totalsParts(t, priced).map((p) => [p.n, p.words].filter(Boolean).join(" ")).join(" · ");
+
+const plural = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
+
+/** A run's stepper: Plan, Run, Review, each with its few words (`0:42 · 5 steps · 1 question`, `2 working`), at
+ *  the stage the run says it is at. While it plans: `planning`; a plan that did not parse says so in its words. */
+export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "state" | "needs_you" | "card">[]): Stage[] {
+  const steps = tasks.filter((t) => t.card?.kind === "step");
+  const n = (f: (t: (typeof steps)[number]) => boolean) => steps.filter(f).length;
+  const plan = r.planning ? "planning" : r.plan.error ? r.plan.error
+    : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
+  const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done");
+  const run = r.stage === "plan" ? "" : r.stage === "run"
+    ? [working ? `${working} working` : "", needs ? (needs === 1 ? "1 needs you" : `${needs} need you`) : "", !working && !needs && done ? `${done} done` : ""].filter(Boolean).join(" · ")
+    : `${done} of ${steps.length} done`;
+  const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
+    : [r.merged.length ? `${r.merged.length} merged` : "", r.check.verdict ? `check ${r.check.verdict}` : ""].filter(Boolean).join(" · ");
+  const at = (k: Stage["key"]): Stage["at"] => {
+    const order = ["plan", "run", "review"], i = order.indexOf(k), now = order.indexOf(r.stage);
+    return i < now ? "done" : i === now ? "now" : "next";
+  };
+  return [{ key: "plan", label: "Plan", at: at("plan"), note: plan }, { key: "run", label: "Run", at: at("run"), note: run },
+          { key: "review", label: "Review", at: at("review"), note: review }];
+}
+
+/** A step that waits, what for: `waits for “Export the visible rows”`, `… and 1 more`; "" when it waits for nothing
+ *  that is not done. */
+export function waitsFor(t: Pick<TaskX, "needs">, tasks: readonly Pick<TaskX, "id" | "title" | "state">[]): string {
+  const open = t.needs.map((id) => tasks.find((x) => x.id === id)).filter((x): x is Pick<TaskX, "id" | "title" | "state"> => Boolean(x) && x!.state !== "done");
+  if (!open.length) return "";
+  return `waits for “${open[0]!.title}”${open.length > 1 ? ` and ${open.length - 1} more` : ""}`;
+}
+
+/** A card's foot line, in ``n`` characters, as the canvas's: what it says today (``today``: its tests, its flags),
+ *  then files · time · cost (`✎ 2 files · 1:58 · ≈$0.21`). A step that waits says what for, and nothing else. A
+ *  part that does not fit is left out whole, the last first; today's words are cut to the room only when alone. */
+export function footLine(t: Pick<TaskX, "card" | "needs" | "state">, tasks: readonly Pick<TaskX, "id" | "title" | "state">[], today: (n: number) => string, n: number, now = Date.now()): string {
+  const c = t.card;
+  if (!c) return today(n);
+  const waits = t.state === "waiting" ? waitsFor(t, tasks) : "";
+  if (waits) return n >= waits.length ? waits : cut(waits, n);
+  const files = c.receipt?.changed.length ?? 0;
+  const facts = [files ? `✎ ${plural(files, "file")}` : "", clock(lasted(c.began, c.ended, now)), estimate(c.usd)].filter(Boolean);
+  const head = today(Infinity), parts = [head, ...facts].filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.join(" · ").length <= n) return parts.join(" · ");
+  if (head && head.length <= n) return fitWords(parts, n);
+  return head ? today(n) : fitWords(facts, n);
+}
