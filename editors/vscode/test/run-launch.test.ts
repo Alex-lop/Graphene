@@ -194,6 +194,16 @@ test("a folder that is not a git repository runs its steps one at a time, in the
   assert.deepEqual(states(r), { s1: "done", s2: "working" });
 });
 
+test("a step that ran in a folder that is not a git repository has no copy: a check that cannot find a module makes no guess about one", async () => {
+  const folder = tmp("plain-missing");
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "python3 -c 'import no_such_module_here'" })]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  assert.match(r.steps[0]!.checkLine, /No module named/);
+  assert.doesNotMatch(r.steps[0]!.checkLine, /a guess/);
+});
+
 test("a reload in the middle: a new launcher on the same storage gives the same run back, and runs the check its turn was waiting for", async () => {
   const folder = repo();
   const { host, store, dir, l, hook, run } = setup(folder, [plan("s1", [], { check: "echo '1 passed'" }), plan("s2")]);

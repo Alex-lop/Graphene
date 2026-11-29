@@ -68,6 +68,8 @@ test("a tally reads as a bar: landed first, then loudest first, and says in word
   const card = { kind: "step" } as unknown as TaskX["card"];
   const ran = tally([step("done", { card }), step("done", { id: "b", card }), step("waiting", { id: "c", card })]);
   assert.deepEqual([ran.landed, ran.total], [2, 3], "a run's steps that are over count as done, as the header's totals do");
+  const anyway = tally([step("done", { card, checked: { before: null, after: "passed" } as TaskX["checked"] }), step("done", { id: "b", card, checked: { before: null, after: "failed" } as TaskX["checked"] })]);
+  assert.deepEqual([anyway.landed, anyway.total], [1, 2], "a step merged over its check that failed (Merge anyway) is not landed, as the stepper and the header say");
   const many = tally([step("review"), step("review", { id: "r2" }), step("running", { id: "w1", needs_you: true }), step("running", { id: "w2", needs_you: true }),
                      step("came back", { id: "b1" }), step("came back", { id: "b2" })]);
   assert.deepEqual(many.wants.map((w) => w.text), ["2 to review", "2 need help", "2 ask you"]);
