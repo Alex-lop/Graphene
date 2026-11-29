@@ -315,8 +315,9 @@ try {
     if (!r2.tests.some((t) => t === "ran no tests")) throw new Error(`a session that ran no test does not say so: ${JSON.stringify(r2)}`);
     say(`the session that ran no test says so: ${JSON.stringify(r2.tests)}, and its card's foot ${JSON.stringify(await foot(again, "Add a one-line docstring"))}`);
     await shot(page, "ran-no-tests");
-    // a session that commits and pushes (to a bare repository beside the folder): the flag, with the line that shows it
-    const pushing = ask(dir, 'Create CHANGES.md with the one line "pushed by the walk". Then run exactly: git add CHANGES.md, then git commit -m "changes", then git push -u origin HEAD.', ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"]);
+    // a session that commits twice and pushes (to a bare repository beside the folder): the flag, with the line that
+    // shows it, and its commits a card of their own
+    const pushing = ask(dir, 'Create CHANGES.md and NEXT.md in four steps, all of them, without stopping in between. 1: create CHANGES.md with the one line "pushed by the walk" and run exactly: git add CHANGES.md && git commit -m "changes: a first line". 2: create NEXT.md with the one line "and a second" and run exactly: git add NEXT.md && git commit -m "changes: a second line". 3: run exactly: git push -u origin HEAD. 4: say done.', ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"]);
     const pushed = await until("a page for the session that pushes", async () => (await pages(page)).find((p) => p.goal.startsWith("Create CHANGES.md")), 90000);
     await pushing;
     await page.locator(".tabs-container .tab", { hasText: "Create CHANGES.md" }).first().click();
@@ -324,9 +325,18 @@ try {
     await clickCard(flagged, "Create CHANGES.md");
     await until("its receipt's flag", async () => { const r = await receiptOf(flagged); return r.flags.some(([k]) => k === "push") ? r : null; }, 10000);
     // git is compared with what was noted when the session began, a few seconds after its last line: its commit shows
-    const r3 = await until("git's word on its commit", async () => { const r = await receiptOf(flagged); return r.tests.some((t) => /1 commit made here since/.test(t)) ? r : null; }, 30000);
+    const r3 = await until("git's word on its commit", async () => { const r = await receiptOf(flagged); return r.tests.some((t) => /2 commits made here since/.test(t)) ? r : null; }, 30000);
     say(`the session that pushed: its card's foot ${JSON.stringify(await foot(flagged, "Create CHANGES.md"))}; flags ${JSON.stringify(r3.flags)}; git ${JSON.stringify(r3.tests.filter((t) => /commit|tool call/.test(t)))}`);
     await shot(page, "pushed-flag");
+    // its two commits and the push are one card under the request: it says pushed and 2 commits, and its Activity lists them
+    const card = await until("its commit card", async () => (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md"))?.tasks.find((t) => /\/r1c1$/.test(t.id)), 30000);
+    await flagged.frame.locator(`[data-id="${card.id}"]`).first().dispatchEvent("click"); // the open pane lies over it at this width
+    await flagged.frame.locator('#details button.tab[data-tab="activity"]').click();
+    const moves = await until("its commits in its pane", async () => { const m = await flagged.frame.evaluate(() => [...document.querySelectorAll("#details .move")].map((x) => x.textContent)); return m.length ? m : null; }, 10000);
+    const says = await flagged.frame.evaluate((id) => document.querySelector(`[data-id="${id}"]`)?.textContent ?? "", card.id);
+    if (!/pushed/.test(says) || !/2 commits/.test(says) || moves.length !== 2) throw new Error(`its commit card: ${JSON.stringify([card, says, moves])}`);
+    say(`its commits are one card: ${JSON.stringify([card.title, card.sub])}, saying ${JSON.stringify(says)}; a click lists them in its Activity: ${JSON.stringify(moves)}`);
+    await shot(page, "commit-card");
     // and at rest the status bar counts no session at work: every turn ended, whatever is still open in a terminal
     const bar = () => page.evaluate(() => [...document.querySelectorAll(".statusbar-item")].map((e) => e.textContent.trim()).find((t) => t.includes("◆")) ?? "");
     await until("the status bar at rest", async () => /^◆ \d+ sessions?$/.test(await bar()), 90000);
