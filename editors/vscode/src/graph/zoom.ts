@@ -19,14 +19,14 @@ export const wheelK = (k: number, deltaY: number) => zoomK(k * Math.exp(-Math.ma
  *  title on two lines, about 32 characters, and what is news). */
 export const CARD: Record<Level, Size> = { full: { w: 200, h: 116 }, compact: { w: 168, h: 48 } };
 /** A whole card's measures by its page: strict mode's (`CARD.full`, its 22 px tile, its foot inside the frame and one
- *  status line under it), or a session's or a run's, the canvas's card (dev/ui/canvas.html `.node`): 216 wide, a
- *  32 px tile, its frame as tall as a one-line title and one row of chips (`frame`, the least: a longer title makes
+ *  status line under it), or a session's or a run's, the canvas's card (dev/ui/canvas.html `.node`): 216 wide (the
+ *  most a run's six columns hold whole at 1440), a 32 px tile, its title 10 px past it, its frame as tall as a one-line title and one row of chips (`frame`, the least: a longer title makes
  *  its own card taller) and under it the line of files, time and cost on up to two lines and the room past it. */
 export type CardDims = { w: number; h: number; frame: number; sub: number; tile: number; textX: number };
 export function cardDims(page: boolean): CardDims {
   if (!page) return { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 12 + 22 + 7 };
   const frame = 64, sub = 40;
-  return { w: 208, h: frame + sub, frame, sub, tile: 32, textX: 10 + 32 + 10 };
+  return { w: 216, h: frame + sub, frame, sub, tile: 32, textX: 10 + 32 + 10 };
 }
 /** A whole card's smallest words, in px at the drawing's own size: its files, its status, its check. */
 export const CARD_TEXT = 12;

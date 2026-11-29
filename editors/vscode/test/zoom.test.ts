@@ -258,7 +258,7 @@ test("a card's measures by its page: strict mode keeps today's, a session's or a
   assert.deepEqual(cardDims(false), { w: CARD.full.w, h: CARD.full.h, frame: CARD.full.h - 22, sub: 22, tile: 22, textX: 41 });
   assert.deepEqual(CARD.full, { w: 200, h: 116 });
   const c = cardDims(true);
-  assert.equal(c.w, 208);
+  assert.equal(c.w, 216, "about 23 characters of a 13 px title on one line");
   assert.equal(c.tile, 32);
   assert.equal(c.frame, 64, "a one-line title and one row of chips");
   assert.equal(c.h, c.frame + c.sub);

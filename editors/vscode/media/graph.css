@@ -882,7 +882,7 @@ body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
 /* The canvas's card, on a session's or a run's page (main.ts `canvasTask`): its title one weight in every state (done
    and waiting step back by their colour), its 32 px tile's letter larger, the check a chip with its mark, and one
    muted line under the card, its numbers at full strength. */
-:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .task .title { font-size: 14px; font-weight: 600; }
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .task .title { font-size: 13px; font-weight: 600; }
 :is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .tile text { font-size: 14px; transform: translateY(1px); }
 .sub.under { fill: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 11.5px; }
 .sub.under .num { fill: var(--fg); }

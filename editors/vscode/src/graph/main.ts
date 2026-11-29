@@ -632,7 +632,7 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   // step leaves there is no such region, and the plan has the width
   const here = down || !g.boxes.length ? 0 : lay.width;
   const leaving = s.tasks.filter((t) => t.leaves);
-  const awayW = leaving.length ? Math.max(d.w + 2 * AWAY_PAD, AWAY_W) : 0;
+  const awayW = leaving.length ? Math.max(d.w + 2 * (canvas ? EDGE : AWAY_PAD), AWAY_W) : 0; // the canvas's card hugged 24 px in, so a run's six columns stay whole at 1440
   if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
@@ -1383,8 +1383,8 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
   }
   const leaves = Boolean(t.card && t.leaves && !t.command && !filesLine(t).text); // a step that leaves: a neutral tile with an arrow out
   tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : leaves ? { ...by, kind: "out", mark: "↗" } : by);
-  // whole (a third line before a word is cut), 16 px clear of the corner mark's left edge
-  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - 12.5 - 16 - TEXT_X, 3).childElementCount;
+  // 13 px on an 18 px line, two lines at most ending on a word, 10 px clear of the card's right edge (under its corner mark)
+  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - 10 - TEXT_X, 2).childElementCount;
   const right = BOX_W - 12;
   let x = TEXT_X, y = 18 * lines + 16, rows = 0;
   const chip = (kind: string, glyph: string, words: string, bad = "") => {
