@@ -53,9 +53,10 @@ export interface AgentMeta { type: string; description: string; model: string; e
  *  transcript's own file says so; `prompt`: its first line, which is that call's prompt word for word. */
 /** `returned`: what it handed back on its last call (SubagentHandback, StructuredOutput), whole. `touched`: when its
  *  file was last written, in ms (0: not known). `model`: the one its replies name. `stopped`: it ended cut off (the
- *  person interrupted it, or Codex's parent says it was), not by itself. */
+ *  person interrupted it, or Codex's parent says it was), not by itself. `endAt`: when its end was said, the latest;
+ *  a line of it from before then, read after (its parent's file is read before its own), does not undo it. */
 export interface Side {
-  id: string; call: string; run: string; prompt: string; calls: Call[]; said: string[]; ended: boolean; stopped: boolean; first: string; last: string; file: string;
+  id: string; call: string; run: string; prompt: string; calls: Call[]; said: string[]; ended: boolean; stopped: boolean; endAt: string; first: string; last: string; file: string;
   returned: string; model: string; touched: number; meta: AgentMeta | null; spend: Spend;
 }
 
@@ -94,7 +95,7 @@ const SAID = 40; // the agent's last words kept for a card: the terminal view re
 export function sideOf(m: Model, id: string): Side {
   let s = m.sides.get(id);
   if (!s) {
-    s = { id, call: "", run: "", prompt: "", calls: [], said: [], ended: false, stopped: false, first: "", last: "", file: "", returned: "", model: "", touched: 0, meta: null, spend: spent() };
+    s = { id, call: "", run: "", prompt: "", calls: [], said: [], ended: false, stopped: false, endAt: "", first: "", last: "", file: "", returned: "", model: "", touched: 0, meta: null, spend: spent() };
     m.sides.set(id, s);
   }
   return s;
@@ -132,6 +133,10 @@ function rewrite(m: Model, turn: Turn, items: unknown, at: string) {
   m.doing = inProgress(m);
 }
 
+/** Whether a line of an agent's comes from before the end said of it (`strictly`: an end said at the same time stands
+ *  in its stead). A line with no time (Cursor's) is never before. */
+const before = (side: Side, at: string, strictly = false): boolean => !!at && !!side.endAt && (strictly ? at < side.endAt : at <= side.endAt);
+
 /** One event into the session. */
 export function fold(m: Model, ev: Ev): void {
   if (ev.k === "meta") {
@@ -161,7 +166,7 @@ export function fold(m: Model, ev: Ev): void {
       return void addSpend(on, spend);
     }
     case "say": {
-      if (side) { if (ev.model) side.model = ev.model; side.ended = side.stopped = false; return keep(side.said, ev.text); }
+      if (side) { if (ev.model) side.model = ev.model; if (!before(side, ev.at)) side.ended = side.stopped = false; return keep(side.said, ev.text); }
       if (ev.model) m.model = ev.model; // the session's own model: an agent's replies name theirs
       const t = turn(m, ev.at);
       t.ended = t.stopped = false; // it went on (a background task's notice woke it): the request is under way again
@@ -175,7 +180,7 @@ export function fold(m: Model, ev: Ev): void {
       if (side) {
         side.calls.push(c);
         // its last call: what it hands back is its final message, and it is over
-        if (FINAL.includes(c.name)) { side.returned = c.name === "SubagentHandback" ? str(c.input.message) : JSON.stringify(c.input, null, 2); side.ended = true; side.stopped = false; } else side.ended = side.stopped = false;
+        if (FINAL.includes(c.name)) { side.returned = c.name === "SubagentHandback" ? str(c.input.message) : JSON.stringify(c.input, null, 2); side.ended = true; side.stopped = false; } else if (!before(side, ev.at)) side.ended = side.stopped = false;
         return;
       }
       const t = turn(m, ev.at);
@@ -210,7 +215,7 @@ export function fold(m: Model, ev: Ev): void {
       return;
     }
     case "end": case "stop": {
-      if (side) { side.ended = true; side.stopped = ev.k === "stop"; return; }
+      if (side) { side.ended = true; if (!before(side, ev.at, true)) { side.stopped = ev.k === "stop"; side.endAt = ev.at; } return; }
       const t = m.turns.at(-1);
       if (!t) return;
       // Codex ends its turn on the question it put to the person: the request waits for them, and their answer is the next
