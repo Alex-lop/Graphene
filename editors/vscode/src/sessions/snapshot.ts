@@ -157,7 +157,7 @@ function line(calls: readonly Call[], said: readonly string[], over: boolean, cw
 
 /** One session's cards and the lines between them. `band`: the sub-goal they stand under, when the page draws
  *  more than one session. */
-export function cards(m: Model, st: Status, now: number, band: string | null): Drawn {
+export function cards(m: Model, st: Status, now: number, band: string | null, git: GitFacts | null = null): Drawn {
   // the end of a session's id, not its start: Codex's begins with the time, which two sessions a minute apart share
   const key = m.id.slice(-12) || "session", id = (k: string) => `${key}/${k}`;
   const who = m.agent === "codex" ? "Codex" : "Claude Code";
@@ -189,7 +189,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
   };
   const tasks: RawTask[] = [], edges: Drawn["edges"] = [];
   // the session's commits, a card a group: the newest `GROUPS`, the older ones of a request folded into one card
-  const all = groups(m), newest = new Set(all.slice(-GROUPS));
+  const all = groups(m, git?.compared ? git.log : undefined), newest = new Set(all.slice(-GROUPS));
   const ran = [...m.calls.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   /** A card for commits that went together: titled by its lead (`lead`), its files and checks what was run for them
    *  since the group before it, its commits listed whole in its `full` and the last of them in its Activity. */
@@ -384,7 +384,7 @@ export function snapshot(models: readonly Model[], now: number, live: ReadonlyMa
     const st = status(m, now, live.get(m.id)), s = info(m, st, live.has(m.id) && live.get(m.id)!.status !== "gone", git.get(m.id) ?? null), band = many ? `session ${m.id}` : null;
     sessions.push(s);
     if (band) goals.push({ id: band, title: s.title, parent: null, state: "open", check: null });
-    const d = cards(m, st, now, band);
+    const d = cards(m, st, now, band, git.get(m.id) ?? null);
     tasks.push(...d.tasks);
     edges.push(...d.edges);
   }

@@ -111,7 +111,10 @@ export interface Receipt { changed: Changed[]; checks: Check[]; tests: Tests; fl
  *  how many commits that touch the folder HEAD has now and did not have then. `dropped`: how many it had then and
  *  does not have now (a reset, or another branch). `unexplained`: the files that changed with no tool call of the session's that wrote
  *  them. */
-export interface GitFacts { noted: boolean; compared: boolean; commits: number; dropped: number; unexplained: string[] }
+export interface GitFacts { noted: boolean; compared: boolean; commits: number; dropped: number; unexplained: string[];
+  /** The commits themselves, oldest first, as git's log says them (sessions/git.ts `Logged`): read by the snapshot for
+   *  its commit cards, and not carried to the page (absent once parsed). */
+  log?: { sha: string; at: string; subject: string }[] }
 
 /** A card that comes from a session's own file (sessions/), not from a plan. `says`: its state in a session's
  *  words (working, needs you, idle, done, interrupted, failed, not started), which the plan's `state` only

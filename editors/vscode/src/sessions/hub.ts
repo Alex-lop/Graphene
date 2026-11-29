@@ -254,7 +254,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
       void since(was).then((now) => {
         if (!now) return;
         const written = receipt([...m.calls.values()], m.cwd).changed.map((c) => c.file);
-        this.facts.set(file, { key, at: Date.now(), facts: { noted: true, compared: true, commits: now.commits, dropped: now.dropped, unexplained: unexplained(now.changed, written, was.top, m.cwd) } });
+        this.facts.set(file, { key, at: Date.now(), facts: { noted: true, compared: true, commits: now.commits, dropped: now.dropped, unexplained: unexplained(now.changed, written, was.top, m.cwd), log: now.log } });
         void page.refresh(this.lives, true, this.git(page));
       });
     }

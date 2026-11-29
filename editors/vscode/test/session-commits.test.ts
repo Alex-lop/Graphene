@@ -122,3 +122,13 @@ test("a session with no commits stays a card a request", async () => {
   const s = snapshot([await read("requests.jsonl")], at("2026-11-24T10:00:40.000Z"));
   assert.ok(s.tasks.every((t) => t.card!.kind === "request"));
 });
+
+test("a commit card says what git's log says of its commits, where the page's git facts carry it", async () => {
+  const m = await read("commits.jsonl");
+  const facts = { noted: true, compared: true, commits: 3, dropped: 2, unexplained: [], log: LOG };
+  const card = snapshot([m], at("2026-11-24T10:05:00.000Z"), new Map(), new Map([[m.id, facts]])).tasks.filter((t) => t.card!.kind === "commit")[1]!;
+  assert.deepEqual(card.full.split("\n"), ["chore: a formatter's commit, from a hook  (in git's log, by no command of the session's)",
+    "slug: lowercase words joined by hyphens  (no longer in git's log: reset or rebased away)", "docs: how a slug is made  (no longer in git's log: reset or rebased away)"]);
+  // and nothing of the log is carried to the page
+  assert.equal("log" in snapshot([m], 0, new Map(), new Map([[m.id, facts]])).sessions![0]!.git!, false);
+});
