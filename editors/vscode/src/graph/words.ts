@@ -415,6 +415,19 @@ export function wordCut(s: string, n: number): string {
   return out === s || at < n / 2 ? out : s.slice(0, at).replace(/[\s.,:;·-]+$/, "") + "…";
 }
 
+/** A check's command as its chip says it, in ``n`` characters (the canvas's `pytest -k export`): its runner's
+ *  prefix first to go (`uv run`, `npx`, `python -m`, `poetry run`), then whole words from its end, never ending on
+ *  a flag or a number before its ellipsis. A result's chip is its count alone (`41 passed`). */
+export function chipCommand(cmd: string, n: number): string {
+  const words = cmd.trim().replace(/^((uv|poetry|pipenv|pdm|hatch)\s+run|npx|bunx|pnpm\s+exec|python3?\s+-m)\s+/, "").split(/\s+/).filter(Boolean);
+  if (words.join(" ").length <= n) return words.join(" ");
+  const kept = words.slice(0, 1);
+  for (const w of words.slice(1)) if ([...kept, w].join(" ").length + 1 <= n) kept.push(w); else break;
+  while (kept.length > 1 && /^(-|\d)/.test(kept.at(-1)!)) kept.pop();
+  return kept.length === 1 && kept[0]!.length + 1 > n ? cut(kept[0]!, n) : `${kept.join(" ")}…`;
+}
+export const resultCount = (said: string): string => said.match(/^\s*\d+ (passed|failed|errors?)\b/)?.[0].trim() ?? said;
+
 /** A model's name as its chip says it, short and whole: no `claude-`, no date, its version with a dot
  *  (`claude-opus-4-5-20251101` → `opus-4.5`, `claude-3-5-haiku-20241022` → `haiku-3.5`). Others as they are. */
 export function modelName(m: string): string {

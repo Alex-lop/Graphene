@@ -710,3 +710,13 @@ test("a line into a done card with no pass seen is plain; green only into a tick
   assert.equal(edgeKind({ state: "done" }, card("", { kind: "check", says: "passed" })), "done");
   assert.equal(edgeKind({ state: "done" }, { state: "done" }), "done", "a strict plan's line as today");
 });
+
+import { chipCommand, resultCount } from "../src/graph/words.ts";
+test("a check's chip: its runner's prefix goes first, whole words after, never a flag or a number before the ellipsis; a result is its count", () => {
+  assert.equal(chipCommand("uv run pytest -k export", 40), "pytest -k export");
+  assert.equal(chipCommand("npm test table", 40), "npm test table");
+  assert.equal(chipCommand("uv run pytest -k export -q", 15), "pytest…");
+  assert.equal(chipCommand("python -m unittest discover tests", 20), "unittest discover…");
+  assert.equal(resultCount("41 passed in 2.31s"), "41 passed");
+  assert.equal(resultCount("check passed"), "check passed");
+});

@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, modelName, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -1484,13 +1484,20 @@ function checkOf(t: TaskX): { goal: boolean; verdict: string; ran: boolean; chec
   const verdict = !goal ? "" : t.state === "done" || t.card!.says === "passed" ? "passed" : t.state === "came back" || t.card!.says === "failed" ? "failed" : "";
   const ran = verdict !== "";
   const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
-    : t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
+    : t.card && (receiptSays(t) || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
   return { goal, verdict, ran, check };
 }
 
 /** What a card's check chip says (``n`` characters): its tests, what it ran, or the check it will run. */
-const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) =>
-  t.card?.receipt ? receiptFoot(t.card.receipt, n, t.state === "running") : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "";
+const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
+  const r = t.card?.receipt;
+  if (r && r.tests === "unseen") return cutWhole([...new Set(r.checks.filter((c) => c.kind === "test" && c.verdict === "unseen").map((c) => c.tool))].join(", "), n); // its name alone: the amber says the rest
+  if (receiptSays(t)) return receiptFoot(r, n, t.state === "running");
+  return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";
+};
+/** A card whose chip is its receipt's tests: a session's card, or a run's step once its tests were seen. A step that
+ *  ran none yet keeps its own check, hollow, so its card keeps its chip and its height for its whole life. */
+const receiptSays = (t: TaskX) => Boolean(t.card?.receipt && (t.card.receipt.tests !== "none" || !t.check));
 
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
