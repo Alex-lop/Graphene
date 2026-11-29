@@ -258,6 +258,9 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   #minimap { bottom: 14px; } /* no legend here to stand on; and smaller, as its canvas is */
   #minimap svg { max-width: 120px; height: auto; }
 }
+/* a short narrow tab: the pane's half has no room for its body under its tabs, and the acts' fade would lie over
+   the tabs as if they were off; the body is a scroll away under them */
+@media (max-width: 700px) and (max-height: 480px) { #details .d-acts::before { display: none; } }
 /* a canvas under 560 px shows the lanes, or the graph laid downward: the keys and the wheel zoom it. A graph in a
    wider canvas (across, or downward in a tab taller than wide) is fitted to its pane, so it keeps the buttons that
    say how far out it is and bring it back, and its minimap */
