@@ -241,3 +241,17 @@ test("Talk to this agent opens its conversation in a terminal and no page for th
   assert.equal(vscode.panels.length, 1, "no page of its own for the copy: the person has it in the terminal");
   h.stop();
 });
+
+test("Home lists a session whose page has just opened by its request, not as one with no request yet: that page has read nothing", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  vscode.tabs.front = { input: { uri: "notes.md" } };
+  writeFileSync(file("fresh"), line("count the words"));
+  await h.scan(); // its page opens by itself, and its lines are read after
+  assert.equal(vscode.panels.length, 1);
+  const [row] = await h.list();
+  assert.equal(row!.title, "count the words");
+  h.stop();
+});

@@ -271,7 +271,8 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
   async list(most = LISTED): Promise<SessionInfo[]> {
     const out: SessionInfo[] = [], newest = this.found.slice(0, most), now = Date.now();
     for (const f of newest) {
-      const m = this.pages.flatMap((p) => p.follows).find((x) => x.found.file === f.file)?.model ?? await this.glance(f);
+      const drawn = this.pages.flatMap((p) => p.follows).find((x) => x.found.file === f.file)?.model;
+      const m = drawn?.last || drawn?.touched ? drawn : await this.glance(f); // a page that has just opened has read nothing yet
       out.push(info(m, status(m, now, this.lives.get(m.id)), this.live.has(m.id)));
     }
     for (const file of [...this.glanced.keys()]) if (!newest.some((f) => f.file === file)) this.glanced.delete(file);
