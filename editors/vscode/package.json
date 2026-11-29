@@ -731,6 +731,12 @@
           "default": false,
           "description": "In strict mode (a folder with a Graphene plan), show the advanced views (Needs You, Agents, Plan, Rounds) and every Graphene command in the Command Palette. Off, Home and the graph do it all."
         },
+        "graphene.runs.claude": {
+          "type": "string",
+          "default": "claude",
+          "description": "The command a run starts Claude Code with: its planner and each step's session. Flags after it are passed on (`claude --model sonnet`); a wrapper of your own works too. The planner always plans in plan mode; each step runs in the permission mode this command gives it. Only your own settings set it, never a folder's.",
+          "scope": "machine"
+        },
         "graphene.graph.openOnStart": {
           "type": "boolean",
           "default": true,

@@ -24,6 +24,22 @@ export function whereClaude(env: NodeJS.ProcessEnv = process.env, home = os.home
   return dirs.map((d) => path.join(d, "claude")).find(exists) ?? "claude";
 }
 
+/** The setting `graphene.runs.claude` (a command line: `claude`, `command claude --model haiku`, a wrapper) as the
+ *  planner starts it, with no shell: its program and its own flags, the shell's `command` and any permission mode
+ *  left out (a planner plans, in plan mode); and as the line a step's terminal is sent, `command` before a bare
+ *  `claude` so a shell function of that name is passed over. */
+export function claudeSetting(line: string): { bin: string; args: string[]; line: string } {
+  const words = line.trim().split(/\s+/).filter(Boolean);
+  if (words[0] === "command") words.shift();
+  const [bin = "claude", ...rest] = words, args: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "--permission-mode") i++;
+    else if (!rest[i]!.startsWith("--permission-mode=")) args.push(rest[i]!);
+  }
+  const all = [bin, ...rest].join(" ");
+  return { bin: bin === "claude" ? whereClaude() : bin, args, line: bin === "claude" ? `command ${all}` : all };
+}
+
 export interface Planning { pid: number | undefined; done: Promise<Plan | string>; cancel(): void }
 
 /** One line from what a planner that failed printed on stderr. */
@@ -32,8 +48,8 @@ export const failed = (code: number | null, stderr: string): string => {
   return `the planner stopped${code !== null ? ` (exit ${code})` : ""}${line ? `: ${line.slice(0, 160)}` : ""}`;
 };
 
-export function startPlanner(folder: string, goal: string, session: string, bin = whereClaude()): Planning {
-  const child = spawn(bin, plannerArgs(goal, session), { cwd: folder, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+export function startPlanner(folder: string, goal: string, session: string, bin = whereClaude(), args: string[] = []): Planning {
+  const child = spawn(bin, [...args, ...plannerArgs(goal, session)], { cwd: folder, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
   let out = "", err = "", cancelled = false;
   child.stdout.on("data", (b: Buffer) => { out += b; });
   child.stderr.on("data", (b: Buffer) => { err += b; if (err.length > 64_000) err = err.slice(-64_000); });

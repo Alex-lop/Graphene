@@ -119,6 +119,7 @@ graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 | `graphene.path` | `graphene` | the command: a name on PATH or an absolute path, from your own settings only |
 | `graphene.pollMs` | `1500` | how often the plan is read again when the CLI has no `--watch` stream |
 | `graphene.advanced` | off | every command in the palette, and the Needs You, Agents, Plan and Rounds views |
+| `graphene.runs.claude` | `claude` | the command a run starts Claude Code with, its flags passed on (`claude --model sonnet`) or a wrapper of yours; from your own settings only |
 | `graphene.graph.openOnStart` | on | a page opens by itself when a session begins (in strict mode, when work starts), beside your file and without the keyboard; off, only **Open the Graph** opens it |
 
 ## Trust and privacy

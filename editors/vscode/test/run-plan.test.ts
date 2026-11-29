@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPlan, planOf, ring, titled } from "../src/runs/plan.ts";
-import { failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
+import { claudeSetting, failed, plannerArgs, whereClaude } from "../src/runs/planner.ts";
 import { PLAN_SCHEMA, type Plan } from "../src/runs/types.ts";
 
 const step = (id: string, waits: string[] = [], over: Record<string, unknown> = {}) =>
@@ -83,4 +83,14 @@ test("where claude is: the PATH first, then where its installer puts it; a stopp
   assert.equal(whereClaude({}, "/home/u", has()), "claude");
   assert.equal(failed(1, "\n  Not logged in · Please run /login\nmore"), "the planner stopped (exit 1): Not logged in · Please run /login");
   assert.equal(failed(null, ""), "the planner stopped");
+});
+
+test("graphene.runs.claude: the planner's program and flags, in plan mode whatever the setting says; a step's line passes over a shell function", () => {
+  const walk = claudeSetting("command claude --model haiku --permission-mode default");
+  assert.deepEqual(walk.args, ["--model", "haiku"]);
+  assert.match(walk.bin, /claude$/);
+  assert.equal(walk.line, "command claude --model haiku --permission-mode default");
+  assert.equal(claudeSetting("claude").line, "command claude");
+  assert.deepEqual(claudeSetting("  ").args, []);
+  assert.deepEqual(claudeSetting("/opt/wrap/cc --permission-mode=auto -x"), { bin: "/opt/wrap/cc", args: ["-x"], line: "/opt/wrap/cc --permission-mode=auto -x" });
 });
