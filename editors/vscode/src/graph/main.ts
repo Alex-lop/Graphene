@@ -2609,7 +2609,8 @@ function cardPane(body: HTMLElement, t: TaskX) {
   if (agentCard(t) && t.card!.side) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
                                              title: "its conversation copied into a session of its own, taken up as a live claude in a terminal: the agent's own file is only read" }, t.id, acts);
   // only for a session nothing has open and that is not writing: two writers on one session corrupt it
-  if (session && session.status === "idle" && !session.open) {
+  if (session?.agent === "cursor") div("pr-why", "No Resume: Cursor takes its agent's session up in its own chat, and no command opens one.", acts);
+  else if (session && session.status === "idle" && !session.open) {
     button({ label: "Resume in terminal", act: "resume", icon: "play", main: true,
              title: `a new terminal in the session's folder, running ${session.agent === "codex" ? "codex resume" : "claude --resume"} with its id` }, session.id, acts);
     const resume = acts.lastElementChild as HTMLButtonElement;
