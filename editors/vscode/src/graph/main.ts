@@ -3,7 +3,7 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, modeFor, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
@@ -200,12 +200,20 @@ function goalLines(title: string, lv: Level): number {
   return probe.childElementCount;
 }
 
+/** A canvas card's cell: its frame as tall as what it holds (`cardBody`, drawn in a probe and measured), and its line under it. */
+function hugged(s: StateX, t: TaskX): number {
+  const probe = $("goalg").appendChild(el("g")) as SVGGElement;
+  const fh = cardBody(probe, t, who(t, s.executor ?? ""), checkOf(t), agentCard(t) ? 30 : 0);
+  probe.remove();
+  return fh + SUB_H;
+}
+
 function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; goal: string | null } {
   const w = DIMS[lv].w, h = DIMS[lv].h; // a card's own box, at the level asked for
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w, h: h + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
+    return { id: t.id, band: t.parent ?? "", w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -1337,6 +1345,110 @@ function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }, 
   g.appendChild(el("title", {}, b.kind === "ask" ? `what it asks: ${b.text}` : `${b.text}: a fact of its receipt, each one in its pane`));
 }
 
+/** The inside of the canvas's card (dev/ui/canvas.html `.node`): its tile, its title in 14 px on up to two lines and
+ *  clear of its corner mark, and under the title, past the tile, its chips in a row that wraps (its command, its
+ *  model, its files, its check), ``room`` px kept clear at the right of the last row (its terminal button). Its
+ *  frame's height: as tall as what it holds and never under `FRAME_H`. Drawn again in a probe to lay it out. */
+function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; label: string }, c: { check: CheckMark; ran: boolean; goal: boolean }, room = 0): number {
+  tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : by);
+  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - TEXT_X - 16, 2).childElementCount;
+  const right = BOX_W - 12;
+  let x = TEXT_X, y = 18 * lines + 16, rows = 0;
+  const chip = (kind: string, glyph: string, words: string, bad = "") => {
+    if (!words) return;
+    for (;;) { // whole in what is left of its row, else the next row's start
+      pill(grp, kind, glyph, words, x, y, right - x, bad);
+      const g = grp.lastElementChild!, w = Number(g.querySelector("rect")!.getAttribute("width")), cut = Number((g as SVGGElement).dataset.need) > 0 || /…/.test(g.textContent ?? "");
+      if (!cut || x === TEXT_X) { x += w + 4; rows ||= 1; return; }
+      g.remove(); x = TEXT_X; y += 22; rows++;
+    }
+  };
+  if (t.command) for (const part of (c.goal ? t.command : commandChip(t.command)).split(" && ")) chip("run", "$", part); // the whole goal's: each command whole
+  if (agentCard(t) && t.card?.sent?.model) chip("model", "", t.card.sent.model);
+  const files = filesLine(t);
+  if (files.text) chip(`files ${files.tone}`, files.mark, files.text, files.refused ? ` · ${files.refused}` : "");
+  if (t.card?.kind === "plan" && t.note) chip("plan", "", t.note);
+  const words = chipWords(t, 40, c.ran, c.goal) || (c.check.box === "approval" ? "you approve" : "");
+  if (words) {
+    const at = grp.childElementCount;
+    chip(`check ${c.check.tone}`, "", words);
+    const g = grp.children[at] as SVGGElement | undefined; // its mark before its words: a tick seen, a cross, else a hollow ring
+    if (g) {
+      const r = g.querySelector("rect")!, gx = Number(r.getAttribute("x")), gy = Number(r.getAttribute("y"));
+      r.setAttribute("width", String(Number(r.getAttribute("width")) + 12));
+      g.querySelector("text")!.setAttribute("x", String(gx + 20));
+      // a bare tick or cross, not the corner's box again: one proof mark a card
+      if (c.check.box === "passed") g.appendChild(el("path", { class: "chk-tick", d: `M${gx + 5.5},${gy + 9.5}l2.4,2.6l4.8,-5.6` }));
+      else if (c.check.box === "failed") g.appendChild(el("path", { class: "chk-cross", d: `M${gx + 6},${gy + 6}l6,6m0,-6l-6,6` }));
+      else g.appendChild(el("circle", { class: "chk-ring", cx: gx + 9, cy: gy + 9, r: 3.5 }));
+      x += 12;
+    }
+  }
+  const bottom = rows ? y + 18 + 10 : 18 * lines + 22;
+  return Math.max(FRAME_H, bottom + (room && x > right - room ? 20 : 0)); // its last row runs under the terminal's button: a row more
+}
+
+/** The line under a canvas card, as the canvas's `.meta`: what it is doing or waits for, then its files, time and
+ *  cost, in 11.5 px, wrapped on words onto a second line and no wider than the card and 24 px (``max``); its numbers
+ *  at full strength. No field is dropped: what it is doing gives way first. */
+function underLine(grp: SVGGElement, words: (n: number) => string, facts: string, y: number, max: number, bad = false) {
+  const text = grp.appendChild(el("text", { class: `sub under${bad ? " bad" : ""}`, x: SUB_X, y }));
+  const width = (s: string) => { text.textContent = s; return text.getComputedTextLength() || s.length * 6.2; };
+  const lines = lineUnder(words, facts, max, width);
+  text.replaceChildren(...lines.slice(0, 2).map((l, i) => el("tspan", { x: SUB_X, y: y + i * 14 }, i < lines.length - 1 ? `${l} ` : l))); // read whole, a space between its lines
+  for (const span of Array.from(text.querySelectorAll("tspan"))) { // its numbers at full strength
+    const parts = (span.textContent ?? "").split(/(?<![\w.])(≈?\$[\d.,]*\d|\d[\d:.,]*\d|\d)(?![\w])/); // a number alone, not a hash's digits
+    if (parts.length > 1) span.replaceChildren(...parts.filter(Boolean).map((p: string) => (/^(≈?\$|\d)/.test(p) ? el("tspan", { class: "num" }, p) : document.createTextNode(p))));
+  }
+}
+
+/** A session's or a run's card, the canvas's: no foot band and no hairline in it; its body (`cardBody`); its
+ *  terminal's button quiet at its frame's foot; under it one muted line (`underLine`) with its one act at the right. */
+function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { badge: ReturnType<typeof badgeOf>; check: CheckMark; ran: boolean; goal: boolean;
+                    by: { kind: string; mark: string; label: string }; lineIn: (n: number) => string; hover: string; acting: boolean; asked: string }) {
+  frame(grp, fh, t.id === selected);
+  if (c.badge) drawBadge(grp, c.badge, down);
+  const chosen = t.id === selected, act = chosen ? null : cardAct(t, replaying(), seen.has(t.id));
+  const term = !chosen && !act && !(c.asked && stateMark(t) === "you") && agentCard(t) && !state?.replay;
+  cardBody(grp, t, c.by, c, term ? 30 : 0);
+  const corner = cornerMark(t);
+  if (corner) {
+    grp.appendChild(el("circle", { class: "corner-bg", cx: BOX_W - 3, cy: 3, r: 9.5 }));
+    mark(grp, corner, BOX_W - 3, 3, 7.5);
+  }
+  let right = 0;
+  const y = fh + 6 + 11.5; // 6 px under its card, the first line's baseline
+  if (act) right = actButton(grp, act, t.id, t.title, undefined, act.act === "markDone" || (act.act === "handBack" && t.state === "running"), y);
+  else if (!chosen && c.asked && stateMark(t) === "you" && !replaying()) {
+    right = actButton(grp, { label: "Answer…", act: "answer", icon: "", main: true, title: `its answers, in its pane: ${c.asked}` }, t.id, t.title,
+                      () => { select(t.id); document.querySelector<HTMLElement>("#details .ask-opts button")?.focus(); }, false, y);
+  }
+  const facts = t.card ? footLine(t, () => "", 1000) : "";
+  underLine(grp, c.lineIn, facts, y, right ? right - SUB_X - 8 : down ? BOX_W - 4 : BOX_W + 24);
+  if (term) termButton(grp, t, fh - 6.5);
+  if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
+  // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)
+  const whole = [footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
+  grp.querySelector(".pill.check")?.appendChild(el("title", {}, whole));
+  grp.appendChild(el("title", {}, c.hover));
+  cardEnds(grp, t, fh, down);
+}
+
+/** A card's check: a run's whole goal (its command a chip, its verdict its foot and its border) and whether it ran;
+ *  a session's card its receipt's tests, not a plan's check; a run's step before it ran its check, not run yet. */
+function checkOf(t: TaskX): { goal: boolean; verdict: string; ran: boolean; check: CheckMark } {
+  const goal = t.card?.kind === "check";
+  const verdict = !goal ? "" : t.state === "done" || t.card!.says === "passed" ? "passed" : t.state === "came back" || t.card!.says === "failed" ? "failed" : "";
+  const ran = verdict !== "";
+  const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
+    : t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
+  return { goal, verdict, ran, check };
+}
+
+/** What a card's check chip says (``n`` characters): its tests, what it ran, or the check it will run. */
+const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) =>
+  t.card?.receipt ? receiptFoot(t.card.receipt, n, t.state === "running") : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "";
+
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
   grp.replaceChildren();
@@ -1344,9 +1456,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.setAttribute("data-mark", stateMark(t));
   // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
   // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
-  const goal = t.card?.kind === "check"; // a run's whole goal: its command a chip, its verdict its foot and its border
-  const verdict = !goal ? "" : t.state === "done" || t.card!.says === "passed" ? "passed" : t.state === "came back" || t.card!.says === "failed" ? "failed" : "";
-  const ran = verdict !== "";
+  const { goal, verdict, ran, check } = checkOf(t);
   const tests = t.card?.receipt?.tests ?? verdict;
   if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
@@ -1358,9 +1468,6 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const badge = state ? badgeOf(state, t) : null; // what it asks is said whole over it, not again under it
   const lineIn = (n: number) => (waits ? cutWhole(waits, n) : goal || planCard || badge?.kind === "ask" ? "" : cardLine(t, n, asked));
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
-  // a session's card: its receipt's tests, not a plan's check; a run's step before it ran: its check, not run yet
-  const check: CheckMark = ran ? { box: t.card!.says === "passed" ? "passed" : "failed", tone: t.card!.says === "passed" ? "ok" : "red", words: t.note ?? "" }
-    : t.card && (t.card.receipt || !t.check) ? receiptMark(t.card.receipt) : checkMark(t);
   if (times) grp.dataset.attempts = String(parseInt(times)); else delete grp.dataset.attempts;
   // its state in words where its line says something else (a question): only its mark says it to the eye
   const word = markWord(stateMark(t), t), said = (l: string) => (l.startsWith(word) ? l : `${word}, ${l}`);
@@ -1372,6 +1479,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
                               port: replaying() || t.leaves ? undefined : t.id, hollow: check.box === "hollow", forks: t.forks });
   }
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
+  if (canvasCard) return canvasTask(grp, t, fh, down, { badge, check, ran, goal, by, lineIn, hover, acting, asked });
   frame(grp, fh, t.id === selected);
   if (badge) drawBadge(grp, badge, down); // laid downward, left of the line into the card's top, cut there (its hover has it whole)
   tile(grp, goal ? { ...by, kind: "goal", mark: "" } : by); // the whole goal's: the canvas's ring, not its command's first word
@@ -1448,6 +1556,12 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
     if (v) fitText(v, x - 6 - Number(v.getAttribute("x")));
   }
   grp.appendChild(el("title", {}, hover));
+  cardEnds(grp, t, fh, down);
+}
+
+/** A card's ports, where its lines join: in at the left, out at the right (the top and the foot when laid
+ *  downward), at the middle of a one-line card's frame whatever its height, so a row's lines run straight; and its +. */
+function cardEnds(grp: SVGGElement, t: TaskX, fh: number, down: boolean) {
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port
   grp.appendChild(el("circle", { class: `port in${wired.in.has(t.id) ? " wired" : ""}`, cx: down ? BOX_W / 2 : 0, cy: down ? 0 : FRAME_H / 2, r: 4 }));

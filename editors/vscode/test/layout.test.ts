@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { curve, curveHits, layout, modeFor, order, ranks, rounded, route, routeDown, spread, step, trunk, type Edge } from "../src/layout.ts";
+import { curve, curveHits, layout, lineUnder, modeFor, order, ranks, rounded, route, routeDown, spread, step, trunk, type Edge } from "../src/layout.ts";
 import { parseState } from "../src/state.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8");
@@ -328,4 +328,18 @@ test("a box with room over it for a badge stands that far under the box above it
   assert.equal(top.boxes.b!.y + 20, top.axis);
   const down = layout([b("a"), b("b", 30)], [["a", "b"]], { boxH: 40, down: true, width: 400 });
   assert.equal(down.boxes.b!.y - (down.boxes.a!.y + 40), 44 + 30);
+});
+
+test("the line under a canvas card wraps on words onto two lines and never drops a fact; what it is doing gives way first", () => {
+  const width = (s: string) => s.length * 6; // 6 px a character
+  const facts = "2 files · 1:58 · ≈$0.21";
+  assert.deepEqual(lineUnder(() => "", facts, 240, width), [facts]);
+  const head = (n: number) => "Editing src/export/csv.py and its test in tests/export".slice(0, n);
+  const two = lineUnder(head, facts, 120, width);
+  assert.ok(two.length <= 2 && two.every((l) => width(l) <= 120), JSON.stringify(two));
+  assert.ok(two.join(" ").endsWith(facts), "every fact whole, at its end");
+  assert.ok(two.join(" ").startsWith("Editing"), "what it is doing, as much as fits");
+  const waits = lineUnder(() => "waits for “Export the visible rows” and 1 more", "", 300, width);
+  assert.deepEqual(waits, ["waits for “Export the visible rows” and 1 more"]);
+  assert.deepEqual(lineUnder(() => "x".repeat(400), facts, 60, width).join(" "), facts, "with no room at all, its facts alone");
 });

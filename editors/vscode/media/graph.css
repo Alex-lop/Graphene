@@ -878,3 +878,20 @@ body.vscode-high-contrast .region.here, body.vscode-high-contrast-light .region.
 /* a run's drafted step, as the canvas draws one: dashed in the drafted colour, its line under it in that colour */
 body[data-run] .task.st-proposed .box { stroke: color-mix(in srgb, var(--proposed) 60%, transparent); stroke-dasharray: 5 4; }
 body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
+
+/* The canvas's card, on a session's or a run's page (main.ts `canvasTask`): its title one weight in every state (done
+   and waiting step back by their colour), its 32 px tile's letter larger, the check a chip with its mark, and one
+   muted line under the card, its numbers at full strength. */
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .task .title { font-size: 14px; font-weight: 600; }
+:is(body[data-source="sessions"], body[data-run]) #svg[data-level="full"] .tile text { font-size: 14px; transform: translateY(1px); }
+.sub.under { fill: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 11.5px; }
+.sub.under .num { fill: var(--fg); }
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light) .sub.under { fill: var(--dim); }
+.pill.check .chk-ring { fill: none; stroke: var(--dim); stroke-width: 1.3; }
+.pill.check.warn .pill-text, .pill.check.warn .chk-ring { fill: var(--running); stroke: var(--running); }
+.pill.check.warn .pill-text { stroke: none; }
+.pill.check.red .pill-text { fill: var(--came-back); }
+.pill.check.ok .pill-text { fill: var(--fg); }
+.pill.check :is(.chk-tick, .chk-cross) { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pill.check .chk-tick { stroke: var(--done); }
+.pill.check .chk-cross { stroke: var(--came-back); }

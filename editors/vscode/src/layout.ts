@@ -471,3 +471,23 @@ export function step(lay: Layout, from: string, key: "left" | "right" | "up" | "
   const next = col.filter((p) => (forward ? along(p) > along(here) : along(p) < along(here)));
   return next.length ? nearest(next) : null;
 }
+
+/** The line under a canvas card on at most two lines of ``max`` px, wrapped on words: what it is doing or waits for
+ *  (``head``, in as many characters as it is given), then its ``facts`` (files · time · cost) whole. What it is doing
+ *  gives way first, a few characters at a time, then goes; a fact is never dropped. */
+export function lineUnder(head: (n: number) => string, facts: string, max: number, width: (t: string) => number): string[] {
+  const wrapped = (s: string) => {
+    const out: string[] = [];
+    for (const w of s.split(/\s+/).filter(Boolean)) {
+      const last = out.at(-1);
+      if (last !== undefined && width(`${last} ${w}`) <= max) out[out.length - 1] = `${last} ${w}`;
+      else out.push(w);
+    }
+    return out;
+  };
+  for (let n = 80; n > 0; n -= 4) {
+    const h = head(n), lines = wrapped([h, facts].filter(Boolean).join(" · "));
+    if (!h || lines.length <= 2) return lines;
+  }
+  return wrapped(facts);
+}
