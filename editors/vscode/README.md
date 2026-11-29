@@ -45,11 +45,12 @@ else to install.
    text**; nothing starts until **Run**.
 2. **Run.** Each ready step starts as a Claude Code session in one of the editor's terminals, in your own permission
    mode: answer its prompts there. In a folder Claude Code has not been told to trust, each step's terminal asks
-   first, and its highlighted answer is No: arrow down to Yes, then Enter. A step starts when every step it waits for is done; in a git repository each
-   works in its own worktree. **Needs you** comes from hooks Graphene passes to that session alone with
-   `--settings`: nothing in your own settings changes. A step that pushes or opens a pull request waits, in the
-   **leaves your machine** region, for your click. One that fails or stops offers **Retry** (a new session, told
-   the old one's last words) and **Resume**. **Stop** and **Merge all** are in the header.
+   first, and its highlighted answer is No: arrow down to Yes, then Enter. A step starts when every step it waits for
+   is done; in a git repository each works in its own worktree. **Needs you** comes from hooks Graphene passes to
+   that session alone with `--settings`: nothing in your own settings changes. A step that pushes, opens a pull
+   request or publishes waits, in the **leaves your machine** region, for your click. One that fails or stops offers
+   **Retry** (a new session, told the old one's last words) and **Resume**. **Stop** and **Merge all** are in the
+   header.
 3. **Review.** Each step's receipt and diff, a button that merges it into the branch the run started from (a
    conflict said in one line), and the goal's check, run once after the merges.
 4. **A session of your own.** Start Claude Code or Codex in any folder, git or not, in a terminal or in its own
@@ -84,6 +85,13 @@ else to install.
 No session yet? **Graphene: Open the Graph** opens an empty page with **New run…** and **Replay a recorded
 session**. `graphene.graph.openOnStart`, off, keeps pages from opening
 by themselves.
+
+**The marks**, also behind the page's **?**. A card's tile letter is who works there: C Claude Code, S a subagent,
+W a workflow's agents, X Codex. A dashed card is drafted. Its corner says working, needs you, or a tick for a test
+pass that was seen. A solid line is what waits on what, a dashed one that moves leads into a card at work, and a
+dotted one into a card that waits. A card's chips are the files it changed and its check; a badge over it is what is
+worth a look, or a step that waits for your click. A run has two regions, this machine and leaves your machine, and
+**Stop after the plan**, in its header, keeps a plan waiting for **Run**.
 
 ## Strict mode
 
@@ -195,7 +203,15 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
   agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end, so a background agent of its may still be at work. A step's worktree starts
   from the last commit: changes you have not committed are not in it. A folder that is not a git repository runs
-  its steps one at a time. A cost is an estimate at API prices, not what a subscription charges.
+  its steps one at a time, in place: they change its files and commit nothing. A cost is an estimate at API
+  prices, not what a subscription charges.
+- What waits for your click is a step the plan or its prompt marks as leaving (a push, a pull request, a publish):
+  a guess from its words. An agent that decides by itself to push is not stopped; its receipt flags the push. A
+  step's prompt and its agents' prompts hold absolute paths, so a picture of them shows your folder's path.
+- A run leaves the worktrees and `graphene/<run>/<step>` branches of steps not merged, under `.graphene/steps/`:
+  `git worktree remove .graphene/steps/<run>/<step>` and `git branch -D graphene/<run>/<step>` clear one. Not yet:
+  a button that discards a run and its worktrees, a plan that says beforehand that a step will launch an agent, and
+  taking a finished run's terminals out of the terminal list.
 - Only the first workspace folder's sessions are drawn. A Codex command that runs for more than two minutes reads
   as idle until it writes again (Codex keeps no record of its process to ask); a Claude Code session whose process
   is killed reads as idle once that is seen.

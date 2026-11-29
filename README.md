@@ -42,6 +42,13 @@ Every mark on the page answers one of four questions:
   push), the rest behind a count. A card that changed code and ran no test runner it knows says **ran no tests**;
   one that changed no code says nothing of tests.
 
+**The marks**, also behind the page's **?**. A card's tile letter is who works there: C Claude Code, S a subagent,
+W a workflow's agents, X Codex. A dashed card is drafted. Its corner says working, needs you, or a tick for a test
+pass that was seen. A solid line is what waits on what, a dashed one that moves leads into a card at work, and a
+dotted one into a card that waits. A card's chips are the files it changed and its check; a badge over it is what is
+worth a look, or a step that waits for your click. A run has two regions, this machine and leaves your machine, and
+**Stop after the plan**, in its header, keeps a plan waiting for **Run**.
+
 ## Try it
 
 The extension, 0.12.0, from the [release](https://github.com/Alex-lop/Graphene/releases/latest) (it is not on the
@@ -62,8 +69,8 @@ Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci &
    another command. The plan is kept in the extension's own storage, never in your repository. Edit it, press
    **Run**, and answer each step's prompts in its terminal, in your own permission mode. In a folder Claude Code
    has not been told to trust, each step's terminal asks first, and its highlighted answer is No: arrow down to
-   Yes, then Enter. A step that pushes or opens a pull request waits
-   for your click; one that fails or stops offers **Retry** and **Resume**.
+   Yes, then Enter. A step that pushes, opens a pull request or publishes waits for your click; one that fails or
+   stops offers **Retry** and **Resume**.
 2. **A session of your own.** Start Claude Code or Codex in any folder (git or not), in a terminal or in its own
    panel. A few seconds after its first line a page opens beside your file, and the file keeps the keyboard.
    (`graphene.graph.openOnStart` turns that off.)
@@ -110,8 +117,16 @@ Graphene is early, and nobody outside has used it yet.
   Windows or Linux, and a run's hooks need a POSIX shell.
 - **What a run cannot see.** A step is over at its turn's end, so a background agent of its may still be at work.
   Its worktree starts from the last commit: changes you have not committed are not in it. A folder that is not a
-  git repository runs its steps one at a time. A dollar figure is an estimate, what the tokens would cost at API
+  git repository runs its steps one at a time, in place: they change its files and commit nothing. A dollar figure is an estimate, what the tokens would cost at API
   prices; on a subscription you pay none of it per token.
+- **What a run does not stop.** What waits for your click is a step the plan or its prompt marks as leaving (a
+  push, a pull request, a publish): a guess from its words. An agent that decides by itself to push is not
+  stopped; its receipt flags the push. A step's prompt and its agents' prompts hold absolute paths, so a picture
+  of them shows your folder's path.
+- **What a run leaves behind.** The worktrees and `graphene/<run>/<step>` branches of steps not merged, under
+  `.graphene/steps/`. `git worktree remove .graphene/steps/<run>/<step>` and `git branch -D graphene/<run>/<step>`
+  clear one. Not yet: a button that discards a run and its worktrees, a plan that says beforehand that a step will
+  launch an agent, and taking a finished run's terminals out of the terminal list.
 - **What a receipt cannot see.** It reads the session's file and git, nothing else. A file a shell command changed
   is listed only as changed with no tool call, and only for a session Graphene saw begin; git does not say who
   changed it. It knows the common test runners (pytest, unittest, Jest, Vitest, `node --test`, npm, pnpm, yarn
