@@ -183,7 +183,8 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
       // a workflow: its card, and its agents fanning out from it, each titled by its label
       const w = did(base(k, titleOf(s.title) || "workflow", s.title, "workflow"), sides.flatMap((x) => x.calls));
       Object.assign(w, { agent: "workflow", model: "", tail: tailOf(sides.flatMap((x) => x.calls), m.cwd), note: line(sides.flatMap((x) => x.calls), sides.at(-1)?.said ?? [], done, m.cwd) });
-      spend(w, spent(), s.call.at, done ? s.call.endAt : ""); // its tokens are its agents', on their cards
+      // its tokens are its agents', on their cards; it ends with the last of them, not with its launch's answer
+      spend(w, spent(), s.call.at, done ? sides.map((x) => x.last).sort().at(-1) || s.call.endAt : "");
       say(w, agentSays(sides, done, failed));
       const kids = sides.map((x, j) => agent(`${k}a${j + 1}`, x.meta?.description || x.prompt, x, null, w.id as string, done || x.ended || x.meta?.finished === true, false, x.meta?.type || "workflow agent"));
       out.push([by, { task: w, over: done, kids }]);
