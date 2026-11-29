@@ -256,6 +256,9 @@ def test_the_readme_leads_with_a_session_and_strict_mode_is_one_section():
     # (e2e/cursor.mjs): both READMEs say so
     cursor += ("all of that but Retry and Merge anyway", "only from a hand-made file in the shape Cursor",
                "never from one its agent wrote")  # fmt: skip
+    # a Codex session likewise (e2e/codex.mjs, under a CODEX_HOME of its own), and its resume was not run
+    cursor += ("Codex session was drawn in a real VS Code and a real Cursor window only",
+               "never from one Codex itself wrote, and `codex resume` was not run")  # fmt: skip
     for page in (limits, guide.split("## Limits")[1]):
         for said in cursor:
             assert said in page, said

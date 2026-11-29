@@ -119,7 +119,8 @@ Graphene is early, and nobody outside has used it yet.
   Retry and Merge anyway, Review, the merges and the goal's check, and in Cursor (its page 680 px beside a file)
   all of that but Retry and Merge anyway; agents' prompts, terminals and Talk to this
   agent; and sessions started in a terminal (`claude` and `claude -p`), in VS Code and in Cursor. **What did
-  not:** a run starts only Claude Code; Codex sessions draw from their files and were not walked in an editor;
+  not:** a run starts only Claude Code; a Codex session was drawn in a real VS Code and a real Cursor window only
+  from a hand-made file in the shape Codex writes, never from one Codex itself wrote, and `codex resume` was not run;
   a session of Cursor's own agent was drawn in a real Cursor window only from a hand-made file in the shape Cursor
   writes, never from one its agent wrote; nothing ran on
   Windows or Linux, and a run's hooks need a POSIX shell.

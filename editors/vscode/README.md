@@ -206,7 +206,8 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
   and in Cursor; runs were walked whole in VS Code, from the plan through steps at once in the editor's own
   terminals and worktrees, needs you, their checks, Retry and Merge anyway, Review, the merges and the goal's check,
   and in Cursor, its page 680 px beside a file, all of that but Retry and Merge anyway; an agent's terminal and Talk to this agent ran on real
-  agents. A run starts only Claude Code. Codex sessions draw from their files and were not walked in an editor; a
+  agents. A run starts only Claude Code. A Codex session was drawn in a real VS Code and a real Cursor window only
+  from a hand-made file in the shape Codex writes, never from one Codex itself wrote, and `codex resume` was not run; a
   session of Cursor's own agent was drawn in a real Cursor window only from a hand-made file in the shape Cursor
   writes, never from one its agent wrote; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
 - A step is over at its turn's end; one whose background agent is still at work stays working until the turn
