@@ -1545,6 +1545,14 @@ const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
   return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";
 };
 
+/** The tests a card's border says (graph.css `data-tests`), "" for none: a session's card its receipt's once it is
+ *  over; a run's step its own state, so a step that is done is not painted by a test that failed (its foot says
+ *  that); the whole goal's its check's verdict. A lane row carries the same, as it carries its card's mark. */
+function testsOf(t: TaskX): string {
+  const { goal, verdict } = checkOf(t), tests = ownCheck(t) ?? t.card?.receipt?.tests ?? verdict; // a step's own check, where it ran, over its session's tests
+  return tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed") ? tests : "";
+}
+
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
   grp.replaceChildren();
@@ -1552,9 +1560,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.setAttribute("data-mark", stateMark(t));
   // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
   // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
-  const { goal, verdict, ran, check } = checkOf(t);
-  const tests = ownCheck(t) ?? t.card?.receipt?.tests ?? verdict; // a step's own check, where it ran, over its session's tests
-  if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
+  const { goal, ran, check } = checkOf(t);
+  const tests = testsOf(t);
+  if (tests) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.
   // A drafted one too: the plan says what waits for what. The whole goal's: when it runs; once it ran, what it said is in
@@ -1836,6 +1844,10 @@ function drawLane(row: HTMLElement, t: TaskX, s: StateX) {
   row.className = `lane ${cls(t.state)}${over(t)}${t.id === selected ? " selected" : ""}${t.needs_you ? " needs-you" : ""}`;
   const line = sub(t, 60);
   row.setAttribute("aria-label", `${t.title}: ${line}${t.id === selected ? ", selected" : ""}`);
+  // its card's mark and verdict, as the card wears them (`data-mark`, `data-tests`): the list says what the graph says
+  row.dataset.mark = stateMark(t);
+  const tests = testsOf(t);
+  if (tests) row.dataset.tests = tests; else delete row.dataset.tests;
   div("l-stripe", undefined, row);
   const main = div("l-main", undefined, row);
   const head = div("l-head", undefined, main);
