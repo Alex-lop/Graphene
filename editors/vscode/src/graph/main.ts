@@ -2606,7 +2606,7 @@ function cardPane(body: HTMLElement, t: TaskX) {
   if (r && (t.card!.kind === "check" || (t.card!.kind === "step" && !t.card!.session))) return; // the goal's check, and a step not started, have no terminal
   button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,
            title: t.card!.side ? "this agent's own session in a terminal: its prompt, its words, each tool call, the end of its output" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
-  if (agentCard(t) && t.card!.side) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
+  if (agentCard(t) && t.card!.side && session?.agent !== "cursor") button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
                                              title: "its conversation copied into a session of its own, taken up as a live claude in a terminal: the agent's own file is only read" }, t.id, acts);
   // only for a session nothing has open and that is not writing: two writers on one session corrupt it
   if (session?.agent === "cursor") div("pr-why", "No Resume: Cursor takes its agent's session up in its own chat, and no command opens one.", acts);
