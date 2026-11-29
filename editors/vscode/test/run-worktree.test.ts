@@ -53,6 +53,12 @@ test("a step that waits for two others starts with both their work; a conflict b
   assert.equal((await git(d.path, ["status", "--porcelain"])).out, ""); // the merge was undone
 });
 
+test("a step id the planner wrote stays one part of the path and the branch", async () => {
+  const dir = repo();
+  const w = await worktreeFor(dir, "r1", "../../x y", "main", []);
+  assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".git", "graphene", "r1", "x-y"), "graphene/r1/x-y", ""]);
+});
+
 test("uncommitted changes are said in one line; a merged worktree and its branch go, a dirty one stays", async () => {
   const dir = repo();
   writeFileSync(join(dir, "app.py"), "x = 9\n");

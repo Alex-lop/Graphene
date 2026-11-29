@@ -31,7 +31,10 @@ export async function uncommitted(folder: string): Promise<string> {
   return n ? `${n} uncommitted change${n === 1 ? "" : "s"} in the folder ${n === 1 ? "is" : "are"} not in the steps' worktrees` : "";
 }
 
-export const branchOf = (run: string, step: string): string => `graphene/${run}/${step}`;
+/** A run's or a step's id as one safe part of a path and a branch name: the planner writes step ids. */
+const part = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, "-").replace(/^-+/, "") || "step";
+
+export const branchOf = (run: string, step: string): string => `graphene/${part(run)}/${part(step)}`;
 
 /** A step's worktree, made if it is not there yet (a retry works in the one it had): its branch starts from the
  *  run's base and takes in the branches of the steps it waits for, so it sees their work. A merge that does not
@@ -41,9 +44,9 @@ export async function worktreeFor(folder: string, run: string, step: string, bas
   const common = await git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const branch = branchOf(run, step);
   if (!common.ok) return { path: "", branch, error: common.err, from: "" };
-  const path = join(common.out.trim(), "graphene", run, step);
+  const path = join(common.out.trim(), "graphene", part(run), part(step));
   if (!(await stat(path).catch(() => null))) {
-    await mkdir(join(common.out.trim(), "graphene", run), { recursive: true });
+    await mkdir(join(common.out.trim(), "graphene", part(run)), { recursive: true });
     const exists = (await git(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).ok;
     const add = await git(folder, exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, base]);
     if (!add.ok) return { path: "", branch, error: `no worktree: ${add.err}`, from: "" };
