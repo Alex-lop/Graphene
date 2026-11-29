@@ -24,4 +24,5 @@ test("a model with no row costs null, never a guess", () => {
   assert.equal(usd("gpt-5-codex", { input: M, cacheWrite: 0, cacheRead: 0, output: M }), null);
   assert.equal(usd("<synthetic>", { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 }), null);
   assert.equal(usd("", { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 }), null);
+  assert.equal(usd("", { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }), 0); // a stand-in reply with no tokens: nothing to guess
 });

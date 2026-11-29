@@ -42,8 +42,10 @@ export function priceOf(model: string): Price | null {
   return best ? PRICES[best]! : null;
 }
 
-/** What one reply's tokens would cost. `hour`: of its cache writes, the 1-hour ones. Null for a model with no row. */
+/** What one reply's tokens would cost. `hour`: of its cache writes, the 1-hour ones. Null for a model with no row,
+ *  unless the reply used no tokens at all. */
 export function usd(model: string, u: Usage, hour = 0, fast = false): number | null {
+  if (!u.input && !u.cacheWrite && !u.cacheRead && !u.output) return 0; // no tokens cost nothing, whatever the model
   const p = priceOf(model);
   if (!p) return null;
   const h = Math.min(hour, u.cacheWrite);

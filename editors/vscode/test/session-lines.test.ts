@@ -91,6 +91,8 @@ test("Claude Code: a reply's tokens, said on each of its lines, are counted once
   assert.deepEqual(uses[0], { k: "use", at: "2026-11-24T10:00:00.000Z", side: "", msg: "msg_1", model: "claude-opus-5-5", hour: 100, fast: false,
                               usage: { input: 3, cacheWrite: 100, cacheRead: 2000, output: 50 } });
   assert.deepEqual(claudeLine(JSON.stringify({ type: "assistant", message: { id: "m", content: [] } })).filter((e) => e.k === "use"), []); // no usage: nothing counted
+  const stand = claudeLine(JSON.stringify({ type: "assistant", message: { id: "m", model: "<synthetic>", usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: "text", text: "API Error" }] } }));
+  assert.deepEqual(stand.map((e) => (e.k === "say" || e.k === "use") && e.model), ["", ""]); // Claude Code's stand-in reply names no model
 });
 
 test("Claude Code: an agent's prompt and what it hands back are kept whole, as written", () => {

@@ -48,14 +48,16 @@ export function claudeLine(line: string): Ev[] {
   if (meta.id || meta.cwd) out.push(meta);
   const message = obj(o.message), content = message.content;
   if (type === "assistant") {
+    // Claude Code's own stand-in for a reply that never came (an error, a stop) names no model
+    const model = str(message.model) === "<synthetic>" ? "" : str(message.model);
     for (const b of list(content).map(obj)) {
-      if (b.type === "text" && str(b.text).trim()) out.push({ k: "say", at, text: str(b.text), side, model: str(message.model) });
+      if (b.type === "text" && str(b.text).trim()) out.push({ k: "say", at, text: str(b.text), side, model });
       // an agent's last call is what it returned: whole, whatever its fields are called
       if (b.type === "tool_use" && str(b.id)) out.push({ k: "tool", at, id: str(b.id), name: str(b.name), input: FINAL.includes(str(b.name)) ? obj(b.input) : slim(obj(b.input)), side });
     }
     const u = obj(message.usage), n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
     if (str(message.id) && "output_tokens" in u) {
-      out.push({ k: "use", at, side, msg: str(message.id), model: str(message.model), hour: n(obj(u.cache_creation).ephemeral_1h_input_tokens), fast: u.speed === "fast",
+      out.push({ k: "use", at, side, msg: str(message.id), model, hour: n(obj(u.cache_creation).ephemeral_1h_input_tokens), fast: u.speed === "fast",
                  usage: { input: n(u.input_tokens), cacheWrite: n(u.cache_creation_input_tokens), cacheRead: n(u.cache_read_input_tokens), output: n(u.output_tokens) } });
     }
     // the last line of a reply says why it stopped: by itself, or to wait for a tool. A reply's thinking is a line
