@@ -87,6 +87,11 @@ const AWAY_TOP = 48; // and under the region's label
  *  cards at a size they read at, the first of these that does; strict mode keeps its own (`DIMS`, `AWAY_GAP`). */
 const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate: 76 }, { gapX: 40, gate: 60 }, { gapX: 36, gate: 44 }, { gapX: 34, gate: 20 }];
 const BADGE = 30; // the room over a card for its badge (`badgeOf`), and the layout keeps it clear (layout.ts `above`)
+/** A badge as wide as its card, on one line or two (22 or 36 px), 8 px over its card and 24 px under anything
+ *  else: the room the layout keeps over the card, by its words' length at about 6.5 px a character. */
+const badgeWords = (b: { kind: "ask" | "flag"; text: string }) => (b.kind === "ask" ? `? ${b.text}` : b.text);
+const badgeTall = (words: string) => (words.length * 6.5 + 18 > BOX_W ? 36 : 22);
+const badgeRoom = (b: { kind: "ask" | "flag"; text: string }) => badgeTall(badgeWords(b)) + 8 + 8;
 const FAN = 4; // a fan of more agents than this stands in columns of this many (layout.ts `fan`)
 const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear of its label, and of a question's badge over a step
 const BADGE_GAP = 38; // between cards one over another in a run's plan with a question: room for its badge over the lower one
@@ -217,7 +222,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -1345,12 +1350,17 @@ function badgeOf(s: StateX, t: TaskX): { kind: "ask" | "flag"; text: string } | 
   return flag ? { kind: "flag", text: flag } : null;
 }
 
-function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }, down: boolean) {
-  const g = grp.appendChild(el("g", { class: `card-badge ${b.kind}`, transform: `translate(0 ${-BADGE + 2})` }));
-  const box = g.appendChild(el("rect", { x: 0, y: 0, width: BOX_W, height: 22, rx: 6 }));
-  const words = b.kind === "ask" ? `? ${b.text}` : b.text, most = down ? BOX_W / 2 - 12 : BOX_W + D.gapX - 12, text = g.appendChild(el("text", { x: 9, y: 15 }, words));
-  fitText(text, most - 18);
-  box.setAttribute("width", String(Math.min(most, (text.getComputedTextLength() || words.length * 6.5) + 18)));
+function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }) {
+  const words = badgeWords(b), tall = badgeTall(words);
+  const g = grp.appendChild(el("g", { class: `card-badge ${b.kind}`, transform: `translate(0 ${-tall - 8})` }));
+  const box = g.appendChild(el("rect", { x: 0, y: 0, width: BOX_W, height: tall, rx: 6 }));
+  const text = g.appendChild(el("text", { x: 9, y: 15 }));
+  const width = (w: string) => { text.textContent = w; return text.getComputedTextLength() || w.length * 6.5; };
+  const lines = lineUnder(() => "", words, BOX_W - 18, width), two = tall > 22 ? [lines[0] ?? "", lines.slice(1).join(" ")] : [lines.join(" ")];
+  if (two[1] && width(two[1]) > BOX_W - 18) two[1] = fitWhole(two[1], BOX_W - 18, width); // past two lines its end is cut at a word: its hover has it whole
+  const w = Math.max(...two.map(width));
+  text.replaceChildren(...two.filter(Boolean).map((l, i) => el("tspan", { x: 9, y: 15 + i * 14 }, i || two.length < 2 ? l : `${l} `)));
+  box.setAttribute("width", String(Math.min(BOX_W, Math.ceil(w) + 18)));
   g.appendChild(el("title", {}, b.kind === "ask" ? `what it asks: ${b.text}` : `${b.text}: a fact of its receipt, each one in its pane`));
 }
 
@@ -1367,7 +1377,7 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
   }
   const leaves = Boolean(t.card && t.leaves && !t.command && !filesLine(t).text); // a step that leaves: a neutral tile with an arrow out
   tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : leaves ? { ...by, kind: "out", mark: "↗" } : by);
-  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - TEXT_X - 16, 2).childElementCount;
+  const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - TEXT_X - 16, 3).childElementCount; // whole: a third line before a word is cut
   const right = BOX_W - 12;
   let x = TEXT_X, y = 18 * lines + 16, rows = 0;
   const chip = (kind: string, glyph: string, words: string, bad = "") => {
@@ -1388,9 +1398,9 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
     const words = t.full.split("\n")[0]!.split(/\s+/).filter(Boolean);
     let k = 1;
     while (k < words.length && words.slice(0, k + 1).join(" ").length <= Math.floor((right - TEXT_X - 14) / 6.7)) k++;
-    chip("goes", "", words.slice(0, k).join(" "));
+    chip("goes", "", words.slice(0, k).join(" ").replace(/(\s+(and|or|the|a|an|to|of|for|with|in|on))+$/i, ""));
   }
-  const words = chipWords(t, 40, c.ran, c.goal) || (c.check.box === "approval" ? "you approve" : "");
+  const words = chipWords(t, Math.floor((right - TEXT_X - 26) / 6.7), c.ran, c.goal) || (c.check.box === "approval" ? "you approve" : ""); // cut at a word, never in one
   if (words) {
     const at = grp.childElementCount;
     chip(`check ${c.check.tone}`, "", words);
@@ -1430,7 +1440,7 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
                     by: { kind: string; mark: string; label: string }; lineIn: (n: number) => string; hover: string; acting: boolean; asked: string }) {
   const cw = capsule(t) ? CAPSULE_W : BOX_W;
   frame(grp, fh, t.id === selected, cw, capsule(t) ? fh / 2 : 11.5);
-  if (c.badge) drawBadge(grp, c.badge, down);
+  if (c.badge) drawBadge(grp, c.badge); // as wide as its card, on two lines before it is ever cut
   const chosen = t.id === selected, act = chosen ? null : cardAct(t, replaying(), seen.has(t.id));
   const term = !chosen && !act && !(c.asked && stateMark(t) === "you") && agentCard(t) && !state?.replay;
   cardBody(grp, t, c.by, c, term ? 30 : 0);
@@ -1506,7 +1516,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
   if (canvasCard) return canvasTask(grp, t, fh, down, { badge, check, ran, goal, by, lineIn, hover, acting, asked });
   frame(grp, fh, t.id === selected);
-  if (badge) drawBadge(grp, badge, down); // laid downward, left of the line into the card's top, cut there (its hover has it whole)
+  if (badge) drawBadge(grp, badge);
   tile(grp, goal ? { ...by, kind: "goal", mark: "" } : by); // the whole goal's: the canvas's ring, not its command's first word
   const corner = cornerMark(t); // its state's mark, inside the card at its title's right, as a row has it at its left
   // a session's or a run's card: its mark on its top-right corner, as the canvas has it, and its title the card's width
