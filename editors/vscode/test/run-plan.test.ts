@@ -109,6 +109,8 @@ test("the planner is told a step sees neither a step beside it nor what is not c
   // that step's check could never pass in its worktree, and its Retry neither
   assert.match(PLANNER, /never that of a step running beside it: so its check must pass on that alone/);
   assert.match(PLANNER, /not committed are not in its copy/);
+  // its copy has no installed dependencies: a check says how they come (sampled with haiku, see the commit)
+  assert.match(PLANNER, /A step's copy holds only what git tracks: no node_modules, no \.venv.*says how they come, in the same command \(`npm ci && npm test`, `uv run pytest`/s);
 });
 
 test("the planner is told a question the goal asks it to put is a question of the plan, never settled in a prompt", () => {
