@@ -395,11 +395,16 @@ export function sessionLine(t: Pick<TaskX, "card" | "state" | "idle" | "note">, 
   return cut([head, t.note].filter(Boolean).join(" · "), max);
 }
 
+/** A file of prose, not code: a card that wrote only these (or nothing) changed no code. */
+const PROSE = /\.(md|mdx|markdown|txt|rst|adoc)$/i;
+export const changedCode = (r: Pick<Receipt, "changed">): boolean => r.changed.some((c) => !PROSE.test(c.file));
+
 /** A receipt's tests in a few words, for a card's foot and a page's header: `unittest passed`, `pytest failed`,
- *  `ran no tests`, `pytest ran, result not seen`. Each tool that ran is named with its own last verdict's word. */
+ *  `ran no tests`, `pytest ran, result not seen`. Each tool that ran is named with its own last verdict's word. A card
+ *  that changed no code and ran no tests says nothing of tests: there was nothing to test. */
 export function testsWords(r: Receipt): string {
   const of = (v: string) => [...new Set(r.checks.filter((c) => c.kind === "test" && c.verdict === v).map((c) => c.tool))].join(", ");
-  if (r.tests === "none") return "ran no tests";
+  if (r.tests === "none") return changedCode(r) ? "ran no tests" : "";
   if (r.tests === "failed") return `${of("failed")} failed`;
   if (r.tests === "passed") return `${of("passed")} passed`;
   return `${of("unseen")} ran, result not seen`;

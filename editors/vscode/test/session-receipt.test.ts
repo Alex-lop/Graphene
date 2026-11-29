@@ -26,6 +26,10 @@ test("the files it changed: created, edited, deleted, each once, from the sessio
   assert.deepEqual(r.changed, [{ file: "src/new.py", how: "created", outside: false }, { file: "src/old.py", how: "edited", outside: false }, { file: "src/gone.py", how: "deleted", outside: false }]);
   assert.equal(r.tests, "none");
   assert.equal(testsLine(r), "ran no tests");
+  // a card that changed no code ran nothing to test: it says nothing of tests. Prose is not code; a write outside is
+  const say = (...files: string[]) => testsLine(receipt(files.map((f) => edit(f)), CWD));
+  assert.deepEqual([say(), say("README.md", "docs/guide.mdx", "notes.txt", "CHANGES.rst"), say("README.md", "src/a.py"), say("Makefile"), say("/elsewhere/x.ts")],
+                   ["", "", "ran no tests", "ran no tests", "ran no tests"]);
 });
 
 test("three honest states for tests, and a fourth it does not hide; the last run of each tool decides", () => {
@@ -164,7 +168,7 @@ test("a run that ran no test is not a test that passed, nor one that failed", ()
     ["pytest -k nothing", 5, "no tests ran in 0.00s"], ["cargo test", 0, "test result: ok. 0 passed; 0 failed; 0 ignored"],
   ];
   for (const [line, exit, out] of none) {
-    const r = receipt([sh(line, exit, out)], CWD);
+    const r = receipt([edit("src/a.py"), sh(line, exit, out)], CWD);
     assert.deepEqual([r.tests, r.checks.map((c) => c.verdict), testsLine(r)], ["none", ["none"], "ran no tests"], line);
   }
   // a line that failed before the tool could run says nothing of the tool
