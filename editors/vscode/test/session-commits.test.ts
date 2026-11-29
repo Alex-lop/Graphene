@@ -6,8 +6,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { commitsOf, pushes, saidMade } from "../src/sessions/commits.ts";
-import { groups } from "../src/sessions/snapshot.ts";
-import { read } from "./sessions.ts";
+import { empty, fold, type Call } from "../src/sessions/model.ts";
+import { GROUPS, groups, lead, snapshot, type Commit } from "../src/sessions/snapshot.ts";
+import { at, read } from "./sessions.ts";
 
 const CWD = "/work/app";
 const subjects = (line: string) => commitsOf(line, CWD).map((c) => [c.subject, c.amend]);
@@ -72,4 +73,52 @@ test("git's log, where it was read: a commit no call made joins in its time, and
     [["words: a hyphenated word counts once", "call", false], ["tests: two hyphens in a row are two words", "call", false]],
     [["chore: a formatter's commit, from a hook", "log", false], ["slug: lowercase words joined by hyphens", "call", true], ["docs: how a slug is made", "call", true]],
   ]);
+});
+
+test("a session's commits are its cards: a group a card, fanning out from the request that led to them as its agents do", async () => {
+  const m = await read("commits.jsonl");
+  const s = snapshot([m], at("2026-11-24T10:05:00.000Z"));
+  assert.deepEqual(s.tasks.map((t) => [t.card!.kind, t.title, t.note, t.card!.says]), [
+    ["request", "Count hyphenated words as one, and commit as you go.", "Committed and pushed.", "done"],
+    ["commit", "words: a hyphenated word counts once", "2 commits · pushed", "pushed"],
+    ["request", "Now a slug, and have an agent write its docs.", "The slug is in, and its docs.", "done"],
+    ["commit", "slug: lowercase words joined by hyphens", "2 commits", "committed"],
+    ["subagent", "Write the slug docs", "done", "done"], // the agent stays a card under the request
+  ]);
+  const [, first, , second] = s.tasks;
+  assert.equal(first!.full, "words: a hyphenated word counts once\ntests: two hyphens in a row are two words  (amended once)");
+  // its files and its checks: what the session wrote and ran since the commit before
+  assert.deepEqual([first!.changed, first!.card!.receipt!.tests], [["wordcount.py", "tests/test_wordcount.py"], "passed"]);
+  assert.deepEqual([second!.changed, second!.card!.receipt!.checks.map((c) => c.verdict)], [["slug.py", "docs/slug.md"], ["failed", "passed"]]);
+  assert.deepEqual(s.edges.map((e) => e.map((x) => x.split("/").pop())), [["r1", "r1c1", "needs"], ["r1", "r2", "needs"], ["r2", "r2c1", "needs"], ["r2", "r2s1", "needs"]]);
+});
+
+test("a long session reads in one screen: past the newest groups, a request's older ones fold into one card", () => {
+  const m = empty("claude", "x", "s");
+  m.cwd = CWD;
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Build it, piece by piece.", side: "" });
+  let n = 0;
+  const run = (cmd: string) => {
+    const id = `c${++n}`, t = `2026-11-24T10:${String(n).padStart(2, "0")}:00.000Z`;
+    fold(m, { k: "tool", at: t, id, name: "Bash", input: { command: cmd }, side: "" });
+    fold(m, { k: "result", at: t, id, error: false, out: "", err: "", interrupted: false, exit: 0, more: {} });
+  };
+  for (let p = 1; p <= GROUPS + 2; p++) { run(`git commit -qm "piece ${p}: its first" && git commit -qm "piece ${p}: its second"`); run("git push"); }
+  const s = snapshot([m], at("2026-11-24T11:00:00.000Z")), drawn = s.tasks.filter((t) => t.card!.kind === "commit");
+  assert.equal(drawn.length, GROUPS + 1);
+  assert.deepEqual([drawn[0]!.title, drawn[0]!.full.split("\n").length], ["2 earlier pushes · 4 commits", 4]); // folded, never lost
+  assert.deepEqual(drawn.slice(1).map((t) => t.title), Array.from({ length: GROUPS }, (_, i) => `piece ${i + 3}: its first`));
+  assert.ok(drawn.every((t) => t.card!.says === "pushed"));
+});
+
+test("a group is titled by the first commit of its largest landing, not by a fix made alone before it", () => {
+  const call = (id: string) => ({ id }) as Call, one = call("1"), two = call("2");
+  const c = (subject: string, by: Call): Commit => ({ subject, at: "", call: by, amended: 0, gone: false });
+  assert.equal(lead([c("what a reader of the last piece found", one), c("piece: its first", two), c("piece: its second", two)]).subject, "piece: its first");
+  assert.equal(lead([c("alone", one), c("alone too", two)]).subject, "alone");
+});
+
+test("a session with no commits stays a card a request", async () => {
+  const s = snapshot([await read("requests.jsonl")], at("2026-11-24T10:00:40.000Z"));
+  assert.ok(s.tasks.every((t) => t.card!.kind === "request"));
 });

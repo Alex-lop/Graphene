@@ -28,6 +28,9 @@ export const SHOWN = 8;
 /** The agents drawn under one card: past these, the rest are one card that says how many and names them. */
 export const FAN = 8;
 
+/** The groups of commits drawn as cards, the newest: the older ones of a request are one card that folds them. */
+export const GROUPS = 6;
+
 /** One commit of the session's, from a `git commit` in its own thread or an agent's. `call`: the command that made
  *  it; `amended`: how many amends and fixups it took after. */
 export interface Commit { subject: string; at: string; call: Call | null; amended: number; gone: boolean }
@@ -70,6 +73,14 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
   // what the session ran for a group: from the group before it to its last commit
   out.forEach((g, i) => { g.from = i ? out[i - 1]!.to : ""; });
   return out;
+}
+
+/** The commit a group is titled by: the first of its largest landing (the command that made the most of its
+ *  commits), as the work it went out for; a fix made alone after it is not what the group is. */
+export function lead(cs: readonly Commit[]): Commit {
+  const by = new Map<Call | null, Commit[]>();
+  for (const c of cs) { const l = by.get(c.call); if (l) l.push(c); else by.set(c.call, [c]); } // git's own, with no call: one landing
+  return [...by.values()].reduce((a, b) => (b.length > a.length ? b : a))[0]!;
 }
 
 const ms = (iso: string): number => { const t = Date.parse(iso); return Number.isFinite(t) ? t : 0; };
@@ -177,6 +188,21 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
     return t;
   };
   const tasks: RawTask[] = [], edges: Drawn["edges"] = [];
+  // the session's commits, a card a group: the newest `GROUPS`, the older ones of a request folded into one card
+  const all = groups(m), newest = new Set(all.slice(-GROUPS));
+  const ran = [...m.calls.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  /** A card for commits that went together: titled by its lead (`lead`), its files and checks what was run for them
+   *  since the group before it, its commits listed whole in its `full` and the last of them in its Activity. */
+  const commitCard = (k: string, gs: readonly Group[], folded: boolean): RawTask => {
+    const cs = gs.flatMap((g) => g.commits), from = gs[0]!.from, to = gs.at(-1)!.to, n = cs.length;
+    const title = folded ? `${gs.length} earlier ${gs.every((g) => g.pushed) ? "pushes" : "groups"} · ${n} commits` : titleOf(lead(cs).subject);
+    const full = cs.map((c) => `${c.subject}${c.amended ? `  (amended ${c.amended > 1 ? `${c.amended} times` : "once"})` : ""}${c.gone ? "  (no longer in git's log: reset or rebased away)" : ""}${c.call ? "" : "  (in git's log, by no command of the session's)"}`).join("\n");
+    const t = did(base(k, title, full, "commit"), ran.filter((c) => c.at > from && c.at <= to));
+    const pushed = gs.every((g) => g.pushed);
+    Object.assign(t, { agent: "commit", tail: cs.slice(-8).map((c) => c.subject), note: folded ? titleOf(cs.at(-1)!.subject, 160) : `${n} commit${n > 1 ? "s" : ""}${pushed ? " · pushed" : ""}` });
+    spend(t, spent(), cs[0]!.call?.at ?? cs[0]!.at, to);
+    return say(t, { state: "done", says: pushed ? "pushed" : "committed" });
+  };
 
   // every agent the session launched is a card under the card that launched it: the task in progress then, else
   // the request; a workflow's agents under the workflow's. An agent whose launch is not in the file (an agent of an
@@ -319,6 +345,18 @@ export function cards(m: Model, st: Status, now: number, band: string | null): D
       edges.push([prev[0]!, d.id, "needs"]);
       prev = [d.id];
     });
+    // with no list or plan of its own, a request's commits fan out from it, a card a group, older ones folded: a
+    // column, as its agents are, so that a long session reads down a narrow page and not off its side
+    if (!t.todos.length && !steps.length) {
+      const mine = all.filter((g) => g.turn === t.n), old = mine.filter((g) => !newest.has(g));
+      const cardsOf: [string, Group[], boolean][] = [...(old.length ? [[`r${t.n}cm`, old, true] as [string, Group[], boolean]] : []),
+        ...mine.filter((g) => newest.has(g)).map((g, i): [string, Group[], boolean] => [`r${t.n}c${i + 1}`, [g], false])];
+      for (const [k, gs, folded] of cardsOf) {
+        const d = commitCard(k, gs, folded);
+        tasks.push(d);
+        edges.push([c.id, d.id, "needs"]);
+      }
+    }
     const kids = launched(t, c.id, todos, over);
     group(kids);
     // the next request follows what was over before it: the request's own agents that ended, else the request itself
