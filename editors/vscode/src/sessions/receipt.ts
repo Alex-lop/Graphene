@@ -232,6 +232,10 @@ function verdict(t: Tool, c: Call, parts: readonly Part[], at: number, loose: bo
     return { verdict: "unseen", why: `the line exited ${c.exit}, and its output does not say this ran` };
   }
   if (said.none) return { verdict: "none", why: said.none };
+  // its output went to a file (`> out.txt 2>&1`, `&> /dev/null`): an exit code of 0 with no result in what came back
+  // is a pass nobody saw. `2>&1` and `>&2` send it to the call's own output and hide nothing
+  const to = /(?:^|\s)(?:\d?>>?|&>>?|>&)(?!&?\d)\s*(\S+)/.exec(unquoted(parts[at]!.text))?.[1];
+  if (to && !said.passed) return { verdict: "unseen", why: `its output went to ${to}, and what came back does not say how it ended` };
   if (said.passed && !own) {
     // a pass read from the output alone needs the output to be all of it, and to be this run's
     if (t.whole && (clipped(c) || parts[at]!.then === "|")) return { verdict: "unseen", why: "its output was cut (a pipe, or its length), and no last line sums it up" };

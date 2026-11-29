@@ -188,9 +188,9 @@ test("the last run of each command decides, in the order the runs were made: one
   // the same command, said more quietly or sent to a file, is the same command: its last run decides
   r = receipt([sh("pytest", 1, "3 failed, 7 passed in 0.4s"), sh("uv run pytest -q 2>&1 | tail -3", 0, "10 passed in 0.4s")], CWD);
   assert.deepEqual([r.tests, r.checks.length], ["passed", 1]);
-  // two runs on one line, each to its own file: the first was not seen, and the second's exit code does not speak for it
+  // two runs on one line, each to its own file: neither was seen, and the second's exit code of 0 is no tick either
   r = receipt([sh("pytest tests/a > a.log; pytest tests/b > b.log", 0)], CWD);
-  assert.deepEqual([r.tests, r.checks.map((c) => c.verdict)], ["unseen", ["unseen", "passed"]]);
+  assert.deepEqual([r.tests, r.checks.map((c) => c.verdict)], ["unseen", ["unseen", "unseen"]]);
   // a subagent's calls are read after its session's: by their time, its pass at 10:05 does not follow the failure at 10:06
   const late = sh("pytest", 1, "1 failed in 0.1s", { at: "2026-11-24T10:06:00.000Z" }), early = sh("pytest", 0, "1 passed in 0.1s", { at: "2026-11-24T10:05:00.000Z" });
   assert.equal(receipt([late, early], CWD).tests, "failed");
@@ -324,4 +324,23 @@ test("a runner known only by its name is a test run, decided by its own exit cod
   assert.deepEqual(found("docker compose run --rm app pytest -q", 1), [["pytest", "failed"]]);
   assert.deepEqual(found("mvn test | tail -5"), [["mvn", "unseen"]]); // the exit code is tail's, and it has no summary the receipt reads
   assert.equal(receipt([sh("bun test", 0, " 3 pass\n 0 fail")], CWD).checks[0]!.why, "its output says 3 pass, 0 fail");
+});
+
+// What the skeptic ran (strangers B1): a run whose output went where the session does not see it is no tick.
+test("a test run whose output went to a file, to /dev/null or into a pipe that prints nothing is ran, result not seen", () => {
+  const one = (line: string, out = "") => { const c = receipt([sh(line, 0, out)], CWD).checks[0]!; return [c.verdict, c.why]; };
+  assert.deepEqual(one("python3 -m unittest > out.txt 2>&1"), ["unseen", "its output went to out.txt, and what came back does not say how it ended"]);
+  assert.deepEqual(one("pytest -q >/dev/null"), ["unseen", "its output went to /dev/null, and what came back does not say how it ended"]);
+  assert.deepEqual(["pytest -q &> log.txt", "pytest -q >> log.txt", "npm test 1> log.txt", "pytest -q >& log.txt", "pytest -q 2> err.txt"].map((l) => one(l)[0]),
+                   Array(5).fill("unseen"));
+  // a pipe into something that prints nothing: the exit code is that thing's, and no summary came back
+  assert.deepEqual(["pytest -q | tail -0", "pytest -q | grep -q passed", "pytest -q | cat > /dev/null"].map((l) => one(l)[0]), Array(3).fill("unseen"));
+  // what hides nothing: `2>&1` alone, `>&2`, a tee, a tail whose lines hold the summary, a file read back on the line
+  assert.deepEqual([one("python3 -m unittest 2>&1"), one("pytest -q >&2")].map((x) => x[0]), ["passed", "passed"]);
+  assert.deepEqual(one("pytest -q | tee out.txt", "3 passed in 0.1s"), ["passed", "its output says 3 passed in 0.1s"]);
+  assert.deepEqual(one("pytest -q 2>&1 | tail -20", "3 passed in 0.1s")[0], "passed");
+  assert.deepEqual(one("pytest -q > out.txt; cat out.txt", "3 passed in 0.1s")[0], "passed");
+  // a `>` inside quotes is no redirection, and a failure written to a file and read back still fails
+  assert.deepEqual(one(`pytest -q -k "a > b"`)[0], "passed");
+  assert.deepEqual(one("pytest -q > out.txt; cat out.txt", "1 failed, 2 passed in 0.1s")[0], "failed");
 });
