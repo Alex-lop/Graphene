@@ -117,11 +117,14 @@ export function next(run: Run): Step[] {
 }
 
 /** What a step's session is sent: its plan prompt, the answer to each of its questions (the default unless the
- *  person chose), a line asking it to commit, and for a retry the last words of the try before. */
+ *  person chose), for a retry the last words of the try before, the check it will be held to, and a line asking it
+ *  to commit. */
 export function promptOf(step: Step, opts: { git: boolean; lastWords?: string } = { git: true }): string {
   const parts = [step.prompt.trim()];
   if (step.questions.length) parts.push(step.questions.map((q) => `${q.text}: ${q.answer || q.default}`).join("\n"));
   if (opts.lastWords?.trim()) parts.push(`An earlier try at this step ended with these words:\n${opts.lastWords.trim()}`);
+  // its check as the run has it, which the person may have changed in its pane since the planner wrote the prompt
+  if (step.check?.trim()) parts.push(`Once your turn ends, this step is checked with this command, run where you work: ${step.check.trim()}\nIt is done when that passes.`);
   // a planner writes the folder's own path into a prompt; a step that followed it would write in the person's folder
   if (opts.git) parts.push("This step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
   else parts.push("This folder is not a git repository: change its files in place. Do not run git init and do not commit.");
