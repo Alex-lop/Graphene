@@ -764,3 +764,16 @@ header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 .act.term:hover rect { fill: var(--fill-3); }
 .act.term path { fill: var(--dim); }
 .act.term:hover path { fill: var(--fg); }
+
+/* a run's drafted step, changed in its pane: its prompt in a box, what it waits for as chips */
+textarea.pr-edit { display: block; width: 100%; box-sizing: border-box; min-height: 180px; resize: vertical; color: var(--vscode-input-foreground, var(--fg));
+  background: var(--vscode-input-background, var(--bg)); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: var(--r-sm); }
+textarea.pr-edit:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+.pr-form { margin-bottom: 14px; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pr-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 8px; font-size: 12px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--fill-1); }
+#details .pr-chip button { height: 18px; width: 18px; padding: 0; justify-content: center; border: none; background: none; color: var(--dim); }
+#details .pr-chip button:hover { color: var(--fg); background: var(--hover); }
+.pr-add { height: 22px; font: inherit; font-size: 12px; color: var(--dim); background: var(--vscode-dropdown-background, var(--bg)); border: 1px dashed var(--line-3); border-radius: var(--r-lg); padding: 0 6px; }
+.pr-add:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
+.pr-why { flex-basis: 100%; margin-bottom: 6px; color: var(--came-back); font-size: 12px; }

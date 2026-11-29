@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, RUN_PRESS, stepActs, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -100,6 +100,7 @@ const refused = new Map<string, string>(); // a task's id -> graphene's refusal 
 let arriving: string | null = null; // a drawn task graphene took: selected once the plan shows it
 let pressing = false; // a press inside the pane: it is not rebuilt between the press and its click
 let chipStep = 0; // how short every files chip in the plan is spelt, 0 to 2: the most any one of them needs (`pill`)
+let adding: Set<string> | null = null; // Add step on a run's page: the steps there were, so the new one is selected
 let held = false; // a card under a press was not drawn again (`graph`): it is once the press is let go
 const LONG = 2000; // the longest title, check or line of files the host passes on
 
@@ -157,6 +158,7 @@ function press(b: Button, id: string) {
   const near = state?.tasks.find((t) => t.id === id);
   if (b.act === "add-after" && near) return draw({ after: id, parent: near.parent });
   if (b.act === "add-under") return draw({ after: null, parent: near?.parent ?? null });
+  if (state?.runInfo && RUN_PRESS.includes(b.act)) return api.postMessage({ type: "run", act: b.act, id, value: null }); // a run's own (runs/edit.ts)
   api.postMessage({ type: "act", act: b.act, id, ...(b.fork ? { fork: b.fork } : {}) });
 }
 
@@ -495,7 +497,12 @@ function header(s: StateX, blank: boolean) {
   }));
   totals.title = s.totals ? `${totalsLine(s.totals, !free(s))}${parts.some((p) => p.hover) ? ` (≈: ${ESTIMATE})` : ""}` : "";
   for (const [id] of HEADER_ACTS) $(id).hidden = replaying(); // a replay is watched: nothing acts on a plan, or outside it
-  $("b-session").hidden = !s.sessions; // a page of sessions takes another, as a band of its own
+  $("b-session").hidden = !s.sessions || Boolean(s.runInfo); // a page of sessions takes another, as a band of its own; a run's page is its run's
+  if (s.runInfo) $("b-run").hidden = Boolean(s.replay); // its one act (`mainAct`): Run, Stop, Merge all
+  // a run's page: its plan is changed until Run (Add step, Edit as text), and never after
+  const drafting = Boolean(s.runInfo && s.runInfo.stage === "plan" && s.runInfo.plan.steps && !s.replay);
+  $("b-text").hidden = !drafting;
+  if (s.runInfo) { $("b-add").hidden = !drafting; $("b-add").lastChild!.textContent = "Add step"; $("b-add").title = "a step of your own: name it and write its prompt in its pane"; }
   if (blank) $("b-add").hidden = true; // the notice's own Add task is the act then
   if (!s.tasks.length) $("b-save").hidden = $("b-view").hidden = true; // no plan: nothing to save, or to see as lanes
   else $("b-view").hidden = false;
@@ -2187,8 +2194,14 @@ function cardPane(body: HTMLElement, t: TaskX) {
   else costTab(body, t);
   if (state?.replay) return; // a replay is watched: there is no terminal behind it
   const session = state?.sessions?.find((x) => x.id === t.card!.session), acts = div("d-acts", undefined, $("details"));
+  const r = state?.runInfo;
+  if (r && t.card!.kind === "step" && t.state === "came back" && t.note) div("pr-why", t.note, acts); // why it failed or stopped, in one line
+  if (r) for (const b of stepActs(t, r)) button(b, t.id, acts);
+  if (r && t.card!.kind === "step" && !t.card!.session) return; // a step not started has no terminal yet
   button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,
            title: t.card!.side ? "this agent's own session in a terminal: its prompt, its words, each tool call, the end of its output" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
+  if (agentCard(t) && t.card!.side) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
+                                             title: "its conversation copied into a session of its own, taken up as a live claude in a terminal: the agent's own file is only read" }, t.id, acts);
   // only for a session nothing has open and that is not writing: two writers on one session corrupt it
   if (session && session.status === "idle" && !session.open) {
     button({ label: "Resume in terminal", act: "resume", icon: "play", main: true,
@@ -2207,8 +2220,59 @@ function whole(text: string, parent: HTMLElement): HTMLPreElement {
   return pre;
 }
 
+/** A drafted step of a run, changed where it is drawn: its title, its prompt (kept when the box is left, or on
+ *  ⌘↵), what it waits for (a chip each, × to drop one, a list to add one), its files and its check, and Remove step.
+ *  Each a run's own message (runs/edit.ts `runEdit`); after Run the plan is as it was sent, and this is text again. */
+function planStep(body: HTMLElement, t: TaskX) {
+  const post = (act: string, value: string | null = null) => api.postMessage({ type: "run", act, id: t.id, value });
+  const head = div("pr-form", undefined, body);
+  field(head, "step-title", "Title", t.title, "at most five words", "the step's name, at most five words: Enter keeps it", (v) => post("title", v)).classList.remove("mono");
+  const sec = part(body, "What it will be sent", "⌘↵ keeps it");
+  const box = sec.appendChild(document.createElement("textarea"));
+  box.className = "pr-text pr-edit";
+  box.value = t.full;
+  box.spellcheck = false;
+  box.rows = 12;
+  box.setAttribute("aria-label", "the step's prompt, whole");
+  const keep = () => { if (box.value.trim() && box.value !== t.full) post("prompt", box.value); };
+  box.addEventListener("change", keep); // the box left with words changed
+  box.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // typed words are not the graph's keys
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); keep(); box.blur(); }
+    if (e.key === "Escape") { box.value = t.full; box.blur(); }
+  });
+  box.addEventListener("blur", () => setTimeout(() => { if (paneLast === "stale") pane(); }, 0));
+  const waits = part(body, "Waits for"), chips = div("pr-chips", undefined, waits);
+  const steps = (state?.tasks ?? []).filter((x) => x.card?.kind === "step");
+  for (const id of t.needs) {
+    const chip = div("pr-chip", undefined, chips);
+    chip.append(steps.find((x) => x.id === id)?.title ?? id);
+    const x = chip.appendChild(document.createElement("button"));
+    x.className = "quiet icon";
+    x.append(icon("close"));
+    x.title = x.ariaLabel = "it no longer waits for this step";
+    x.addEventListener("click", () => post("unwait", id));
+  }
+  if (!t.needs.length) div("dim", "nothing: it starts as soon as the run does", chips);
+  const others = steps.filter((x) => x.id !== t.id && !t.needs.includes(x.id));
+  if (others.length) {
+    const pick = chips.appendChild(document.createElement("select"));
+    pick.className = "pr-add";
+    pick.setAttribute("aria-label", "a step it waits for");
+    pick.append(new Option("+ waits for…", ""), ...others.map((x) => new Option(x.title, x.id)));
+    pick.addEventListener("keydown", (e) => e.stopPropagation());
+    pick.addEventListener("change", () => { if (pick.value) post("wait", pick.value); });
+  }
+  const more = div("pr-form", undefined, body);
+  field(more, "step-files", "Files", t.scope.join(", "), "src/export/**, tests/test_export.py", "the files it will likely touch, a comma between", (v) => post("files", v));
+  field(more, "step-check", "Check", t.check ?? "", "pytest -k export", "one command that shows it worked: empty, none", (v) => post("check", v));
+  const acts = div("d-acts", undefined, $("details"));
+  button({ label: "Remove step", act: "drop", icon: "trash", main: false, title: "the steps that waited for it wait for what it waited for" }, t.id, acts);
+}
+
 /** Prompt: what the card was sent, word for word, with a Copy button; who it went to and when; then what came back. */
 function promptTab(body: HTMLElement, t: TaskX) {
+  if (t.card!.kind === "step" && t.state === "proposed" && state?.runInfo?.stage === "plan" && !state.replay) return planStep(body, t);
   const c = t.card!, sent = c.sent, prompt = sent?.prompt || (c.kind === "request" || c.kind === "step" ? t.full : "");
   const sec = part(body, c.kind === "request" ? "Asked" : "What it was sent", prompt ? `${prompt.length.toLocaleString()} characters` : "");
   if (!prompt) div("dim", "Its file does not say what it was sent.", sec);
@@ -2322,7 +2386,7 @@ function pane() {
   if (key === paneLast) return;
   const at = document.activeElement as HTMLInputElement | null;
   if (paneOf === selected && pressing) { paneLast = "stale"; return; } // rebuilt once the press has had its click
-  if (paneOf === selected && at && pane.contains(at) && at.tagName === "INPUT" && at.type === "text") {
+  if (paneOf === selected && at && pane.contains(at) && ((at.tagName === "INPUT" && at.type === "text") || at.tagName === "TEXTAREA" || at.tagName === "SELECT")) {
     paneLast = "stale"; // rebuilt once the box is left; a draft's own line is said now, as its box says its blanks
     const when = d ? pane.querySelector(".when") : null;
     if (d && when) when.textContent = offered.has(d.key) && !d.said ? "Graphene is asked to take it…" : draftLine(d);
@@ -2547,11 +2611,16 @@ window.addEventListener("message", (e: MessageEvent<Incoming>) => {
     lastJson = json;
     state = m.state;
     // a page of sessions keeps which ones it draws: the host brings them back after a reload (not a replay's)
-    const files = state.sessions && !state.replay ? state.sessions.map((x) => x.file) : undefined;
+    // a run's page names its run: a reload brings each run back on its own page, two with one goal too
+    const files = state.runInfo ? [`run:${state.runInfo.id}`] : state.sessions && !state.replay ? state.sessions.map((x) => x.file) : undefined;
     if (JSON.stringify(files) !== JSON.stringify(saved.page)) remember({ page: files });
     exact = m.exact === true;
     seen = new Set(m.seen ?? []);
     const has = (id: string | null) => state!.tasks.some((t) => t.id === id);
+    if (adding) { // the step Add step asked for: selected, its pane on its prompt, to name and write it
+      const fresh = state.tasks.find((t) => t.card?.kind === "step" && !adding!.has(t.id));
+      if (fresh) { selected = fresh.id; cardTab = { id: fresh.id, tab: "prompt" }; adding = null; }
+    }
     if (arriving && has(arriving)) { selected = arriving; arriving = null; }
     if (selected && !has(selected) && !isDraft(selected)) selected = null;
     if (linking && !has(linking)) linking = null;
@@ -2847,12 +2916,19 @@ function wire() {
   top("b-view", "", "list-flat", "Lanes (v)", () => { remember({ view: view() === "lanes" ? "graph" : "lanes" }); fitted = false; render(); });
   top("b-help", "", "question", "Keys and mouse (?)", () => help($("help").hidden));
   top("b-save", "Save as workflow", "bookmark", "Save as workflow: this graph to workflows/, to run again on new inputs", () => api.postMessage({ type: "act", act: "saveWorkflow", id: "" }));
-  top("b-add", "Add task", "add", "draw a task: its title, then its files and its check (or the planner fills them in)", () => draw({ after: null, parent: null }));
+  top("b-text", "Edit as text", "edit", "Edit as text: the plan as a file, each save of it the plan", () => api.postMessage({ type: "run", act: "text", id: "", value: null }));
+  $("b-text").hidden = true; // a run's drafted plan only (`header`)
+  top("b-add", "Add task", "add", "draw a task: its title, then its files and its check (or the planner fills them in)", () => {
+    if (!state?.runInfo) return draw({ after: null, parent: null });
+    adding = new Set(state.tasks.map((t) => t.id)); // a run's plan: a step, selected once it is drawn, its pane open to write it
+    api.postMessage({ type: "run", act: "add", id: "", value: "New step" });
+  });
   top("b-session", "Add to page…", "add", "Add to page…: another of this folder's sessions, drawn here as a band of its own", () => api.postMessage({ type: "act", act: "addSession", id: "" }));
   $("b-session").hidden = true; // until a page of sessions says it is one (`header`): a plan's page never has it
   top("b-run", "Run", "play", "", () => {
     const a = state && mainAct(state, exact);
     if (!a || startedAt) return; // Starting…: one run a click
+    if (state?.runInfo) return void api.postMessage({ type: "run", act: a.act, id: "", value: null }); // a run's own: its host says what follows
     api.postMessage({ type: "act", act: a.act, id: "" });
     if (a.act === "start" || a.act === "run") { // Starting… until the run is seen (`header`), then drawn again at the wait's end
       startedAt = Date.now();
