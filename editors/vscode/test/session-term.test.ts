@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import { claudeLine } from "../src/sessions/claude.ts";
+import { at, read } from "./sessions.ts";
+import { snapshot } from "../src/sessions/snapshot.ts";
 import { Tail } from "../src/sessions/tail.ts";
 import { ancestors, commandsOf, OUTPUT_LINES, parents, resumeLine, runs, Term, trim } from "../src/sessions/term.ts";
 
@@ -121,4 +123,11 @@ test("a long first read keeps the agent's prompt on top and the end, and says ho
   assert.deepEqual(trim(read, 2, 3), { lines: ["p1", "p2", "l7", "l8", "l9"], cut: 7 });
   assert.deepEqual(trim(read, 0, 3), { lines: ["l7", "l8", "l9"], cut: 9 }); // a session's view: only its end
   assert.deepEqual(trim(read, 2, 50), { lines: read, cut: 0 });
+});
+
+test("an agent's card names its own transcript, with or without the note Claude Code writes beside it", async () => {
+  const m = await read("subagents.jsonl"), s = snapshot([m], at(m.last) + 1000);
+  const fileOf = (title: string) => { const c = s.tasks.find((t) => t.title === title)!.card!; return (c.side && m.sides.get(c.side)?.file) || ""; }; // as hub.ts asks it
+  assert.match(fileOf("Review the parser"), /subagents\/agent-aaa111\.jsonl$/); // its .meta.json names the call that launched it
+  assert.match(fileOf("Review the printer"), /subagents\/agent-bbb222\.jsonl$/); // none: found by its first line, the call's prompt
 });

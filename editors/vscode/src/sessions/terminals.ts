@@ -9,7 +9,7 @@ import * as vscode from "vscode";
 import type { Ev } from "./events.ts";
 import { readerOf, type Found } from "./find.ts";
 import { Tail } from "./tail.ts";
-import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term } from "./term.ts";
+import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term, trim } from "./term.ts";
 
 /** Every process, its parent and its command line, as `ps` lists them; none where there is no `ps` (Windows), or
  *  it fails. */
@@ -59,7 +59,9 @@ export async function codexMayHave(id: string, cwd: string): Promise<boolean> {
 const KEPT = 400;
 
 /** A transcript's tail, printed as its terminal would have shown it and followed as it grows. It takes no input
- *  but `q` and Ctrl+C, which close it. `side`: a subagent's own transcript, every line of which is its thread's. */
+ *  but `q` and Ctrl+C, which close it. An agent's view (`side` null: its own file, every line of which is its
+ *  thread's) keeps its prompt whole at the top, and waits for a file that is not there yet: `where` names it once
+ *  it is (an agent's transcript is written after its card is drawn). */
 class TailView implements vscode.Pseudoterminal {
   private readonly writer = new vscode.EventEmitter<string>();
   private readonly closer = new vscode.EventEmitter<void>();
@@ -68,22 +70,24 @@ class TailView implements vscode.Pseudoterminal {
   private timer: NodeJS.Timeout | undefined;
   private first = true;
   private resets = 0;
-  private readonly tail: Tail;
+  private tail: Tail | null = null;
   private term: Term;
   private readonly cwd: string;
   private readonly side: string | null;
   private readonly line: (line: string) => Ev[];
   private readonly what: string;
+  private readonly where: () => string;
 
-  /** `side`: the session's own thread (""), or null for a subagent's own file, every line of which is its thread's. */
-  constructor(file: string, found: Found, what: string, side: string | null) {
-    this.tail = new Tail(file);
+  constructor(where: () => string, found: Found, what: string, side: string | null) {
+    this.where = where;
     this.cwd = found.cwd;
     this.side = side;
-    this.term = new Term(found.cwd, side);
+    this.term = this.fresh();
     this.line = readerOf(found.agent).line;
     this.what = what;
   }
+
+  private fresh() { return new Term(this.cwd, this.side, this.side === null); }
 
   open() {
     this.print([dim(`Graphene: ${this.what}, read from its file as it grows. Nothing typed here reaches the agent; q closes this view.`), ""]);
@@ -98,37 +102,49 @@ class TailView implements vscode.Pseudoterminal {
   private print(lines: string[]) { if (lines.length) this.writer.fire(`${lines.join("\r\n")}\r\n`); }
 
   private async read() {
-    let lines: string[] = [], cut = 0;
+    if (!this.tail) {
+      const file = this.where();
+      if (!file) { if (this.first) this.print([dim("— its transcript is not written yet: it shows here once it is —"), ""]); this.first = false; return; }
+      this.tail = new Tail(file);
+      this.first = true;
+    }
+    let lines: string[] = [], cut = 0, at = 0; // `at`: the lines kept at the top on a first read, an agent's prompt
     const r = await this.tail.read((line) => {
       // rewritten under the view: read from its start, as a transcript opened for the first time
-      if (this.tail.resets !== this.resets) { this.resets = this.tail.resets; this.first = true; this.term = new Term(this.cwd, this.side); lines = [dim("— the transcript was rewritten: from its start —"), ""]; cut = 0; }
+      if (this.tail!.resets !== this.resets) { this.resets = this.tail!.resets; this.first = true; this.term = this.fresh(); lines = [dim("— the transcript was rewritten: from its start —"), ""]; cut = 0; at = 0; }
       let evs: Ev[];
       try { evs = this.line(line); } catch { return; }
-      for (const ev of evs) { try { lines.push(...this.term.feed(ev)); } catch { /* a line it does not understand */ } }
+      for (const ev of evs) {
+        const was = this.term.pinned;
+        try { lines.push(...this.term.feed(ev)); } catch { /* a line it does not understand */ }
+        if (!was && this.term.pinned && this.first) at = lines.length;
+      }
       // read for the first time, only its tail is kept: a long session is megabytes of lines nobody scrolls through
-      if (this.first && lines.length > 2 * KEPT) { cut += lines.length - KEPT; lines = lines.slice(-KEPT); }
+      if (this.first && lines.length > at + 2 * KEPT) { const t = trim(lines, at, KEPT); lines = t.lines; cut += t.cut; }
     });
-    if (this.first && lines.length > KEPT) { cut += lines.length - KEPT; lines = lines.slice(-KEPT); }
+    if (this.first) { const t = trim(lines, at, KEPT); lines = t.lines; cut += t.cut; }
     if (r.error && this.first) lines.push(dim(safe(r.error)));
-    if (cut) lines.unshift(dim(`… ${cut} earlier lines are in ${safe(this.tail.file)}`), "");
+    if (cut) lines.splice(at, 0, dim(`… ${cut} earlier lines are in ${safe(this.tail.file)}`), "");
     this.first = false;
     this.print(lines);
   }
 }
 
 export class Terminals {
-  private readonly views = new Map<string, vscode.Terminal>(); // a transcript's file -> the view of its tail
+  private readonly views = new Map<string, vscode.Terminal>(); // a transcript's file (or a card's, before it has one) -> its view
 
   /** The view of a transcript's tail, the one that is there already where there is one. `side`: "" for the
-   *  session's own file, null for a subagent's own. */
-  tailOf(file: string, found: Found, title: string, what: string, side: string | null): vscode.Terminal {
-    const have = this.views.get(file);
+   *  session's own file, null for a subagent's own. `key`: what the view is kept under; `where`: its file, "" while
+   *  it is not written yet. */
+  tailOf(key: string, where: () => string, found: Found, title: string, what: string, side: string | null): vscode.Terminal {
+    const have = this.views.get(key);
     if (have && have.exitStatus === undefined && vscode.window.terminals.includes(have)) return have;
     const name = `◆ ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`;
-    const term = vscode.window.createTerminal({ name, pty: new TailView(file, found, what, side), iconPath: new vscode.ThemeIcon("type-hierarchy-sub") });
-    this.views.set(file, term);
+    const term = vscode.window.createTerminal({ name, pty: new TailView(where, found, what, side), iconPath: new vscode.ThemeIcon("type-hierarchy-sub") });
+    this.views.set(key, term);
     return term;
   }
+
 
   /** A new terminal in the session's folder that takes it up again: `claude --resume <id>`, `codex resume <id>`.
    *  The caller has made sure nothing has the session open. */

@@ -384,14 +384,16 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const card = page.drawn?.tasks.find((t) => t.id === id)?.card;
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
-    const side = card.side ? follow.model.sides.get(card.side) : undefined;
+    // an agent's card, its own transcript: one not written yet is waited for, as the page names it once it is
+    const agent = follow.found.agent === "claude" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too
+    const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
-    const own = !side && pid ? await terminalOf(pid) : undefined;
+    const own = agent ? undefined : (pid ? await terminalOf(pid) : undefined);
     if (own) return own.show(true);
     const who = follow.found.agent === "codex" ? "Codex" : "Claude Code", title = page.drawn?.tasks.find((t) => t.id === id)?.title ?? "";
-    const view = side?.file
-      ? this.terminals.tailOf(side.file, follow.found, title, "the tail of this subagent's own transcript", null)
-      : this.terminals.tailOf(follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
+    const view = agent
+      ? this.terminals.tailOf(`card:${id}`, fileOf, follow.found, title, "this agent's own transcript", null)
+      : this.terminals.tailOf(follow.found.file, () => follow.found.file, follow.found, info(follow.model, "idle").title, `the tail of this ${who} session's transcript`, "");
     view.show(true);
   }
 
