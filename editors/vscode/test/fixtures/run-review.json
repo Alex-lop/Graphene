@@ -39,7 +39,7 @@
  "width": null,
  "questions": [
   {
-   "id": "q1",
+   "id": "r1/s2/q1",
    "text": "CSV or Excel?",
    "default": "CSV",
    "options": [

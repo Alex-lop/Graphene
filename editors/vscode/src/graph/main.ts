@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, RUN_PRESS, stepActs, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -68,6 +68,7 @@ const FOOT = 46; // the canvas's foot, where the zoom's buttons and the legend s
 const AWAY_W = 264, AWAY_GAP = 20; // the region for what leaves this machine, right of the plan: never narrower than its label, the longest of which is "asks you first"
 const AWAY_PAD = 44; // a step past the line sits this far inside the region, so the gate on the line is clear of it
 const AWAY_TOP = 48; // and under the region's label
+const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear of its label, and of a question's badge over a step
 /** The narrow view by default: lanes read better than a downward graph at 280 to 400 px (lane 1's notes). */
 const NARROW_VIEW: "lanes" | "graph" = "lanes";
 const api = acquireVsCodeApi();
@@ -472,6 +473,7 @@ function header(s: StateX, blank: boolean) {
   const doing = s.sessions?.map((x) => x.status) ?? [];
   $("auto").dataset.status = !s.sessions ? "" : doing.includes("needs you") ? "needs you" : doing.includes("working") ? "working" : "idle";
   document.body.dataset.source = s.sessions ? "sessions" : "plan";
+  document.body.toggleAttribute("data-run", Boolean(s.runInfo)); // a run's page: its drafted steps dashed (graph.css)
   // one pipeline, the plan first: Plan, Run, Review; none before there is a plan to be at a stage of
   $("pipe").hidden = (!s.tasks.length && !s.runInfo) || !h.stages.length; // a page of sessions has no stages: nothing there is started
   $("stages").replaceChildren(...h.stages.map((st, i) => {
@@ -556,7 +558,8 @@ function place(s: StateX, down: boolean, lv: Level, k = zoom.k): Placed {
   const g = boxes(s, lv);
   // laid downward, a row wraps at what the canvas shows; zoomed out it shows more, and the rows stay as they are
   const opts = { goal: g.goal, boxW: d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: d.gapY, bandGap: d.bandGap,
-                 ...(down ? {} : { padX: d.padX, padY: d.padY }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined };
+                 // a run's page, across: room round the plan for its region's label and a question's badge over its step
+                 ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined };
   // the flow is the default: left to right by what waits on what, each card where its lines put it. Tasks that wait
   // on nothing stand one over another in their column. Only a plan the tab would not hold whole at its own size is
   // wrapped: its loose tasks then stand `STACK` high and side by side, where that fits better than the tower did
@@ -884,10 +887,34 @@ function regions(s: StateX, here: number, awayW: number) {
   const root = $("regions") as unknown as SVGGElement;
   root.replaceChildren();
   const out = s.tasks.filter((t) => t.leaves).length, asks = s.tasks.filter(asksYou).length, r = away(s, here, awayW);
+  if (s.runInfo && lay && !lay.down) runRegion(root, s, here || lay.width);
   if (!r || !out) return;
   root.appendChild(el("rect", { class: "region away", x: r.x, y: r.y, width: r.w, height: r.h, rx: 14 }));
   const label = root.appendChild(el("text", { class: "region-label away", x: r.x + 16, y: r.y + 21 }, `Leaves your machine · ${asks ? "asks you first" : `${out} task${out > 1 ? "s" : ""}`}`));
   if (lay!.down) fitText(label, lay!.width / 2 - 42 - r.x - 16); // left of the line down into it, and of the gate on that line
+}
+
+/** A run's page, across: the region "this machine" round its plan, its worktrees in its label, as the canvas has it;
+ *  and over a step its open question, the default it goes by, a click on it the step's pane, where it is answered. */
+function runRegion(root: SVGGElement, s: StateX, here: number) {
+  const r = s.runInfo!;
+  root.appendChild(el("rect", { class: "region here", x: 8, y: 8, width: here - 16, height: lay!.height - 16, rx: 14 }));
+  root.appendChild(el("text", { class: "region-label here", x: 24, y: 29 }, machineWords(r)));
+  if (r.stage !== "plan") return; // once Run is pressed the answers were sent: the pane says them
+  for (const q of s.questions) {
+    const p = q.about ? lay!.boxes[q.about] : undefined;
+    if (!p) continue;
+    const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
+    const words = `? ${q.text}${q.default ? ` · default ${q.default}` : ""}`;
+    const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
+    const text = g.appendChild(el("text", { x: 9, y: 15 }, words));
+    fitText(text, p.w - 18);
+    box.setAttribute("width", String(Math.min(p.w, (text.getComputedTextLength() || words.length * 6.5) + 18)));
+    g.appendChild(el("title", {}, `${q.text}: ${q.options.join(", ")}. A click: its answers, in its step's pane`));
+    const open = () => { cardTab = { id: q.about!, tab: "prompt" }; select(q.about!); };
+    g.addEventListener("click", open);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  }
 }
 
 /** Where the region for what leaves this machine stands, once a step does: right of the plan, or laid downward,
@@ -2246,6 +2273,17 @@ function planStep(body: HTMLElement, t: TaskX) {
     if (e.key === "Escape") { box.value = t.full; box.blur(); }
   });
   box.addEventListener("blur", () => setTimeout(() => { if (paneLast === "stale") pane(); }, 0));
+  for (const q of (state?.questions ?? []).filter((x) => x.about === t.id)) { // its open question: an option a click, the default until one is
+    const ask = part(body, q.text, q.default ? `default ${q.default}` : "");
+    const opts = div("pr-chips", undefined, ask);
+    for (const o of q.options) {
+      const b = opts.appendChild(document.createElement("button"));
+      b.className = o === q.default ? "" : "quiet";
+      b.textContent = o;
+      b.title = o === q.default ? "the default: what it goes by if nobody says otherwise" : "its answer";
+      b.addEventListener("click", () => api.postMessage({ type: "run", act: "answer", id: q.id, value: o }));
+    }
+  }
   const waits = part(body, "Waits for"), chips = div("pr-chips", undefined, waits);
   const steps = (state?.tasks ?? []).filter((x) => x.card?.kind === "step");
   for (const id of t.needs) {

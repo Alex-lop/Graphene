@@ -777,3 +777,15 @@ textarea.pr-edit:focus { outline: 1px solid var(--focus); outline-offset: -1px; 
 .pr-add { height: 22px; font: inherit; font-size: 12px; color: var(--dim); background: var(--vscode-dropdown-background, var(--bg)); border: 1px dashed var(--line-3); border-radius: var(--r-lg); padding: 0 6px; }
 .pr-add:focus { outline: 1px solid var(--focus); outline-offset: -1px; }
 .pr-why { flex-basis: 100%; margin-bottom: 6px; color: var(--came-back); font-size: 12px; }
+/* a run's plan in "this machine", and a question's badge over its step, as the canvas has them */
+.region.here { fill: none; stroke: var(--line-2); }
+.region-label.here { fill: var(--dim); font-size: 11px; letter-spacing: 0.04em; font-family: var(--font); }
+.q-badge { cursor: pointer; }
+.q-badge rect { fill: color-mix(in srgb, var(--review) 12%, var(--bg)); stroke: color-mix(in srgb, var(--review) 55%, transparent); }
+.q-badge text { fill: var(--fg); font-size: 12px; font-family: var(--font); }
+.q-badge:hover rect, .q-badge:focus-visible rect { stroke: var(--review); }
+.q-badge:focus { outline: none; }
+body.vscode-high-contrast .region.here, body.vscode-high-contrast-light .region.here { stroke: var(--line-1); }
+/* a run's drafted step, as the canvas draws one: dashed in the drafted colour, its line under it in that colour */
+body[data-run] .task.st-proposed .box { stroke: color-mix(in srgb, var(--proposed) 60%, transparent); stroke-dasharray: 5 4; }
+body[data-run] .task.st-proposed .sub { fill: var(--proposed); }
