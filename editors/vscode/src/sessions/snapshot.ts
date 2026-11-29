@@ -6,6 +6,7 @@
 // Pure: sessions in, a snapshot out.
 import * as path from "node:path";
 import { cutWhole } from "../graph/marks.ts";
+import { agentName } from "../graph/words.ts";
 import { parseState, tokensOf, type Card, type GitFacts, type Receipt, type Sent, type SessionInfo, type State, type Totals, type Word } from "../state.ts";
 import { COMMAND, str, SUBAGENT, WORKFLOW, WRITES, type Raw } from "./events.ts";
 import { addSpend, sidesOf, spent, subOver, type Call, type Model, type Side, type Spend, type Todo, type Turn } from "./model.ts";
@@ -178,8 +179,9 @@ function line(calls: readonly Call[], said: readonly string[], over: boolean, cw
 export function cards(m: Model, st: Status, now: number, band: string | null, git: GitFacts | null = null): Drawn {
   // the end of a session's id, not its start: Codex's begins with the time, which two sessions a minute apart share
   const key = m.id.slice(-12) || "session", id = (k: string) => `${key}/${k}`;
-  const who = m.agent === "codex" ? "Codex" : "Claude Code";
-  const idle = m.last ? Math.max(0, Math.round((now - ms(m.last)) / 1000)) : null;
+  const who = agentName(m.agent);
+  // Cursor's lines have no time but a request's minute: its file's last write is when it was last heard from
+  const heard = m.agent === "cursor" ? m.touched : ms(m.last), idle = heard ? Math.max(0, Math.round((now - heard) / 1000)) : null;
   // a card still under way says what the session says: working, needs you (a diamond, as a task that asks), or idle
   const under = (): { state: Word; needs_you: boolean; says: string } =>
     st === "working" ? { state: "running", needs_you: false, says: "working" }
@@ -274,7 +276,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     m.subs.filter((s) => s.turn === t.n).forEach((s, i) => {
       const by = (s.todo && todos.get(s.todo)) || card, k = `r${t.n}s${i + 1}`, sides = sidesOf(m, s);
       // a workflow's run that was killed or failed says so, and so does each of its agents it cut off
-      const done = m.agent === "codex" ? over : subOver(m, s), failed = (s.call.done && s.call.error) || s.status === "failed" ? "failed" : s.status === "killed" ? "stopped" : "";
+      const done = m.agent !== "claude" ? over : subOver(m, s), failed = (s.call.done && s.call.error) || s.status === "failed" ? "failed" : s.status === "killed" ? "stopped" : "";
       if (s.kind === "subagent") {
         const x = sides[0];
         return void out.push([by, agent(k, s.title || x?.meta?.description || "", x, s.call, by, done, failed, s.type || x?.meta?.type || "")]);
@@ -341,7 +343,7 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
     const c = base(`r${t.n}`, titleOf(t.text) || "continued", t.text, "request");
     Object.assign(did(c, t.calls), { tail: tailOf(t.calls, m.cwd), note: line(t.calls, t.said, over, m.cwd) });
     (c.card as Card).sent = { prompt: t.text, type: "", model: m.model, effort: "", background: false, by: "", at: t.at, returned: over ? t.said.at(-1) ?? "" : "", file: m.file };
-    spend(c, t.spend, t.at, over ? t.endAt || m.last : "");
+    spend(c, t.spend, t.at, over ? t.endAt || (m.agent === "cursor" ? "" : m.last) : ""); // Cursor says no request's end: no time for how long it took
     tasks.push(say(c, over ? { state: "done", says: t.stopped ? "interrupted" : "done" } : under()));
     for (const p of prev) edges.push([p, c.id, "needs"]);
     prev = [c.id];
@@ -389,7 +391,9 @@ export function cards(m: Model, st: Status, now: number, band: string | null, gi
 /** What Home and a page's band say of a session. */
 export function info(m: Model, st: Status, open = false, git: GitFacts | null = null): SessionInfo {
   const first = m.turns.find((t) => t.text)?.text ?? "";
-  return { id: m.id, agent: m.agent, title: m.title || titleOf(first) || "a session with no request yet", status: st, cwd: m.cwd, branch: m.branch, file: m.file, last: m.last,
+  return { id: m.id, agent: m.agent, title: m.title || titleOf(first) || "a session with no request yet", status: st, cwd: m.cwd, branch: m.branch, file: m.file,
+           // Cursor stamps only a request: when it was last heard of is its file's last write
+           last: m.agent === "cursor" && m.touched ? new Date(m.touched).toISOString() : m.last,
            requests: m.turns.filter((t) => t.text).length, error: m.error, open,
            // the session as a whole: every call of its own thread and of its subagents', in the order they were made
            receipt: receipt([...m.calls.values()], m.cwd), git };

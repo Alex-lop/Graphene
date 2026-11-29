@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
-import { FAN, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { FAN, info, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { cursorLine, cursorReader } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
 test("Claude Code: the snapshot is a card a request, in order, with what each wrote and what the last is doing", async () => {
@@ -356,4 +357,63 @@ test("agents whose notes name each other as parent are drawn, under their reques
   }
   const s = snapshot([m], late);
   assert.deepEqual(s.tasks.slice(1).map((t) => [t.title, t.card!.sent!.by]), [["agent p", s.tasks[0]!.id], ["agent q", s.tasks[0]!.id], ["agent r", s.tasks[0]!.id]]);
+});
+
+test("Cursor: a card a request, its files from the calls' inputs, its commands run with no result seen, and no time for how long", async () => {
+  const m = await read("cursor.jsonl", "cursor"), now = at("2026-11-24T18:00:00.000Z");
+  const s = snapshot([m], now);
+  assert.deepEqual(s.sessions!.map((x) => [x.agent, x.status, x.requests, x.receipt!.tests]), [["cursor", "idle", 2, "unseen"]]);
+  const [first, second] = s.tasks.filter((t) => t.card!.kind === "request");
+  assert.deepEqual([first!.title, first!.state, first!.agent, first!.changed], ["Fix the word counter: two spaces in a row count as a word.", "done", "Cursor", ["count.py", "test_count.py"]]);
+  assert.deepEqual(first!.card!.receipt!.checks.map((c) => [c.tool, c.verdict]), [["pytest", "unseen"]]); // ran; never a tick
+  assert.deepEqual([first!.card!.began, first!.card!.ended], ["2026-11-24T14:05:00.000Z", ""]); // typed at; its end is not said
+  assert.deepEqual(second!.changed, ["count.py", "NOTES.md", "old_notes.txt"]);
+  assert.deepEqual(second!.card!.receipt!.flags.map((f) => [f.kind, f.line]), [["delete", "old_notes.txt"]]);
+  assert.ok(s.tasks.some((t) => t.card!.kind === "subagent" && t.title === "Review the counter"));
+  // still being written: working by its file's last write, as no process of Cursor's says
+  m.touched = now - 1000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "working");
+  m.touched = now - QUIET - 60_000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "idle");
+});
+
+test("Cursor: a turn that ended in an error (an abort, the provider's, the connection's) says interrupted, not done", () => {
+  const m = empty("cursor", "x");
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"path":"/work/app/count.py"}}]}}',
+   '{"type":"turn_ended","status":"error","error":"made-up words"}'].flatMap(cursorLine).forEach((e) => fold(m, e));
+  assert.equal(m.turns[0]!.stopped, true);
+  assert.equal(snapshot([m], 0).tasks[0]!.card!.says, "interrupted");
+});
+
+test("Cursor: a question it put to the person needs you until its file says more; another file's lines do not answer it", () => {
+  const now = at("2026-11-24T18:00:00.000Z"), mine = cursorReader(), other = cursorReader();
+  const m = empty("cursor", "x"), take = (line: string) => mine(line).forEach((e) => fold(m, e));
+  take('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}');
+  take('{"role":"assistant","message":{"content":[{"type":"tool_use","name":"AskQuestion","input":{"title":"Which name?","questions":[{"id":"n","prompt":"Which name?","options":[{"id":"a","label":"tally"}]}]}}]}}');
+  m.touched = now - 5 * 60_000;
+  other('{"role":"assistant","message":{"content":[{"type":"text","text":"Another session goes on."}]}}');
+  assert.equal(status(m, now), "needs you");
+  take('{"role":"assistant","message":{"content":[{"type":"text","text":"Renaming it to tally."}]}}'); // answered: it went on
+  m.touched = now - 1000;
+  assert.equal(status(m, now), "working");
+});
+
+test("Cursor: a flag from a command is the fact that it ran, its exit code not recorded; on a line with others, a guess", () => {
+  const m = empty("cursor", "x"), read = cursorReader();
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Ship it.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"git push --force origin main"}}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"pytest && git push"}}]}}'].flatMap(read).forEach((e) => fold(m, e));
+  assert.deepEqual(snapshot([m], 0).tasks[0]!.card!.receipt!.flags.map((f) => [f.line, f.guess, f.note]), [
+    ["git push --force origin main", false, "it ran git with a force flag; its exit code was not recorded"],
+    ["git push --force origin main", false, "it ran git push; its exit code was not recorded"],
+    ["git push", true, "git push is on a line whose exit code was not recorded: whether it ran, or worked, is not seen"],
+  ]);
+});
+
+test("Cursor: a session is last heard of at its file's last write, a request with no stamp too", () => {
+  const m = empty("cursor", "x"), written = at("2026-11-24T18:00:00.000Z");
+  cursorLine('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}').forEach((e) => fold(m, e));
+  m.touched = written;
+  assert.equal(info(m, "idle").last, "2026-11-24T18:00:00.000Z");
 });

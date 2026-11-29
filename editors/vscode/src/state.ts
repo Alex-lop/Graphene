@@ -175,11 +175,11 @@ export interface RunInfo {
   unbegun?: string[];
 }
 
-/** A session on a page: one agent conversation, as Claude Code or Codex records it on disk. `status`: needs you
+/** A session on a page: one agent conversation, as Claude Code, Codex or Cursor records it on disk. `status`: needs you
  *  only when the file proves it, else working or idle. `error`: a file that could not be read, in one line. */
 export interface SessionInfo {
   id: string;
-  agent: "claude" | "codex";
+  agent: "claude" | "codex" | "cursor";
   title: string;
   status: "working" | "needs you" | "idle";
   cwd: string;
@@ -415,7 +415,7 @@ function parseReceipt(v: unknown): Receipt | null {
 
 function parseSession(r: Raw): SessionInfo {
   const status = str(r.status);
-  return { id: str(r.id), agent: r.agent === "codex" ? "codex" : "claude", title: str(r.title),
+  return { id: str(r.id), agent: r.agent === "codex" || r.agent === "cursor" ? r.agent : "claude", title: str(r.title),
            status: status === "working" || status === "needs you" ? status : "idle",
            cwd: str(r.cwd), branch: str(r.branch), file: str(r.file), last: str(r.last), requests: int(r.requests, 0), error: str(r.error), open: bool(r.open),
            receipt: parseReceipt(r.receipt),

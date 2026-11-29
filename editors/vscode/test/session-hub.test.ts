@@ -198,6 +198,19 @@ test("Home's glance at a long session proves nothing from a question its start l
   h.stop();
 });
 
+test("Home's glance at a session hears it by its file's last write too: a request typed long ago, its file written now, is working", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  // as Cursor's are: the request is the only line with a time
+  writeFileSync(file("quiet"), `${JSON.stringify({ type: "user", cwd: folder, sessionId: "quiet", timestamp: new Date(Date.now() - 10 * 60_000).toISOString(), message: { content: "rename the counter" } })}\n`);
+  await h.scan(); await settle();
+  for (const p of [...vscode.panels]) close(p); // no page follows it: Home reads it at a glance
+  const [row] = await h.list();
+  assert.equal(row!.status, "working");
+  h.stop();
+});
+
 test("Talk to this agent opens its conversation in a terminal and no page for the copy it is taken up from", async () => {
   for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
   const fixture = (name: string, to: string) => writeFileSync(to, readFileSync(new URL(`./fixtures/sessions/${name}`, import.meta.url), "utf8").replaceAll('"/work/app"', JSON.stringify(folder)));
