@@ -494,6 +494,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tile.by-sub { --who: var(--agent-sub); }
 .tile.you { --who: var(--review); }
 .tile.cmd text { font-family: var(--mono); font-size: 10px; font-weight: 600; }
+/* a session's or a run's page: the letter in its agent's colour, as the canvas's; the whole goal's tile its ring in the done colour */
+body:is([data-source="sessions"], [data-run]) .tile text { fill: color-mix(in srgb, var(--who) 70%, var(--fg)); }
+body:is([data-source="sessions"], [data-run]) .tile.by-sub text { fill: var(--fg); }
+.tile.by-goal { --who: var(--done); }
+.tile.by-goal circle { fill: none; stroke: var(--done); stroke-width: 2; }
 :is(body.vscode-high-contrast, body.vscode-high-contrast-light) .tile rect { fill: none; stroke: var(--border); }
 :is(body.vscode-high-contrast, body.vscode-high-contrast-light) .tile text { fill: var(--fg); }
 .pill rect { fill: var(--tint); }
@@ -561,6 +566,9 @@ body[data-source="sessions"] .task:hover .port:not(.wired) { opacity: 0; } /* a 
 .foot:is(.warn, .red) .tint { fill: color-mix(in srgb, var(--wash, var(--c)) 11%, transparent); }
 body.vscode-light:is([data-source="sessions"], [data-run]) .foot:is(.warn, .red) .tint { fill: color-mix(in srgb, var(--wash, var(--c)) 7%, transparent); }
 .foot .hair { stroke: var(--card-border); }
+/* a run's step that is done and whose receipt says a test failed: the cross and the words in the failed colour, no band */
+body[data-run] .task.st-done .foot.red .tint { fill: none; }
+body[data-run] .task.st-done .foot.red .foot-v { fill: var(--came-back); }
 .foot-v { fill: var(--dim); font-size: 12px; font-family: var(--font); } /* the UI's font, not mono: a Java test's name fits whole on a card */
 .foot.warn .foot-v { fill: color-mix(in srgb, var(--running) 55%, var(--fg)); } /* amber that still reads as words on the amber foot of a light card */
 /* the card's one act, at its status line's right end: a quiet button, so the one filled act on screen is the pane's

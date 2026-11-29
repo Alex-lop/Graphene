@@ -1254,7 +1254,8 @@ function cardTitle(grp: SVGGElement, title: string, x = TEXT_X, max = BOX_W - x 
 function tile(grp: SVGGElement, by: { kind: string; mark: string; label: string }) {
   const t = grp.appendChild(el("g", { class: `tile by-${by.kind}`, "aria-hidden": "true" })); // by-: `sub` is the status line's class
   t.appendChild(el("rect", { x: PAD - 2, y: 9, width: TILE, height: TILE, rx: 6 }));
-  t.appendChild(el("text", { x: PAD - 2 + TILE / 2, y: 9 + TILE / 2 + 4.5, "text-anchor": "middle" }, by.mark.slice(0, 2)));
+  if (by.kind === "goal") t.appendChild(el("circle", { cx: PAD - 2 + TILE / 2, cy: 9 + TILE / 2, r: 5 }));
+  else t.appendChild(el("text", { x: PAD - 2 + TILE / 2, y: 9 + TILE / 2 + 4.5, "text-anchor": "middle" }, by.mark.slice(0, 2)));
   t.appendChild(el("title", {}, by.label));
 }
 
@@ -1338,7 +1339,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const fh = h - SUB_H, subY = h - 7; // its frame, taller by its attempts, and under it its status line
   frame(grp, fh, t.id === selected);
   if (badge) drawBadge(grp, badge, down); // laid downward, left of the line into the card's top, cut there (its hover has it whole)
-  tile(grp, by);
+  tile(grp, goal ? { ...by, kind: "goal", mark: "" } : by); // the whole goal's: the canvas's ring, not its command's first word
   const corner = cornerMark(t); // its state's mark, inside the card at its title's right, as a row has it at its left
   // a session's or a run's card: its mark on its top-right corner, as the canvas has it, and its title the card's width
   cardTitle(grp, t.title, TEXT_X, t.card ? BOX_W - TEXT_X - PAD + 4 : undefined);
