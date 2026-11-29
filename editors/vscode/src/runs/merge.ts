@@ -12,7 +12,7 @@ export interface StepDiff { files: { path: string; status: string }[]; stat: str
 /** `from`: the commit the step's worktree started at (after the work it took in from the steps it waited for), so its
  *  diff is its own. `branch`: its branch, or the commit it was at when it was merged. */
 export async function diffOf(folder: string, base: string, branch: string, from = ""): Promise<StepDiff> {
-  const range = from ? [await takenIn(folder, from, branch), branch] : [`${base}...${branch}`];
+  const range = from ? [await takenIn(folder, base, from, branch), branch] : [`${base}...${branch}`];
   const [names, stat] = await Promise.all([git(folder, ["diff", "--name-status", ...range]), git(folder, ["diff", "--shortstat", ...range])]);
   const files = names.out.split("\n").filter(Boolean).map((l) => {
     const [status = "", ...paths] = l.split("\t");
@@ -21,21 +21,21 @@ export async function diffOf(folder: string, base: string, branch: string, from 
   return { files, stat: stat.out.trim() };
 }
 
-/** What a step's branch holds that is not its own work: the commit it started at, with each branch its session merged
- *  into it since (its base, moved on) merged in too, as git would merge them. A merge commit on the branch's own line
- *  brings in its second parent's work, which `from..branch` would count as the step's. Each merge is written as an
- *  object with no ref (`merge-tree`, `commit-tree`), so nothing in the folder or its branches changes. */
-async function takenIn(folder: string, from: string, branch: string): Promise<string> {
-  const merges = (await git(folder, ["log", "--first-parent", "--merges", "--reverse", "--format=%P", `${from}..${branch}`])).out.split("\n").filter(Boolean);
-  let at = from, tree = from;
-  for (const parent of merges.flatMap((m) => m.split(" ").slice(1))) {
-    // exit 1 is a conflict, its tree with the markers: the step's resolution of them is its own work
-    tree = (await git(folder, ["merge-tree", "--write-tree", at, parent])).out.split("\n")[0]!.trim();
-    if (!/^[0-9a-f]{40,64}$/.test(tree)) return from; // ponytail: git before 2.38 has no --write-tree; the old range, base files and all
-    at = (await git(folder, ["commit-tree", tree, "-p", at, "-p", parent, "-m", "taken in"])).out.trim(); // the next merge's side
-    if (!at) break;
-  }
-  return tree;
+/** What a step's branch holds that is not its own work: the commit it started at, with the newest commit of the base's
+ *  own line (its first parents) that the branch holds merged in, as git would merge them. However its session took the
+ *  base in (a merge, a fast-forward, a rebase, a pull), those commits are the base's, which `from..branch` would count
+ *  as the step's; a side branch of its own is not on the base's line, so its work stays the step's. Once the step is
+ *  merged (`--no-ff`), its merge commit is on that line but not in its tip, so the tip's work stays its own too. The
+ *  merge is a tree with no ref (`merge-tree`), no commit: nothing in the folder or its branches changes. */
+async function takenIn(folder: string, base: string, from: string, branch: string): Promise<string> {
+  const held = new Set((await git(folder, ["rev-list", branch, `^${from}`])).out.split("\n"));
+  // ponytail: two lists of the history since the step began; one `merge-base` per commit if they ever grow too long
+  const line = (await git(folder, ["rev-list", "--first-parent", base, `^${from}`])).out.split("\n").filter(Boolean);
+  const newest = line.find((c) => held.has(c));
+  if (!newest) return from;
+  // exit 1 is a conflict, its tree with the markers: the step's resolution of them is its own work
+  const tree = (await git(folder, ["merge-tree", "--write-tree", from, newest])).out.split("\n")[0]!.trim();
+  return /^[0-9a-f]{40,64}$/.test(tree) ? tree : from; // ponytail: git before 2.38 has no --write-tree; the old range, base files and all
 }
 
 /** Merges a step's branch into the folder, which must be on the run's base. "" when it went; else one line, and a
