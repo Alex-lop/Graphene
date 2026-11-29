@@ -1113,7 +1113,7 @@ function actButton(grp: SVGGElement, act: Button, id: string, title: string, go 
  *  Enter, Space), posting what a click on the card posts. Its left edge, where the status line's room ends. */
 function termButton(grp: SVGGElement, t: TaskX, y: number): number {
   const b = grp.appendChild(el("g", { class: "act term", role: "button", tabindex: 0, "aria-label": `Open in terminal: ${t.title}` }));
-  const x = BOX_W - 22;
+  const x = BOX_W - 26;
   b.appendChild(el("rect", { x, y: y - 13.5, width: 22, height: 19, rx: 5 }));
   b.appendChild(el("path", { d: ICONS.terminal ?? "", transform: `translate(${x + 4} ${y - 11.5}) scale(0.875)` }));
   b.appendChild(el("title", {}, "Open in terminal: this agent's own session, its prompt at the top"));
@@ -1290,13 +1290,13 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // the agents it is set to, whose hover says what that costs. Chosen, it has none: its pane holds that act, once
   const chosen = t.id === selected;
   const act = chosen ? null : cardAct(t, replaying(), seen.has(t.id)); // its changes opened here: Approve, as its pane says
-  let right = BOX_W;
+  let right = BOX_W, term = false;
   // a gate the run waits on is filled (graph.css `.act.waits`): a step past the line or of your own, a write stopped
   if (act) right = actButton(grp, act, t.id, t.title, undefined, act.act === "markDone" || (act.act === "handBack" && t.state === "running"), subY);
   else if (!chosen && asked && stateMark(t) === "you" && !replaying()) { // it wants you for its question: its answers are in its pane, the first one focused
     right = actButton(grp, { label: "Answer…", act: "answer", icon: "", main: true, title: `its answers, in its pane: ${asked}` }, t.id, t.title,
                       () => { select(t.id); document.querySelector<HTMLElement>("#details .ask-opts button")?.focus(); }, false, subY);
-  } else if (!chosen && agentCard(t) && !state?.replay) right = termButton(grp, t, subY); // its pane has it too, in words
+  } else if (!chosen && agentCard(t) && !state?.replay) term = true; // drawn in its foot, under: its pane has it too, in words
   else {
     const tail = t.card ? "" : t.state === "running" && t.model && t.forks.length < 2 ? cut(t.model, 14) : times; // a session's card: its line is what it is doing, its model is in its pane
     const end = tail ? grp.appendChild(el("text", { class: tail === times ? "times" : "model", x: right, y: subY, "text-anchor": "end" }, tail)) : null;
@@ -1323,6 +1323,10 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const today = (n: number) => (t.card?.receipt ? receiptFoot(t.card.receipt, n) : ran ? cutWhole(t.note ?? "", n) : goal ? "" : t.card && t.check ? cutWhole(t.check, n) : "");
   // the goal's before its check ran: its chip and its line say it, as the canvas's, and no foot repeats it with the not-run mark
   if (!goal || ran) cardFoot(grp, check, (n) => (t.card ? footLine(t, today, n) : doneWhen(t, n)), fh, BOX_W, t.card ? "" : undefined, Boolean(t.card?.receipt));
+  if (term) { // an agent's Open in terminal: a button inside its card, at its foot's right, its foot's words kept clear of it
+    const x = termButton(grp, t, fh - 6.5), v = grp.querySelector<SVGTextElement>(".foot-v");
+    if (v) fitText(v, x - 6 - Number(v.getAttribute("x")));
+  }
   grp.appendChild(el("title", {}, hover));
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port
