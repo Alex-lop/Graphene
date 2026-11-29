@@ -908,9 +908,10 @@ export function runStages(r: RunInfo, tasks: readonly Pick<TaskX, "id" | "state"
     : [clock(r.plan.seconds), r.plan.steps ? plural(r.plan.steps, "step") : "", r.plan.questions ? plural(r.plan.questions, "question") : ""].filter(Boolean).join(" · ");
   const conflicted = (t: (typeof steps)[number]) => Boolean(r.conflicts?.includes(stepPart(t.id))); // drawn as came back, its work done
   const needs = n((t) => t.needs_you), working = n((t) => t.state === "running" && !t.needs_you), done = n((t) => t.state === "done" || conflicted(t));
-  const stopped = n((t) => t.state === "came back" && !conflicted(t));
+  // a step whose check failed is not one the person stopped: each said as what it is (the run's step state, `says`)
+  const failed = n((t) => t.state === "came back" && !conflicted(t) && t.card?.says === "failed"), stopped = n((t) => t.state === "came back" && !conflicted(t)) - failed;
   const run = r.stage === "plan" ? "" : r.stage === "run" // who needs you is the header's pill, said once
-    ? [working ? `${working} working` : "", done ? `${done} done` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
+    ? [working ? `${working} working` : "", done ? `${done} done` : "", failed ? `${failed} failed` : "", stopped ? `${stopped} stopped` : ""].filter((x, i) => x && (i !== 1 || !working)).join(" · ")
     : `${done} of ${steps.length} done`;
   const asks = n((t) => t.needs_you || t.state === "yours" || t.state === "review");
   const review = r.stage !== "review" ? "" : r.conflict ? "a merge did not go"
