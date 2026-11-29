@@ -1,0 +1,106 @@
+// What starts when, and a run's state as a fold of its events (src/runs/schedule.ts).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Ev, Own } from "../src/runs/hooks.ts";
+import { fold, lastWords, next, promptOf, toCheck } from "../src/runs/schedule.ts";
+import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
+
+const plan = (id: string, waits_for: string[] = [], more: Partial<PlanStep> = {}): PlanStep =>
+  ({ id, title: `Step ${id}`, prompt: `Do ${id}.`, files: [], waits_for, check: null, questions: [], leaves: false, ...more });
+
+/** A fan-out (s1, s2), a join (s3 waits for both) and a push that leaves (s4). */
+const run = (base = "main"): Run => ({
+  schema: 1, id: "r1", goal: "g", folder: "/work", created: "t0", stage: "run", planner: { session: "", started: "", ended: "", error: "" },
+  stopAfterPlan: true, steps: [plan("s1"), plan("s2", [], { check: "pytest -q" }), plan("s3", ["s1", "s2"]), plan("s4", ["s3"], { leaves: true })].map(drafted),
+  check: "pytest", checked: "", checkLine: "", base, started: "t0", ended: "",
+});
+let n = 0;
+const own = (g: Own): Ev => ({ at: `t${++n}`, ...g });
+const hook = (hook: string, session: string, type = "", last = ""): Ev => ({ at: `t${++n}`, hook, session, type, last });
+const start = (step: string, session: string): Ev => own({ kind: "start", step, session, worktree: `/wt/${step}`, branch: `graphene/r1/${step}` });
+const states = (r: Run) => Object.fromEntries(r.steps.map((s) => [s.id, s.state]));
+
+test("a fan-out starts at once; the join waits for both; the step that leaves asks for its click", () => {
+  let r = fold(run(), []);
+  assert.deepEqual(next(r).map((s) => s.id), ["s1", "s2"]);
+  const evs = [start("s1", "a"), start("s2", "b"), hook("Stop", "a")];
+  r = fold(run(), evs);
+  assert.deepEqual(states(r), { s1: "done", s2: "working", s3: "waiting", s4: "waiting" });
+  assert.deepEqual(next(r), []);
+  evs.push(hook("Stop", "b"));
+  r = fold(run(), evs);
+  assert.equal(r.steps[1]!.checked, "running"); // its turn is over, its check not yet
+  assert.deepEqual(toCheck(r).map((s) => s.id), ["s2"]);
+  evs.push(own({ kind: "check", session: "b", ok: true, line: "3 passed" }));
+  r = fold(run(), evs);
+  assert.deepEqual([r.steps[1]!.state, r.steps[1]!.checkLine], ["done", "3 passed"]);
+  assert.deepEqual(next(r).map((s) => s.id), ["s3"]);
+  evs.push(start("s3", "c"), hook("Stop", "c"));
+  r = fold(run(), evs);
+  assert.deepEqual([r.steps[3]!.state, next(r), r.stage], ["asks", [], "run"]); // nothing leaves without a click
+  evs.push(own({ kind: "approve", step: "s4" }));
+  assert.deepEqual(next(fold(run(), evs)).map((s) => s.id), ["s4"]);
+  evs.push(start("s4", "d"), hook("Stop", "d"));
+  r = fold(run(), evs);
+  assert.equal(r.stage, "review");
+  assert.equal(r.ended, evs.at(-1)!.at);
+});
+
+test("a folder that is not a git repository runs its steps one at a time", () => {
+  assert.deepEqual(next(fold(run(""), [])).map((s) => s.id), ["s1"]);
+  assert.deepEqual(next(fold(run(""), [start("s1", "a")])), []);
+  assert.deepEqual(next(fold(run(""), [start("s1", "a"), hook("Stop", "a")])).map((s) => s.id), ["s2"]);
+});
+
+test("a permission prompt is needs you at once, its answer is working again, and a denial stays needs you", () => {
+  const evs = [start("s1", "a"), hook("PreToolUse", "a"), hook("PermissionRequest", "a")];
+  assert.equal(fold(run(), evs).steps[0]!.state, "needs you");
+  evs.push(hook("Notification", "a", "permission_prompt"));
+  assert.equal(fold(run(), evs).steps[0]!.state, "needs you");
+  evs.push(hook("PostToolUse", "a"));
+  assert.equal(fold(run(), evs).steps[0]!.state, "working");
+  evs.push(hook("Notification", "a", "idle_prompt")); // idle is not a question
+  assert.equal(fold(run(), evs).steps[0]!.state, "working");
+  evs.push(hook("PermissionRequest", "a")); // answered "No": Claude Code waits for words, with no line of its own
+  assert.equal(fold(run(), evs).steps[0]!.state, "needs you");
+  evs.push(hook("UserPromptSubmit", "a"));
+  assert.equal(fold(run(), evs).steps[0]!.state, "working");
+});
+
+test("a closed terminal or a session's end before the turn ended is stopped; after it, nothing changes", () => {
+  let r = fold(run(), [start("s1", "a"), own({ kind: "closed", session: "a" }), start("s2", "b"), hook("SessionEnd", "b", "other")]);
+  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.why, r.steps[1]!.state], ["stopped", "its terminal closed before its turn ended", "stopped"]);
+  r = fold(run(), [start("s1", "a"), hook("Stop", "a"), own({ kind: "closed", session: "a" }), hook("SessionEnd", "a", "prompt_input_exit")]);
+  assert.equal(r.steps[0]!.state, "done");
+  r = fold(run(), [start("s1", "a"), own({ kind: "failed", step: "s2", line: "conflict merging graphene/r1/s0: app.py" })]);
+  assert.deepEqual([r.steps[1]!.state, r.steps[1]!.why], ["failed", "conflict merging graphene/r1/s0: app.py"]);
+});
+
+test("a retry is a new attempt with a new session; a resume keeps the session; old sessions' lines are passed over", () => {
+  const evs = [start("s1", "a"), own({ kind: "closed", session: "a" }), start("s1", "b"), hook("Stop", "a")];
+  let r = fold(run(), evs);
+  assert.deepEqual([r.steps[0]!.session, r.steps[0]!.attempts.map((a) => a.session), r.steps[0]!.state], ["b", ["a", "b"], "working"]);
+  evs.push(own({ kind: "closed", session: "b" }), own({ kind: "start", step: "s1", session: "b", worktree: "/wt/s1", branch: "x", resume: true }));
+  r = fold(run(), evs);
+  assert.deepEqual([r.steps[0]!.attempts.length, r.steps[0]!.state], [2, "working"]);
+});
+
+test("a reload in the middle: the stored run, whatever it says, and the same lines fold to the same run", () => {
+  const evs = [start("s1", "a"), start("s2", "b"), hook("PermissionRequest", "b")];
+  const once = fold(run(), evs);
+  const stale = { ...once, stage: "review" as const, steps: once.steps.map((s) => ({ ...s, state: "done" as const })) };
+  assert.deepEqual(fold(stale, evs), once);
+  assert.deepEqual(states(once), { s1: "working", s2: "needs you", s3: "waiting", s4: "waiting" });
+});
+
+test("a merge and the goal's check fold onto the run", () => {
+  const r = fold(run(), [start("s1", "a"), hook("Stop", "a"), own({ kind: "merged", step: "s1", ok: false, line: "conflicts in app.py" }), own({ kind: "goal", ok: null, line: "" })]);
+  assert.deepEqual([r.steps[0]!.merged, r.steps[0]!.conflict, r.checked], [false, "conflicts in app.py", "running"]);
+});
+
+test("a step is sent its prompt, its answers (the default unless chosen), a retry's last words, and to commit", () => {
+  const s = drafted(plan("s1", [], { questions: [{ text: "CSV or Excel", options: ["CSV", "Excel"], default: "CSV" }, { text: "Tabs", options: ["2", "4"], default: "2", answer: "4" }] }));
+  assert.equal(promptOf(s, { git: true }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nWhen you are done, commit your work in this folder with git.");
+  assert.equal(promptOf(s, { git: false, lastWords: "2 tests fail." }), "Do s1.\n\nCSV or Excel: CSV\nTabs: 4\n\nAn earlier try at this step ended with these words:\n2 tests fail.");
+  assert.equal(lastWords([hook("Stop", "a", "", "first"), hook("Stop", "b", "", "other"), hook("Stop", "a", "", "second")], "a"), "second");
+});
