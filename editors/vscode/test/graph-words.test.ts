@@ -616,9 +616,9 @@ test("what is worth a second look: the three kinds most worth it in the receipt'
   const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
   const r = (...flags: Receipt["flags"]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
   assert.equal(flagsWords(r(f("force", "git push --force origin fix"), f("hard reset"), f("test edited after it failed"), ...Array.from({ length: 30 }, () => f("delete")), f("pull request"), ...Array.from({ length: 5 }, () => f("push")))),
-               "force push · hard reset · a test edited after it failed · +36 more");
-  assert.equal(flagsWords(r(f("outside the folder"), f("outside the folder"), f("force", "git commit --no-verify"), f("delete"), f("delete"), f("delete"), f("push"))), "a write outside the folder ×2 · force flag · delete ×3 · +1 more");
-  assert.equal(flagsWords(r(f("push"))), "push");
+               "force-pushed · ran a hard reset · edited a test after it failed · +36 more");
+  assert.equal(flagsWords(r(f("outside the folder"), f("outside the folder"), f("force", "git commit --no-verify"), f("delete"), f("delete"), f("delete"), f("push"))), "wrote outside the folder ×2 · used --force · deleted files ×3 · +1 more");
+  assert.equal(flagsWords(r(f("push"))), "pushed");
   assert.equal(flagsWords(r()), "");
   // the pane folds them as the header does: the first of each of those kinds, the same +N more, every row on a click
   const many = r(...Array.from({ length: 6 }, () => f("outside the folder", "/elsewhere/a")), f("force", "git push -f"), ...Array.from({ length: 22 }, () => f("delete", "rm x")), ...Array.from({ length: 7 }, () => f("push")));
@@ -678,7 +678,17 @@ test("the region round a run's plan says where its agents work: a worktree each,
 test("a card's badge says its flag most worth a look and how many of its kind, the rest left to its pane", () => {
   const f = (kind: Receipt["flags"][number]["kind"], line = "") => ({ kind, line, note: "", guess: false });
   const r = (...flags: ReturnType<typeof f>[]): Receipt => ({ changed: [], checks: [], tests: "none", flags });
-  assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "delete ×22");
-  assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "force push");
+  assert.equal(topFlag(r(...Array.from({ length: 22 }, () => f("delete")), f("push"))), "! deleted files ×22");
+  assert.equal(topFlag(r(f("force", "git push --force origin fix"), f("delete"))), "! force-pushed");
   assert.equal(topFlag(r()), "");
+});
+
+import { modelName, sessionLine, wordCut } from "../src/graph/words.ts";
+test("a model's chip reads short and whole, and a session card's line ends on a word with no backticks", () => {
+  assert.deepEqual(["claude-opus-4-5-20251101", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5[1m]", "claude-3-5-haiku-20241022", "claude-sonnet-4-6", "gpt-5-codex", ""].map(modelName),
+    ["opus-4.5", "opus-5.5", "fable-5.2", "haiku-5.5", "haiku-3.5", "sonnet-4.6", "gpt-5-codex", ""]);
+  assert.equal(wordCut("the most severe finding first", 20), "the most severe…");
+  assert.equal(wordCut("short", 20), "short");
+  const card = { kind: "session", says: "idle" } as never;
+  assert.equal(sessionLine({ card, state: "done", idle: null, note: "Fixed `parse()` so the most severe finding comes first" }, 40), "idle · Fixed parse() so the most severe…");
 });

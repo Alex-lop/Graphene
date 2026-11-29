@@ -88,8 +88,8 @@ test("a page of one session: its line says who, status, branch and files, and wh
   const s = { ...one, status: "idle" as const, branch: "main", requests: 1, receipt };
   assert.equal(sessionsLine([s]), "Claude Code · idle · main · 2 files changed");
   const chips = sessionChips([s]);
-  assert.deepEqual(chips.map((c) => [c.text, c.tone]), [["pytest ran, result not seen", "warn"], ["a write outside the folder ×6", "bad"], ["force flag", "bad"], ["+29", "more"]]);
-  assert.equal(chips.at(-1)!.title, "delete ×22 · push ×7");
+  assert.deepEqual(chips.map((c) => [c.text, c.tone]), [["pytest ran, result not seen", "warn"], ["wrote outside the folder ×6", "bad"], ["used --force", "bad"], ["+29", "more"]]);
+  assert.equal(chips.at(-1)!.title, "deleted files ×22 · pushed ×7");
   assert.deepEqual(sessionChips([s, s]), []); // a page of several: its line counts them
   assert.deepEqual(sessionChips([{ ...s, receipt: { ...receipt, tests: "passed" as const, flags: [] } }]), []);
   assert.equal(sessionsLine([{ ...s, receipt: { ...receipt, tests: "passed" as const, checks: [{ ...receipt.checks[0]!, verdict: "passed" as const }], flags: [] } }]), "Claude Code · idle · main · 2 files changed · pytest passed");

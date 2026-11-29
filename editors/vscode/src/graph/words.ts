@@ -400,7 +400,21 @@ const STATE_WORDS = new Set(["done", "working", "needs you", "drafted", "planned
 export function sessionLine(t: Pick<TaskX, "card" | "state" | "idle" | "note">, max: number): string {
   const says = t.card?.says ?? "";
   const head = [STATE_WORDS.has(says) ? "" : says, t.state === "running" ? quiet(t.idle) : ""].filter(Boolean).join(" · ");
-  return cut([head, t.note].filter(Boolean).join(" · "), max);
+  return wordCut([head, (t.note ?? "").replace(/`/g, "")].filter(Boolean).join(" · "), max); // an agent's own markdown, without its backticks
+}
+
+/** ``s`` cut to ``n`` characters as `cut` cuts it, but back to its last whole word while that keeps half the room. */
+export function wordCut(s: string, n: number): string {
+  const out = cut(s, n), at = s.lastIndexOf(" ", n - 1);
+  return out === s || at < n / 2 ? out : s.slice(0, at).replace(/[\s.,:;·-]+$/, "") + "…";
+}
+
+/** A model's name as its chip says it, short and whole: no `claude-`, no date, its version with a dot
+ *  (`claude-opus-4-5-20251101` → `opus-4.5`, `claude-3-5-haiku-20241022` → `haiku-3.5`). Others as they are. */
+export function modelName(m: string): string {
+  const s = m.replace(/^claude-/, "").replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+  const old = /^(\d+)-(\d+)-([a-z]+)$/.exec(s);
+  return old ? `${old[3]}-${old[1]}.${old[2]}` : s.replace(/-(\d+)-(\d+)$/, "-$1.$2");
 }
 
 /** A file of prose, not code: a card that wrote only these (or nothing), and ran no command that writes files
@@ -433,28 +447,28 @@ export function failedWords(r: Receipt, clock?: (iso: string) => Date): string {
   return `${testsWords(r)} (${at ? `${at}: ` : ""}${cut(bad.command, 48)})`;
 }
 
-/** A flag's kind as a card says it. */
+/** A flag's kind as a card says it: what happened, in the past tense, a fact and never a verdict. */
 const FLAG_WORD: Record<Receipt["flags"][number]["kind"], string> = {
-  "outside the folder": "a write outside the folder", force: "force flag", "hard reset": "hard reset", "test edited after it failed": "a test edited after it failed",
-  "written by two sessions": "a file two sessions wrote", delete: "delete", "pull request": "pull request", push: "push",
+  "outside the folder": "wrote outside the folder", force: "used --force", "hard reset": "ran a hard reset", "test edited after it failed": "edited a test after it failed",
+  "written by two sessions": "wrote a file another session wrote", delete: "deleted files", "pull request": "opened a pull request", push: "pushed",
 };
 /** What a receipt has that is worth a second look, in words: the three kinds most worth it (the receipt ranks its
- *  flags), each with how many times when more than once, then how many more: `force push · hard reset · delete ×3 ·
+ *  flags), each with how many times when more than once, then how many more: `force-pushed · ran a hard reset · deleted files ×3 ·
  *  +4 more`. Nothing for none. */
 export function flagsWords(r: Receipt): string {
   const { shown, more } = flagsFold(r);
   const words = shown.map(({ flag: { kind: k }, n }) => {
-    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force push" : FLAG_WORD[k];
+    const word = k === "force" && r.flags.some((f) => f.kind === k && /\bpush\b/.test(f.line)) ? "force-pushed" : FLAG_WORD[k];
     return n > 1 ? `${word} ×${n}` : word;
   });
   return [...words, more ? `+${more} more` : ""].filter(Boolean).join(" · ");
 }
 
-/** A card's flag most worth a look, as its badge over the card says it (`delete ×22`, `force push`); the rest are
- *  in its pane. "" for none. */
+/** A card's flag most worth a look, as its badge over the card says it, a mark before it (`! deleted files ×22`,
+ *  `! force-pushed`); the rest are in its pane. "" for none. */
 export function topFlag(r: Receipt): string {
   const first = flagsFold(r).shown[0];
-  return first ? flagsWords({ ...r, flags: r.flags.filter((f) => f.kind === first.flag.kind) }) : "";
+  return first ? `! ${flagsWords({ ...r, flags: r.flags.filter((f) => f.kind === first.flag.kind) })}` : "";
 }
 
 /** How a receipt's flags fold, the same in a page's header and its pane: the first flag of each of the three kinds

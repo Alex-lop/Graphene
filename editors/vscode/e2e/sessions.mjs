@@ -319,7 +319,7 @@ try {
     const pushed = await until("a page for the session that pushes", async () => (await pages(page)).find((p) => p.goal.startsWith("Create CHANGES.md")), 90000);
     await pushing;
     await page.locator(".tabs-container .tab", { hasText: "Create CHANGES.md" }).first().click();
-    const flagged = await until("its card flagged", async () => { const p = (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md")); return p && /\bpush\b/.test(await foot(p, "Create CHANGES.md")) ? p : null; }, 60000);
+    const flagged = await until("its card flagged", async () => { const p = (await pages(page)).find((x) => x.goal.startsWith("Create CHANGES.md")); return p && /\bpush(ed)?\b/.test(await foot(p, "Create CHANGES.md")) ? p : null; }, 60000);
     await clickCard(flagged, "Create CHANGES.md");
     await until("its receipt's flag", async () => { const r = await receiptOf(flagged); return r.flags.some(([k]) => k === "push") ? r : null; }, 10000);
     // git is compared with what was noted when the session began, a few seconds after its last line: its commit shows
