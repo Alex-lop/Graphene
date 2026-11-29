@@ -127,10 +127,12 @@ export function next(run: Run): Step[] {
 /** What a step's session is sent: its plan prompt, the answer to each of its questions (the default unless the
  *  person chose), for a retry the last words of the try before, the check it will be held to, and a line asking it
  *  to commit. */
-export function promptOf(step: Step, opts: { git: boolean; lastWords?: string } = { git: true }): string {
+export function promptOf(step: Step, opts: { git: boolean; lastWords?: string; cut?: string } = { git: true }): string {
   const parts = [step.prompt.trim()];
   if (step.questions.length) parts.push(step.questions.map((q) => `${q.text}: ${q.answer || q.default}`).join("\n"));
   if (opts.lastWords?.trim()) parts.push(`An earlier try at this step ended with these words:\n${opts.lastWords.trim()}`);
+  // a try cut off before its turn ended (Stop, its terminal closed) said no last words; what it changed is kept
+  else if (opts.cut?.trim()) parts.push(`An earlier try at this step was cut off before its turn ended (${opts.cut.trim()}): what it changed so far is still where you work.`);
   // its check as the run has it, which the person may have changed in its pane since the planner wrote the prompt
   if (step.check?.trim()) parts.push(`Once your turn ends, this step is checked with this command, run where you work: ${step.check.trim()}\nIt is done when that passes.`);
   // a planner writes the folder's own path into a prompt; a step that followed it would write in the person's folder

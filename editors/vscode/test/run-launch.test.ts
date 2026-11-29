@@ -308,6 +308,17 @@ test("Stop ends each working step's Claude Code before its terminal closes, and 
   assert.deepEqual([stopped, states(r), host.made.length], [sessions, { s1: "stopped", s2: "stopped" }, 0]);
 });
 
+test("Retry after Stop tells the new session its try was cut off and its work kept, never \"ended with these words: stopped\"", async () => {
+  const folder = repo();
+  const { hook, l, run } = setup(folder, [plan("s1")]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "PreToolUse"); // in a long Bash call, as in a real VS Code: no Stop line, no last words
+  r = await l.retry(await l.stop(r), "s1");
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.match(prompt, /An earlier try at this step was cut off before its turn ended \(stopped\): what it changed so far is still where you work\./);
+  assert.doesNotMatch(prompt, /ended with these words/);
+});
+
 test("a step whose Claude Code exited before its turn ended is stopped with Retry, said in one line; another command ending in its terminal is not its end", async () => {
   const folder = repo();
   const { host, l, hook, run } = setup(folder, [plan("s1"), plan("s2")]);

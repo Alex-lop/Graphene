@@ -178,7 +178,7 @@ export class Launcher {
   }
 
   /** A step's session: its worktree (in a repository), its prompt written down, its start noted, its terminal. */
-  private async launch(run: Run, step: Step, words = ""): Promise<void> {
+  private async launch(run: Run, step: Step, words = "", cut = ""): Promise<void> {
     const events = this.files(run).events;
     let cwd = run.folder, worktree = "", branch = "", from = "";
     if (run.base) {
@@ -192,7 +192,7 @@ export class Launcher {
     }
     const session = randomUUID();
     const promptFile = join(this.dir, `${session}.prompt.md`);
-    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words }));
+    await writeFile(promptFile, promptOf(step, { git: !!run.base, lastWords: words, cut }));
     this.sessions.set(session, run.id);
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
@@ -237,10 +237,12 @@ export class Launcher {
     if (step.state !== "failed" && step.state !== "stopped") return now;
     const said = step.session ? lastWords(await this.events(run), step.session) : "";
     const check = step.checked === "failed" ? `Then its check, ${step.check}, failed: ${step.checkLine || "it exited non-zero"}` : "";
-    // a session that never began has no words of its own: its why is the page's line, not something it said
-    const words = [said, check].filter(Boolean).join("\n\n") || (step.began === false ? "" : step.why);
+    // with no words of its own, its why is the page's line, never something it said: it is told it was cut off, and
+    // a session that never began, nothing
+    const words = [said, check].filter(Boolean).join("\n\n");
+    const cut = words || step.began === false ? "" : step.why || "stopped";
     if (step.session) terminalOf(this.host, step)?.dispose();
-    await this.launch(now, step, words);
+    await this.launch(now, step, words, cut);
     return this.tick(run.id);
   }
 
