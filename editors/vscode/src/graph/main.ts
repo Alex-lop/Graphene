@@ -3,7 +3,7 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, LEVEL, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
@@ -14,7 +14,7 @@ import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
          hhmm, agentName, talks, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, labelOff, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -219,12 +219,19 @@ function hugged(s: StateX, t: TaskX): number {
   return fh + SUB_H;
 }
 
+/** The room over a card for its badge, at the level asked for: none without one. */
+const aboveOf = (s: StateX, t: TaskX, lv: Level): number =>
+  lv === "full" ? (badgeOf(s, t) ? badgeRoom(badgeOf(s, t)!) : 0) : canvasCard && rowBadge(s, t) ? ROW_BADGE + 6 : 0;
+/** Laid downward, the room over the first step past the line for its badge: the gate's pill on the region's top
+ *  edge stands over that badge, never on it (`away`, `gates`). */
+const awayLift = (s: StateX, lv: Level): number => { const t = s.tasks.find((x) => x.leaves); return t ? aboveOf(s, t, lv) : 0; };
+
 function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; goal: string | null } {
   const w = DIMS[lv].w, h = DIMS[lv].h; // a card's own box, at the level asked for
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" ? (badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) : canvasCard && rowBadge(s, t) ? { above: ROW_BADGE + 6 } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(aboveOf(s, t, lv) ? { above: aboveOf(s, t, lv) } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -644,17 +651,17 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
-  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY;
+  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY, lift = here ? 0 : awayLift(s, lv);
   if (here) lay.height = Math.max(lay.height, tall + AWAY_TOP + 24);
   leaving.forEach((t, i) => {
     const x = here ? here + room.gate - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
     // centred, on the main row's axis, so the line into it is straight
     const mid = lay.axis !== undefined ? lay.axis - port - (tall - h) / 2 : (lay.height - tall) / 2;
-    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP) + i * (h + d.gapY);
+    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP + lift) + i * (h + d.gapY);
     lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h, rank: lay.ranks, band: "" };
   });
   if (leaving.length) lay.ranks += 1;
-  if (!here && leaving.length) lay.height += AWAY_TOP + tall + 24;
+  if (!here && leaving.length) lay.height += AWAY_TOP + lift + tall + 24;
   return { lay, g, here, awayW, gapX: d.gapX, gate: room.gate };
 }
 
@@ -996,16 +1003,19 @@ const portY = () => (level === "compact" ? ROW_H : FRAME_H) / 2;
  *  its foot and into the next one's top. One curve (layout.ts `curve`), its path. Where the curve would pass behind
  *  another card, the corners of its way round instead (and laid downward, the port it sets out from, over its
  *  status line), for `graph` to set apart from the other lines' and round. The goal's ports are at its own middle. */
+/** How far an edge runs level at its ports: a session's or a run's page as the canvas draws it; strict mode's pages
+ *  keep the curve alone, as they were. */
+const levelRun = () => (canvasCard ? LEVEL : 0);
 function edgeD(p: Spot, q: Spot, down: boolean, blocks: readonly Spot[] | readonly { x: number; y: number; w: number; h: number }[]): string | { pts: Point[]; from?: Point } {
   const w = (b: Spot) => b.w, mid = (b: Spot) => (b.id === GOAL ? b.h / 2 : portY());
   const others = blocks.filter((r) => r !== p && r !== q && "id" in r); // the cards between: a band's header is crossed, not hidden behind
   if (!down) {
     const x1 = p.x + w(p), y1 = p.y + mid(p), x2 = q.x, y2 = q.y + mid(q);
-    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2);
+    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2, false, levelRun());
   }
   const foot = (b: Spot) => (b.id === GOAL || level === "compact" ? b.h : b.h - SUB_H); // a card's frame ends over its status line
   const x1 = p.x + w(p) / 2, y1 = p.y + foot(p), x2 = q.x + w(q) / 2, y2 = q.y;
-  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true);
+  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true, levelRun());
   const pts = routeDown(lay!, p, x1, q, x2, blocks);
   return { pts, from: pts[0]![1] > y1 ? [x1, y1] : undefined };
 }
@@ -1063,7 +1073,7 @@ function away(s: StateX, here: number, awayW: number): { x: number; y: number; w
   if (here) return { x: here + gate - 8, y: 8, w: awayW, h: lay.height - 16 };
   const ys = s.tasks.filter((t) => t.leaves && lay!.boxes[t.id]).map((t) => lay!.boxes[t.id]!.y);
   if (!ys.length) return null;
-  const y = Math.min(...ys) - AWAY_TOP + 8;
+  const y = Math.min(...ys) - awayLift(s, level) - AWAY_TOP + 8;
   const inset = canvasCard ? EDGE : 8; // a session's or a run's page: 24 px clear of the window, as its other frames
   return { x: inset, y, w: lay.width - 2 * inset, h: lay.height - 8 - y };
 }
@@ -2065,6 +2075,23 @@ function applyZoom() {
     const f = miniFrame(zoom, paneSize(), all), frame = map.querySelector(".mm-frame");
     for (const [k, v] of [["x", f.x], ["y", f.y], ["width", f.w], ["height", f.h]] as const) frame?.setAttribute(k, String(v));
     if (moving && moved) { map.classList.add("live"); idle(map); }
+  }
+  labelsWhole();
+}
+
+/** On a session's or a run's page, where it placed itself (not after a person's own pan or zoom), a region's label is
+ *  not shown half under the zoom's buttons, the legend or the minimap (`labelOff`). Measured in the plan's own units
+ *  through the zoom, so a glide under way does not mislead it. */
+function labelsWhole() {
+  const at = $("canvas").getBoundingClientRect();
+  const over = [$("zoom"), $("legend"), $("minimap")].filter((e) => !e.hidden && e.offsetHeight).map((e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height };
+  });
+  for (const t of Array.from(document.querySelectorAll<SVGTextElement>("#regions .region-label"))) {
+    if (moved || !canvasCard) { t.classList.remove("off"); continue; } // strict mode's page shows its labels as it always did
+    const b = t.getBBox();
+    t.classList.toggle("off", labelOff({ x: b.x * zoom.k + zoom.tx, y: b.y * zoom.k + zoom.ty, w: b.width * zoom.k, h: b.height * zoom.k }, over));
   }
 }
 

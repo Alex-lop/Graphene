@@ -131,6 +131,12 @@ export function paneFit(canvas: Size, drawing: Size, foot: number, keep: readonl
   return { ...onto(at, { w: canvas.w, h: canvas.h - foot }, drawing, box, EDGE), whole: false };
 }
 
+/** A region's label on screen (``b``, in the canvas's pixels) that the page placed half under the zoom's buttons, the
+ *  legend or the minimap (``over``) is not shown. One the canvas's side cuts still shows, as it did: a letter or a
+ *  word cut off says more than a region with no words. */
+export const labelOff = (b: Rect, over: readonly Rect[]) =>
+  over.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+
 /** Of a few ways to lay a plan out, roomiest first, the first the canvas holds as whole cards at a size they read
  *  at (FULL_FROM), else the last: a session's or a run's page takes the canvas's room between its columns where it
  *  can, and less of it before its cards fall to rows. */
