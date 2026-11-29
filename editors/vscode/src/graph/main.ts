@@ -66,6 +66,9 @@ const DIMS: Record<Level, Dims> = {
 /** The canvas's card (zoom.ts `cardDims`) on a session's or a run's page, strict mode's elsewhere: every measure
  *  above that a card is drawn, laid out and fitted by, set before a page is placed. */
 let canvasCard = false;
+/** The plan's card on a run's page is the canvas's origin capsule (`.node.trigger`): a round tile and one line, as wide as this. */
+const CAPSULE_W = 168;
+const capsule = (t: TaskX) => canvasCard && t.card?.kind === "plan";
 function useCard(on: boolean) {
   const c = cardDims(on);
   canvasCard = on;
@@ -213,7 +216,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" && badgeOf(s, t) ? { above: BADGE } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -599,7 +602,8 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   // laid downward, a row wraps at what the canvas shows; zoomed out it shows more, and the rows stay as they are
   // a question's badge stands over its step (`runRegion`): a card stacked above that step leaves it the room
   const badged = !down && s.runInfo?.stage === "plan" && s.questions.some((q) => q.about);
-  const opts = { goal: g.goal, boxW: d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: badged ? Math.max(d.gapY, BADGE_GAP) : d.gapY, bandGap: d.bandGap,
+  // a column as wide as its widest card: the capsule's alone is narrower
+  const opts = { goal: g.goal, boxW: canvas && lv === "full" ? Math.min(d.w, ...g.boxes.map((b) => b.w ?? d.w)) : d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: badged ? Math.max(d.gapY, BADGE_GAP) : d.gapY, bandGap: d.bandGap,
                  // a run's page, across: room round the plan for its region's label and a question's badge over its step
                  ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined,
                  ...(canvas ? { centre: true, port, fan: FAN } : {}) };
@@ -929,7 +933,7 @@ const portY = () => (level === "compact" ? ROW_H : FRAME_H) / 2;
  *  another card, the corners of its way round instead (and laid downward, the port it sets out from, over its
  *  status line), for `graph` to set apart from the other lines' and round. The goal's ports are at its own middle. */
 function edgeD(p: Spot, q: Spot, down: boolean, blocks: readonly Spot[] | readonly { x: number; y: number; w: number; h: number }[]): string | { pts: Point[]; from?: Point } {
-  const w = (b: Spot) => (b.id === GOAL ? b.w : D.w), mid = (b: Spot) => (b.id === GOAL ? b.h / 2 : portY());
+  const w = (b: Spot) => b.w, mid = (b: Spot) => (b.id === GOAL ? b.h / 2 : portY());
   const others = blocks.filter((r) => r !== p && r !== q && "id" in r); // the cards between: a band's header is crossed, not hidden behind
   if (!down) {
     const x1 = p.x + w(p), y1 = p.y + mid(p), x2 = q.x, y2 = q.y + mid(q);
@@ -1246,9 +1250,9 @@ function drawCompact(grp: SVGGElement, c: { title: string; hover: string; mark: 
 /** A whole card's frame, ``h`` tall (its attempts make it taller): the ring of the chosen one, the box. A working
  *  card has no halo: its turning mark and its moving edge say it works. The box's 1 px border is drawn half a pixel
  *  in, on a pixel's middle: on a whole one it was two half-grey pixels at 100%, a soft edge on a 1x screen. */
-function frame(grp: SVGGElement, h: number, chosen: boolean) {
-  if (chosen) grp.appendChild(el("rect", { class: "ring", x: -5, y: -5, width: BOX_W + 10, height: h + 10, rx: 16 }));
-  grp.appendChild(el("rect", { class: "box", x: 0.5, y: 0.5, width: BOX_W - 1, height: h - 1, rx: 11.5 }));
+function frame(grp: SVGGElement, h: number, chosen: boolean, w = BOX_W, rx = 11.5) {
+  if (chosen) grp.appendChild(el("rect", { class: "ring", x: -5, y: -5, width: w + 10, height: h + 10, rx: rx + 4.5 }));
+  grp.appendChild(el("rect", { class: "box", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx }));
 }
 
 const SUB_X = 2; // the status line starts at the card's left edge, a hair in: it is the card's, under it
@@ -1350,7 +1354,14 @@ function drawBadge(grp: SVGGElement, b: { kind: "ask" | "flag"; text: string }, 
  *  model, its files, its check), ``room`` px kept clear at the right of the last row (its terminal button). Its
  *  frame's height: as tall as what it holds and never under `FRAME_H`. Drawn again in a probe to lay it out. */
 function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; label: string }, c: { check: CheckMark; ran: boolean; goal: boolean }, room = 0): number {
-  tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : by);
+  if (capsule(t)) { // the origin: a round tile and its title on one line, at the middle of its frame
+    tile(grp, by);
+    grp.querySelector(".tile rect")?.setAttribute("rx", String(TILE / 2));
+    titleLines(grp, "title", t.title, TEXT_X, 25 + 5, 18, CAPSULE_W - TEXT_X - 14, 1);
+    return FRAME_H;
+  }
+  const leaves = Boolean(t.card && t.leaves && !t.command && !filesLine(t).text); // a step that leaves: a neutral tile with an arrow out
+  tile(grp, c.goal ? { ...by, kind: "goal", mark: "" } : leaves ? { ...by, kind: "out", mark: "↗" } : by);
   const lines = titleLines(grp, "title", t.title, TEXT_X, 26, 18, BOX_W - TEXT_X - 16, 2).childElementCount;
   const right = BOX_W - 12;
   let x = TEXT_X, y = 18 * lines + 16, rows = 0;
@@ -1368,6 +1379,12 @@ function cardBody(grp: SVGGElement, t: TaskX, by: { kind: string; mark: string; 
   const files = filesLine(t);
   if (files.text) chip(`files ${files.tone}`, files.mark, files.text, files.refused ? ` · ${files.refused}` : "");
   if (t.card?.kind === "plan" && t.note) chip("plan", "", t.note);
+  if (leaves && t.full) { // what it was asked, its first words whole as its chip, never cut mid-word: the rest is its pane's
+    const words = t.full.split("\n")[0]!.split(/\s+/).filter(Boolean);
+    let k = 1;
+    while (k < words.length && words.slice(0, k + 1).join(" ").length <= Math.floor((right - TEXT_X - 14) / 6.7)) k++;
+    chip("goes", "", words.slice(0, k).join(" "));
+  }
   const words = chipWords(t, 40, c.ran, c.goal) || (c.check.box === "approval" ? "you approve" : "");
   if (words) {
     const at = grp.childElementCount;
@@ -1406,15 +1423,16 @@ function underLine(grp: SVGGElement, words: (n: number) => string, facts: string
  *  terminal's button quiet at its frame's foot; under it one muted line (`underLine`) with its one act at the right. */
 function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { badge: ReturnType<typeof badgeOf>; check: CheckMark; ran: boolean; goal: boolean;
                     by: { kind: string; mark: string; label: string }; lineIn: (n: number) => string; hover: string; acting: boolean; asked: string }) {
-  frame(grp, fh, t.id === selected);
+  const cw = capsule(t) ? CAPSULE_W : BOX_W;
+  frame(grp, fh, t.id === selected, cw, capsule(t) ? fh / 2 : 11.5);
   if (c.badge) drawBadge(grp, c.badge, down);
   const chosen = t.id === selected, act = chosen ? null : cardAct(t, replaying(), seen.has(t.id));
   const term = !chosen && !act && !(c.asked && stateMark(t) === "you") && agentCard(t) && !state?.replay;
   cardBody(grp, t, c.by, c, term ? 30 : 0);
   const corner = cornerMark(t);
   if (corner) {
-    grp.appendChild(el("circle", { class: "corner-bg", cx: BOX_W - 3, cy: 3, r: 9.5 }));
-    mark(grp, corner, BOX_W - 3, 3, 7.5);
+    grp.appendChild(el("circle", { class: "corner-bg", cx: cw - 3, cy: 3, r: 9.5 }));
+    mark(grp, corner, cw - 3, 3, 7.5);
   }
   let right = 0;
   const y = fh + 6 + 11.5; // 6 px under its card, the first line's baseline
@@ -1423,7 +1441,8 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
     right = actButton(grp, { label: "Answer…", act: "answer", icon: "", main: true, title: `its answers, in its pane: ${c.asked}` }, t.id, t.title,
                       () => { select(t.id); document.querySelector<HTMLElement>("#details .ask-opts button")?.focus(); }, false, y);
   }
-  const facts = t.card ? footLine(t, () => "", 1000) : "";
+  // the capsule's count (`5 steps · 1 question`) is its line's, before its time
+  const facts = [capsule(t) ? t.note ?? "" : "", t.card ? footLine(t, () => "", 1000) : ""].filter(Boolean).join(" · ");
   underLine(grp, c.lineIn, facts, y, right ? right - SUB_X - 8 : down ? BOX_W - 4 : BOX_W + 24);
   if (term) termButton(grp, t, fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
@@ -1431,7 +1450,7 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
   const whole = [footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
   grp.querySelector(".pill.check")?.appendChild(el("title", {}, whole));
   grp.appendChild(el("title", {}, c.hover));
-  cardEnds(grp, t, fh, down);
+  cardEnds(grp, t, fh, down, cw);
 }
 
 /** A card's check: a run's whole goal (its command a chip, its verdict its foot and its border) and whether it ran;
@@ -1561,19 +1580,19 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
 
 /** A card's ports, where its lines join: in at the left, out at the right (the top and the foot when laid
  *  downward), at the middle of a one-line card's frame whatever its height, so a row's lines run straight; and its +. */
-function cardEnds(grp: SVGGElement, t: TaskX, fh: number, down: boolean) {
+function cardEnds(grp: SVGGElement, t: TaskX, fh: number, down: boolean, w = BOX_W) {
   // its ports, where its lines join: in at the left, out at the right (the top and the foot when laid downward)
   // shown where a line joins it (`wired`): a line leaves a card at its port, and enters the next at its port
-  grp.appendChild(el("circle", { class: `port in${wired.in.has(t.id) ? " wired" : ""}`, cx: down ? BOX_W / 2 : 0, cy: down ? 0 : FRAME_H / 2, r: 4 }));
-  const port = grp.appendChild(el("circle", { class: `port${wired.out.has(t.id) ? " wired" : ""}`, cx: down ? BOX_W / 2 : BOX_W, cy: down ? fh : FRAME_H / 2, r: 4 }));
+  grp.appendChild(el("circle", { class: `port in${wired.in.has(t.id) ? " wired" : ""}`, cx: down ? w / 2 : 0, cy: down ? 0 : FRAME_H / 2, r: 4 }));
+  const port = grp.appendChild(el("circle", { class: `port${wired.out.has(t.id) ? " wired" : ""}`, cx: down ? w / 2 : w, cy: down ? fh : FRAME_H / 2, r: 4 }));
   if (replaying() || t.leaves) return; // a replay is watched, not linked; a task drawn after a step past the line would land in the first column
   // drag its out port onto another task and that task waits on this one
   port.setAttribute("data-port", t.id);
   port.appendChild(el("title", {}, "drag onto another task: it then waits on this one"));
   // its +, past the out port: a new task drawn after this one
   const plus = el("g", { class: "plus", "data-plus": t.id });
-  const px = BOX_W + 17, py = FRAME_H / 2;
-  plus.appendChild(el("rect", { class: "reach", x: BOX_W + 5, y: py - 10, width: 22, height: 20 })); // the pointer crosses to it without leaving the task
+  const px = w + 17, py = FRAME_H / 2;
+  plus.appendChild(el("rect", { class: "reach", x: w + 5, y: py - 10, width: 22, height: 20 })); // the pointer crosses to it without leaving the task
   plus.appendChild(el("circle", { cx: px, cy: py, r: 8 }));
   plus.appendChild(el("path", { d: `M${px - 4},${py} h8 M${px},${py - 4} v8` }));
   plus.appendChild(el("title", {}, "draw a task after this one"));
