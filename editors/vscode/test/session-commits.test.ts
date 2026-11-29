@@ -1,0 +1,48 @@
+// A session's commits as its cards (src/sessions/commits.ts, snapshot.ts `groups`), on a hand-made file
+// (test/fixtures/sessions/commits.jsonl) and on lines made here.
+import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { test } from "node:test";
+import { commitsOf, pushes, saidMade } from "../src/sessions/commits.ts";
+
+const CWD = "/work/app";
+const subjects = (line: string) => commitsOf(line, CWD).map((c) => [c.subject, c.amend]);
+
+test("a commit's subject is read out of its command however the message was passed", () => {
+  assert.deepEqual(subjects('git add a && git commit -q -m "words: one" -m "a body"'), [["words: one", false]]);
+  assert.deepEqual(subjects("git commit -qm 'two'"), [["two", false]]);
+  assert.deepEqual(subjects('git commit --message="three"'), [["three", false]]);
+  assert.deepEqual(subjects(`git commit -m "$(cat <<'EOF'\nfour\n\nits body\nEOF\n)"`), [["four", false]]);
+  assert.deepEqual(subjects("git commit -F - <<'EOF'\nfive\n\nbody\nEOF"), [["five", false]]);
+  assert.deepEqual(subjects("git commit -F /tmp/msg.txt"), [["", false]]); // a file's words are not in the line: git's output says them
+  assert.deepEqual(subjects('git -C . -c user.name="A B" commit -q -m six'), [["six", false]]);
+  // a function that commits, called once a commit
+  assert.deepEqual(subjects('c() { git add "${@:2}" && git commit -q -m "$1"; }; c "seven" a.py && c "eight" b.py'), [["seven", false], ["eight", false]]);
+  assert.deepEqual(subjects("git commit -q --amend --no-edit && git commit --fixup abc1234"), [["", true], ["", true]]);
+});
+
+test("a commit in another folder is not the session's, and a commit named in quotes is no commit", () => {
+  assert.deepEqual(subjects('cd /tmp/scratch && git commit -qm "theirs"'), []);
+  assert.deepEqual(subjects('S=/tmp/scratch && cd $S && git commit -qm "theirs"'), []);
+  assert.deepEqual(subjects('git -C /elsewhere commit -m "theirs"'), []);
+  assert.deepEqual(subjects('R=$(mktemp -d) && cd $R && git commit -qm "a folder the line does not say"'), []);
+  assert.deepEqual(subjects('cd /work/app/sub && git commit -qm "below it"'), [["below it", false]]);
+  // the session's folder by another name of the same folder (/tmp is /private/tmp on a Mac): a link to it here
+  const real = realpathSync(mkdtempSync(path.join(os.tmpdir(), "gr-commits-"))), link = `${real}-link`;
+  symlinkSync(real, link);
+  assert.deepEqual(commitsOf(`cd ${link} && git commit -qm "the same folder"`, real).map((c) => c.subject), ["the same folder"]);
+  assert.deepEqual(subjects('R=/work/app/scratch && mkdir -p $R && cd $R && git init -q && git commit -qm "a scratch repository below it"'), []);
+  assert.deepEqual(subjects('cd sub && git commit -m "mine, below the folder"'), [["mine, below the folder", false]]);
+  assert.deepEqual(subjects(`grep -n "git commit -m x" README.md && echo 'git commit -m y'`), []);
+  assert.deepEqual(subjects("python3 - <<'EOF'\nprint('git commit -m z')\nEOF"), []);
+});
+
+test("a push is a git push among the line's commands; git's own words name the commits it made", () => {
+  assert.equal(pushes("git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q origin HEAD"), true);
+  assert.equal(pushes('npm test && git push'), true);
+  assert.equal(pushes('grep -rn "git push" README.md'), false);
+  assert.deepEqual(saidMade("[main 1a2b3c4] a subject\n 1 file changed"), [{ sha: "1a2b3c4", subject: "a subject" }]);
+  assert.deepEqual(saidMade("[main (root-commit) 1a2b3c4] first"), [{ sha: "1a2b3c4", subject: "first" }]);
+});
