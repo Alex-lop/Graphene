@@ -13,7 +13,7 @@ import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversI
 import { actsFor, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, mainAct, mayRun, newsLine, paneKey, pipeline,
          footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+         hhmm, machineWords, RUN_PRESS, stepActs, twoLines, clock, lasted, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
 import { CARD, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
@@ -615,6 +615,8 @@ const margin = (full: Placed) => (l: Level, size: Size) => {
  *  Asked for (`fitAll`: `f`, the fit button, a double click on the canvas), it is the whole plan however small.
  *  Laid downward it is whole cards: all of them where they fit at a size they read at, else at their own size from
  *  the top, on the card that matters. */
+/** How small whole cards are fitted beside an open pane, at the least, on a session's or a run's page. */
+const PANE_K = 0.9;
 function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zoom; whole: boolean } {
   const full = place(s, down, "full", 1), pane = paneSize(), f = foot();
   const matters = (l: Layout) => [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id)].find((x) => x && l.boxes[x]);
@@ -632,6 +634,13 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     return { level: "full", at: full, zoom: { ...at, ty }, whole: false };
   }
   const fit = fitPlan(pane, sizeOf(full.lay), () => sizeOf((rows ??= place(s, down, "compact")).lay), f, keep, margin(full), fitAll ? ZOOM_MIN : ROWS_FROM);
+  // a session's or a run's page opened with its pane: whole cards at the size they read at, never fitted smaller beside
+  // the pane, the card in hand in sight and the rest under the pane or off the side (`f` and the fit button still fit)
+  const sel = selected && full.lay.boxes[selected];
+  if (!fitAll && sel && (s.sessions || s.runInfo) && !$("details").hidden && fit.level === "full" && fit.k < PANE_K) {
+    const size = sizeOf(full.lay), z = { k: PANE_K, tx: fit.tx, ty: (room.h - size.h * PANE_K) / 2 };
+    return { level: "full", at: full, zoom: settled(onto(z, room, size, sel, 120), full.lay, selected), whole: false };
+  }
   const at = fit.level === "compact" && rows ? rows : full, z = { k: fit.k, tx: fit.tx, ty: fit.ty };
   const id = fit.whole ? undefined : matters(at.lay), p = id ? at.lay.boxes[id] : undefined;
   return { level: fit.level, at, zoom: fit.whole ? z : settled(p ? onto(z, room, sizeOf(at.lay), p) : z, at.lay, id), whole: fit.whole };
@@ -2449,7 +2458,8 @@ function costTab(body: HTMLElement, t: TaskX) {
   row("Writing", kilo(u.output), kv);
   row("Cache written", u.cacheWrite ? kilo(u.cacheWrite) : "", kv);
   const cost = estimate(c.usd);
-  if (cost) row("Cost", `${cost}, ${ESTIMATE}`, kv);
+  const r = cost ? row("Cost", cost, kv) : null; // the figure as its value, what it is small under it; the hover says it whole
+  if (r) { div("v-note", "an estimate at API prices", r.lastElementChild as HTMLElement).title = ESTIMATE; }
 }
 
 /** The pane is rebuilt only when what it shows changed (its key); then the focused button, by its words,
@@ -2513,9 +2523,12 @@ function pane() {
     || (b.act === "drop" && t.state === "proposed") || (b.act === "compareForks" && !t.kept);
   const tools = div("d-tools", undefined, head);
   if (t.card) { // a session's card: what it says of itself, and no act on a plan
-    meta.replaceChildren();
-    div("d-state", t.card.says, meta);
-    meta.append(` · ${[t.agent, t.model].filter(Boolean).join(" · ")}`);
+    meta.replaceChildren(); // who, then its state and how long, as the canvas's pane has it: `Claude Code · working 1:58`
+    const by = [t.agent, t.model].filter(Boolean).join(" · "), c = t.card;
+    if (by) meta.append(`${by} · `);
+    div("d-state", c.says, meta);
+    const took = clock(c.ended || t.state === "running" ? lasted(c.began, c.ended) : null);
+    if (took) meta.append(` ${took}`);
     closer(tools);
     return cardPane(div("d-body", undefined, pane), t);
   }

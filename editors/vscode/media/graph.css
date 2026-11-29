@@ -766,6 +766,7 @@ header:has(#need:not([hidden])) #totals { margin-left: 8px; }
 .pr-kv { margin: -6px 0 18px; }
 .pr-kv .row { grid-template-columns: 92px minmax(0, 1fr); padding: 5px 0; }
 .pr-kv .row:last-child { border-bottom: none; }
+.pr-kv .v-note { font-size: 11px; color: var(--dim); margin-top: 2px; }
 .tree:has(.tree-file) { padding: 6px 10px; }
 .tree-dir { color: var(--dim); overflow-wrap: anywhere; }
 #details .tree-file { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 0 4px; font: inherit; color: var(--fg); background: none; border: none; }
