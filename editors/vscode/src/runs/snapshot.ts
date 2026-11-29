@@ -43,8 +43,11 @@ function fold(card: Raw, m: Model, now: number): Raw[] {
   if (own.sent && theirs.sent && typeof theirs.sent === "object") own.sent = { ...(theirs.sent as Raw), prompt: (own.sent as Sent).prompt, type: (own.sent as Sent).type };
   for (const k of ["changed", "tail", "model", "idle"]) if (first[k] !== undefined) card[k] = first[k];
   if (first.note && !card.note) card.note = first.note; // the planner's card keeps its count and time
-  const rest = d.tasks.filter((t) => t !== first);
-  card.edges = d.edges.map(([a, b, k]) => [a === first.id ? card.id : a, b === first.id ? card.id : b, k]).filter(([a, b]) => a !== b);
+  // the step is the unit: its commits are in its Changed tab and its diff, not cards under it
+  const commits = new Set(d.tasks.filter((t) => (t.card as Card | undefined)?.kind === "commit").map((t) => t.id));
+  const rest = d.tasks.filter((t) => t !== first && !commits.has(t.id));
+  card.edges = d.edges.filter(([a, b]) => !commits.has(a) && !commits.has(b))
+    .map(([a, b, k]) => [a === first.id ? card.id : a, b === first.id ? card.id : b, k]).filter(([a, b]) => a !== b);
   return rest;
 }
 

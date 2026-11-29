@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 import { stateMark } from "../src/graph/marks.ts";
+import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
 const step = (id: string, waits: string[], over: Partial<PlanStep> = {}): PlanStep =>
@@ -97,6 +98,19 @@ test("a step's session folds in: its receipt on the step's card, its agents as c
   for (const a of agents) assert.ok(under(a.id), `${a.id} hangs under the step`);
   assert.ok(agents.some((a) => s.edges.some(([x, y]) => x === "r1/s1" && y === a.id)), "the agents the step launched itself hang from it directly");
   assert.ok(!s.tasks.some((t) => t.id === `${m.id.slice(-12)}/r1`), "its first request card is the step's own");
+  assert.ok(s.edges.every(([x, y]) => s.tasks.some((t) => t.id === x) && s.tasks.some((t) => t.id === y)), "no line to a card that is not drawn");
+});
+
+test("a step's commits are not cards on a run's page, nor the planner's: they are in its Changed tab and its diff", async () => {
+  const m = await read("commits.jsonl");
+  const alone = snapshot([m], NOW);
+  assert.ok(alone.tasks.some((t) => t.card?.kind === "commit"), "on its own page the session's commits are cards");
+  const r = run({ stage: "run", planner: { session: m.id, started: "2026-11-28T23:00:00.000Z", ended: "2026-11-28T23:00:42.000Z", error: "" } });
+  Object.assign(r.steps[0]!, { state: "done", session: m.id });
+  const s = runSnapshot(r, new Map([[m.id, m]]), NOW);
+  assert.deepEqual(s.tasks.filter((t) => t.card?.kind === "commit").map((t) => t.id), []);
+  assert.ok(s.tasks.some((t) => t.card?.kind === "subagent"), "its agents stay cards under it");
+  assert.ok((s.tasks.find((t) => t.id === "r1/s1")!.card?.receipt?.changed.length ?? 0) > 0, "what it committed is in its Changed tab");
   assert.ok(s.edges.every(([x, y]) => s.tasks.some((t) => t.id === x) && s.tasks.some((t) => t.id === y)), "no line to a card that is not drawn");
 });
 
