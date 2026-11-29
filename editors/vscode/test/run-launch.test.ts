@@ -214,7 +214,7 @@ test("uncommitted changes are said on the run in one line, and nothing is refuse
   writeFileSync(join(folder, "app.py"), "x = 5\n");
   const { l, run } = setup(folder, [plan("s1"), plan("s2")]);
   const r = await l.start(run);
-  assert.deepEqual([r.note, states(r)], ["1 uncommitted change in the folder is not in the steps' worktrees", { s1: "working", s2: "working" }]);
+  assert.deepEqual([r.note, states(r)], ["app.py is changed and not committed: the steps' worktrees start from the last commit, without it", { s1: "working", s2: "working" }]);
 });
 
 test("a folder Claude Code was never told to trust (nor any folder above it) is said on the run: each terminal asks first", async () => {
@@ -224,7 +224,7 @@ test("a folder Claude Code was never told to trust (nor any folder above it) is 
   writeFileSync(join(folder, "app.py"), "x = 5\n");
   const { l, hook, run } = setup(folder, [plan("s1")], []);
   let r = await l.start(run);
-  assert.deepEqual([r.note, states(r), r.steps[0]!.why], [`1 uncommitted change in the folder is not in the steps' worktrees; ${UNTRUSTED}`, { s1: "needs you" }, TRUST_ASK]);
+  assert.deepEqual([r.note, states(r), r.steps[0]!.why], [`app.py is changed and not committed: the steps' worktrees start from the last commit, without it; ${UNTRUSTED}`, { s1: "needs you" }, TRUST_ASK]);
   hook(r.steps[0]!.session, "SessionStart"); // answered Yes: its session's first line
   r = await l.tick("r1");
   assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working" }, ""]);

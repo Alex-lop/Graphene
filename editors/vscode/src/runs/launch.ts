@@ -129,7 +129,7 @@ export class Launcher {
     await mkdir(this.dir, { recursive: true });
     const base = await baseOf(run.folder);
     const untrusted = !(await trusted(run.folder, this.home));
-    const note = [base ? await uncommitted(run.folder) : "", untrusted ? UNTRUSTED : ""].filter(Boolean).join("; ");
+    const note = [base ? await uncommitted(run.folder, run.steps) : "", untrusted ? UNTRUSTED : ""].filter(Boolean).join("; ");
     await this.store.save({ ...run, stage: "run", base, started: new Date().toISOString(), ended: "", ...(note ? { note } : {}), ...(untrusted ? { untrusted } : {}) });
     return this.restore(run.id);
   }

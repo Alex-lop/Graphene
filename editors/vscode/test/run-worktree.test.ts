@@ -67,7 +67,9 @@ test("uncommitted changes are said in one line; a merged worktree and its branch
   const dir = repo();
   writeFileSync(join(dir, "app.py"), "x = 9\n");
   writeFileSync(join(dir, "new.py"), "\n");
-  assert.equal(await uncommitted(dir), "2 uncommitted changes in the folder are not in the steps' worktrees");
+  assert.equal(await uncommitted(dir), "app.py and new.py are changed and not committed: the steps' worktrees start from the last commit, without them");
+  assert.equal(await uncommitted(dir, [{ title: "Docs", files: ["README.md"] }, { title: "Tune x", files: ["*.py"] }]),
+               "app.py and new.py are changed and not committed: the steps' worktrees start from the last commit, without them; “Tune x” will change app.py: commit or stash it before that step's merge");
   const w = await worktreeFor(dir, "r1", "s1", "main", []);
   writeFileSync(join(w.path, "left.py"), "\n");
   assert.equal(await removeWorktree(dir, w.path, w.branch), `its worktree stays at ${w.path}, with files nobody committed: git worktree remove ${w.path} once they can go`);
