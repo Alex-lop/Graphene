@@ -63,7 +63,7 @@ export function groups(m: Model, log?: readonly { sha: string; at: string; subje
     const when = c.endAt || c.at, gone = (subject: string) => Boolean(log) && Boolean(subject) && when > since && !logged.has(subject);
     upTo(when);
     for (const x of made) {
-      const last = state.open?.commits.at(-1);
+      const last = state.open?.commits.at(-1) ?? out.at(-1)?.commits.at(-1); // an amend after a push (then a force-push) changes the pushed one
       if (x.amend) { if (last) { last.amended++; if (x.subject && !/^(fixup|squash|amend)!/.test(x.subject)) Object.assign(last, { subject: x.subject, gone: gone(x.subject) }); } continue; }
       add(turnAt(c.at), { subject: x.subject || "a commit", at: when, call: c, amended: 0, gone: gone(x.subject) });
     }

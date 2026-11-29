@@ -141,3 +141,15 @@ test("a page opened after the session's commits says none of them was reset: git
   // seen before them, the same log says the second request's two were reset away
   assert.deepEqual(groups(m, LOG, "2026-11-24T09:59:00.000Z").flatMap((g) => g.commits.filter((c) => c.gone).map((c) => c.subject)), ["slug: lowercase words joined by hyphens", "docs: how a slug is made"]);
 });
+
+test("an amend after a push changes the commit that was pushed", () => {
+  const m = empty("claude", "x", "s");
+  m.cwd = CWD;
+  fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "Commit it.", side: "" });
+  ['git commit -qm "first subject"', "git push", 'git commit -q --amend -m "fixed subject"', "git push -f"].forEach((cmd, i) => {
+    const t = `2026-11-24T10:0${i + 1}:00.000Z`;
+    fold(m, { k: "tool", at: t, id: `c${i}`, name: "Bash", input: { command: cmd }, side: "" });
+    fold(m, { k: "result", at: t, id: `c${i}`, error: false, out: "", err: "", interrupted: false, exit: 0, more: {} });
+  });
+  assert.deepEqual(groups(m).flatMap((g) => g.commits.map((c) => [c.subject, c.amended])), [["fixed subject", 1]]);
+});
