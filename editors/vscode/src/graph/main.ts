@@ -75,6 +75,7 @@ const ROOMY = [{ gapX: 64, gate: 84 }, { gapX: 52, gate: 80 }, { gapX: 44, gate:
 const BADGE = 30; // the room over a card for its badge (`badgeOf`), and the layout keeps it clear (layout.ts `above`)
 const FAN = 4; // a fan of more agents than this stands in columns of this many (layout.ts `fan`)
 const RUN_PAD = 16, RUN_TOP = 52; // a run's plan inside "this machine": clear of its label, and of a question's badge over a step
+const BADGE_GAP = 38; // between cards one over another in a run's plan with a question: room for its badge over the lower one
 /** The narrow view by default: lanes read better than a downward graph at 280 to 400 px (lane 1's notes). */
 const NARROW_VIEW: "lanes" | "graph" = "lanes";
 const api = acquireVsCodeApi();
@@ -575,7 +576,9 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   const port = lv === "compact" ? ROW_H / 2 : FRAME_H / 2;
   const g = boxes(s, lv);
   // laid downward, a row wraps at what the canvas shows; zoomed out it shows more, and the rows stay as they are
-  const opts = { goal: g.goal, boxW: d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: d.gapY, bandGap: d.bandGap,
+  // a question's badge stands over its step (`runRegion`): a card stacked above that step leaves it the room
+  const badged = !down && s.runInfo?.stage === "plan" && s.questions.some((q) => q.about);
+  const opts = { goal: g.goal, boxW: d.w, boxH: h, labelH: d.label, gapX: d.gapX, gapY: badged ? Math.max(d.gapY, BADGE_GAP) : d.gapY, bandGap: d.bandGap,
                  // a run's page, across: room round the plan for its region's label and a question's badge over its step
                  ...(down ? {} : { padX: d.padX + (s.runInfo ? RUN_PAD : 0), padY: d.padY + (s.runInfo ? RUN_TOP : 0) }), down, width: down ? $("canvas").clientWidth / Math.max(1, k) : undefined,
                  ...(canvas ? { centre: true, port, fan: FAN } : {}) };
@@ -944,10 +947,17 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
     const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
-    const words = `? ${q.text}${q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : ""}`;
+    // what it goes by (the answer, or its default) is kept at its end, the question cut to the room it leaves; each
+    // has at least half the badge, so neither is cut to a word
+    const tail = q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : "", words = `? ${q.text}${tail}`;
     const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
-    const text = g.appendChild(el("text", { x: 9, y: 15 }, words));
-    fitText(text, p.w - 18);
+    const text = g.appendChild(el("text", { x: 9, y: 15 }, tail)), room = p.w - 18, tailW = text.getComputedTextLength();
+    text.textContent = `? ${q.text}`;
+    fitText(text, Math.max(room / 2, room - tailW));
+    const asked = text.textContent ?? "", askedW = text.getComputedTextLength();
+    text.textContent = tail;
+    fitText(text, room - askedW);
+    text.textContent = asked + text.textContent;
     box.setAttribute("width", String(Math.min(p.w, (text.getComputedTextLength() || words.length * 6.5) + 18)));
     g.appendChild(el("title", {}, `${q.text}: ${q.options.join(", ")}. A click: its answers, in its step's pane`));
     const open = () => { cardTab = { id: q.about!, tab: "prompt" }; select(q.about!); };
