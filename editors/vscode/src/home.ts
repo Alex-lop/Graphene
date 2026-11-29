@@ -91,7 +91,7 @@ export class HomeHost implements vscode.WebviewViewProvider {
   private async pushSessions(hub: Hub) {
     if (!this.views.size) return; // Home was never opened: no session is read for a list nobody sees
     const runs = (await this.sessions?.runs?.list().catch(() => []) ?? []).slice(0, 6).map((r) => ({ id: r.id, goal: r.goal, note: runLine(r) }));
-    const model = { type: "sessions", folder: Boolean(hub.folder), sessions: await hub.list(), runs };
+    const model = { type: "sessions", folder: Boolean(hub.folder), sessions: (await hub.list()).filter((s) => !hub.theirs.has(s.id)), runs }; // a run's sessions are on its page
     for (const v of this.views) { v.badge = undefined; void v.webview.postMessage(model); }
   }
 
