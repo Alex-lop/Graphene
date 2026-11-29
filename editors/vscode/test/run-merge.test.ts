@@ -84,17 +84,18 @@ test("a check keeps its last line, says a failure, and is killed by its pid afte
   assert.deepEqual(await runCheck("echo one; echo '3 passed in 0.1s'", dir), { ok: true, line: "3 passed in 0.1s", tail: ["one", "3 passed in 0.1s"], missing: false });
   assert.deepEqual((await runCheck("echo '1 failed' >&2; exit 1", dir)).line, "1 failed");
   // node --test ends on the time it took: the line that shows it is its counts (run as a person's would be, not as
-  // a child of this test runner, which would take its report)
+  // a child of this test runner, which would take its report). Its counts wear the reporter's mark: ℹ from spec, # from
+  // tap, which Node 22 picks when nothing reads its output on a terminal (CI's) and Node 23 on no longer does
   const ctx = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
   writeFileSync(join(dir, "a.test.mjs"), 'import { test } from "node:test";\ntest("one", () => {});\n');
   const node = await runCheck("node --test && test -f a.test.mjs", dir);
-  assert.equal(node.line, "ℹ pass 1, ℹ fail 0");
+  assert.match(node.line, /^([ℹ#]) pass 1, \1 fail 0$/);
   assert.match(node.tail.at(-1)!, /duration_ms/);
   writeFileSync(join(dir, "b.test.mjs"), 'import { test } from "node:test";\ntest("two", () => { throw new Error("no"); });\n');
-  assert.equal((await runCheck("node --test a.test.mjs && test -f CHANGELOG.md", dir)).line, "it exited 1, though its tests say ℹ pass 1, ℹ fail 0",
+  assert.match((await runCheck("node --test a.test.mjs && test -f CHANGELOG.md", dir)).line, /^it exited 1, though its tests say ([ℹ#]) pass 1, \1 fail 0$/,
                "a check that failed after its tests passed never reads as a pass");
-  assert.equal((await runCheck("node --test", dir)).line, "ℹ fail 1");
+  assert.match((await runCheck("node --test", dir)).line, /^[ℹ#] fail 1$/);
   if (ctx !== undefined) process.env.NODE_TEST_CONTEXT = ctx;
   const t0 = Date.now();
   const slow = await runCheck("sleep 30 & sleep 30", dir, 300);
@@ -106,7 +107,7 @@ test("a step's check that failed on what is not installed says so, as a guess: i
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "gr-deps-")));
   writeFileSync(join(dir, "a.test.mjs"), "import ms from 'ms';\n");
   const guess = / · a guess: its copy has no installed dependencies$/;
-  for (const command of ["no-such-tool-here --run", "node a.test.mjs", "node -e \"require('ms')\"", "python3 -c 'import no_such_module_here'"]) {
+  for (const command of ["no-such-tool-here --run", "echo 'sh: 1: no-such-tool-here: not found' >&2; exit 127", "node a.test.mjs", "node -e \"require('ms')\"", "python3 -c 'import no_such_module_here'"]) {
     const r = await runCheck(command, dir);
     assert.deepEqual([r.ok, r.missing], [false, true], command);
     assert.match(withMissing(r), guess, command);
