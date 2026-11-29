@@ -39,6 +39,7 @@ const vscode = await import("vscode") as unknown as {
   tabs: { front: unknown; active: number; all: { input: unknown }[] }; workspace: { workspaceFolders: unknown[]; settings: Record<string, unknown> } };
 const { Hub, PAGE } = await import("../src/sessions/hub.ts");
 const { encoded } = await import("../src/sessions/find.ts");
+const { forkLines } = await import("../src/sessions/fork.ts");
 
 const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "graphene-hub-"))), folder = path.join(home, "work", "app");
 process.env.CLAUDE_CONFIG_DIR = path.join(home, "claude");
@@ -204,6 +205,8 @@ test("Talk to this agent opens its conversation in a terminal and no page for th
   mkdirSync(path.join(dir, "talk", "subagents"), { recursive: true });
   fixture("subagents/subagents/agent-aaa111.meta.json", path.join(dir, "talk", "subagents", "agent-aaa111.meta.json"));
   fixture("agent-talk.jsonl", path.join(dir, "talk", "subagents", "agent-aaa111.jsonl")); // its conversation, with the uuids a fork keeps
+  // and long: megabytes more of it, more than one write's worth
+  appendFileSync(path.join(dir, "talk", "subagents", "agent-aaa111.jsonl"), Array.from({ length: 3000 }, (_, i) => JSON.stringify({ parentUuid: `f-${i}`, uuid: `f-${i + 1}`, isSidechain: true, agentId: "ddd444", type: "assistant", cwd: folder, message: { role: "assistant", content: [{ type: "text", text: "x".repeat(800) }] } })).join("\n") + "\n");
   const h = hub();
   h.start();
   await h.scan(); await settle();
@@ -212,12 +215,15 @@ test("Talk to this agent opens its conversation in a terminal and no page for th
   await page.refresh(new Map(), true);
   const agent = page.drawn!.tasks.find((t) => t.title === "Review the parser")!;
   (vscode.panels[0]!.webview as unknown as { h: (m: unknown) => void }).h({ type: "act", act: "talk", id: agent.id });
-  await settle();
+  const terminals = (vscode as unknown as { window: { terminals: { typed: string[] }[] } }).window.terminals, before = terminals.length;
+  for (let i = 0; i < 200 && terminals.length === before; i++) await settle(); // its terminal opens once the copy is written
   const forks = readdirSync(dir).filter((f) => f.endsWith(".jsonl") && f !== "talk.jsonl");
   assert.equal(forks.length, 1, "its conversation, copied into a new session");
+  const id = forks[0]!.replace(/\.jsonl$/, ""), agentFile = path.join(dir, "talk", "subagents", "agent-aaa111.jsonl");
+  assert.equal(readFileSync(path.join(dir, forks[0]!), "utf8"), `${forkLines(readFileSync(agentFile, "utf8").split("\n"), id).join("\n")}\n`, "read and written a line at a time, the same lines");
   assert.equal(statSync(path.join(dir, forks[0]!)).mode & 0o777, 0o600, "readable by its owner only, as Claude Code's own session files");
-  const term = (vscode as unknown as { window: { terminals: { typed: string[] }[] } }).window.terminals.at(-1)!;
-  assert.deepEqual(term.typed, [`claude --resume ${forks[0]!.replace(/\.jsonl$/, "")}`]);
+  const term = terminals.at(-1)!;
+  assert.deepEqual(term.typed, [`claude --resume ${id}`]);
   await h.scan(); await settle();
   assert.equal(vscode.panels.length, 1, "no page of its own for the copy: the person has it in the terminal");
   h.stop();

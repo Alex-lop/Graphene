@@ -5,12 +5,13 @@
 // Nothing typed in the view reaches an agent, and nothing here writes to a session's file.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readlink } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { createReadStream, readlink } from "node:fs";
+import { open, rm, type FileHandle } from "node:fs/promises";
 import * as path from "node:path";
+import { createInterface } from "node:readline";
 import * as vscode from "vscode";
 import type { Ev } from "./events.ts";
-import { forkLines } from "./fork.ts";
+import { forkLine } from "./fork.ts";
 import { readerOf, type Found } from "./find.ts";
 import { Tail } from "./tail.ts";
 import { ancestors, commandsOf, dim, parents, resumeLine, runs, safe, Term, trim } from "./term.ts";
@@ -180,10 +181,24 @@ export class Terminals {
   async talk(agent: string, found: Found, title: string): Promise<{ file: string; no: string }> {
     const was = this.talks.get(agent);
     if (was && was.exitStatus === undefined && vscode.window.terminals.includes(was)) { was.show(); return { file: "", no: "" }; }
-    const id = randomUUID(), lines = forkLines((await readFile(agent, "utf8")).split("\n"), id);
-    if (!lines.length) return { file: "", no: "This agent's transcript has nothing to talk to yet." };
-    const file = path.join(path.dirname(found.file), `${id}.jsonl`);
-    await writeFile(file, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o600 }); // a copy of the conversation: only its owner reads it, as Claude Code's own files
+    const id = randomUUID(), file = path.join(path.dirname(found.file), `${id}.jsonl`);
+    // a line at a time, read and written: an agent's transcript can be tens of megabytes. The file is made by its
+    // first line (a transcript with none makes none), and a copy that stopped half way is taken away
+    let out: FileHandle | null = null, chunk = "";
+    try {
+      for await (const line of createInterface({ input: createReadStream(agent, "utf8"), crlfDelay: Infinity })) {
+        const copy = forkLine(line, id);
+        if (copy === null) continue;
+        out ??= await open(file, "wx", 0o600); // never over a file; only its owner reads it, as Claude Code's own
+        chunk += `${copy}\n`;
+        if (chunk.length > 1 << 20) { await out.write(chunk); chunk = ""; }
+      }
+      if (out) await out.write(chunk);
+    } catch (e) {
+      if (out) { await out.close(); out = null; await rm(file, { force: true }); }
+      throw e;
+    } finally { await out?.close(); }
+    if (!out) return { file: "", no: "This agent's transcript has nothing to talk to yet." };
     const term = vscode.window.createTerminal({ name: `Talk: ${safe(title.length > 24 ? `${title.slice(0, 23)}…` : title)}`, cwd: found.cwd, iconPath: new vscode.ThemeIcon("comment-discussion") });
     this.talks.set(agent, term);
     term.show();
