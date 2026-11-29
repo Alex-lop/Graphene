@@ -114,14 +114,16 @@ key, nothing written to your project. The [extension guide](https://github.com/A
 
 Graphene is early, and nobody outside has used it yet.
 
-- **What ran on real sessions.** Claude Code 2.1.332 on macOS, on scratch repositories: a run's plan, drawn in
-  VS Code; its steps at once in worktrees, with needs you, their checks, their merges and the goal's check, driven
-  outside the editor; agents' prompts, terminals and Talk to this agent; and sessions started in a terminal
-  (`claude` and `claude -p`), in VS Code and in Cursor. **What did not:** steps in the editor's own terminals and
-  Review on the page were not walked yet; Retry ran only in unit tests; a run starts only Claude Code; Codex
-  sessions draw from their files and were not walked in an editor; Cursor's own agent is not read; nothing ran on
-  Windows or Linux, and a run's hooks need a POSIX shell.
-- **What a run cannot see.** A step is over at its turn's end, so a background agent of its may still be at work.
+- **What ran on real sessions.** Claude Code 2.1.332 on macOS, on scratch repositories: a whole run in VS Code,
+  from its plan to its push (two steps at once in the editor's own terminals and in worktrees, an agent's Prompt
+  tab and terminal, needs you and its answer, Review, the merges, the goal's check, a reload mid-run, a push only
+  after its click), and its first four steps in Cursor with the page 680 px wide; Talk to this agent, Stop and
+  Retry; and sessions started in a terminal (`claude` and `claude -p`), in VS Code and in Cursor. **What did
+  not:** the whole run in Cursor (its walk stops after a reload); Retry after a failed check and Resume ran only
+  in unit tests; a run starts only Claude Code; Codex sessions draw from their files and were not walked in an
+  editor; Cursor's own agent is not read; nothing ran on Windows or Linux, and a run's hooks need a POSIX shell.
+- **What a run cannot see.** A step is over at its turn's end; one whose background agent is still at work stays working until the turn
+  that takes that agent's report.
   Its worktree starts from the last commit: changes you have not committed are not in it. A folder that is not a
   git repository runs its steps one at a time, in place: they change its files and commit nothing. A dollar figure is an estimate, what the tokens would cost at API
   prices; on a subscription you pay none of it per token.
