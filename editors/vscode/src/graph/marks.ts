@@ -9,7 +9,21 @@ import { actsFor, asksYou, attemptsOf, checkWords, cut, filesChip, fitWidth, fit
  *  (waiting, ready, working, landed, suggested), a diamond is the person (you, yours), a triangle is trouble (back). */
 export type Mark = "waiting" | "ready" | "working" | "you" | "yours" | "back" | "landed" | "over" | "suggested";
 
-type Stated = Pick<TaskX, "state" | "needs_you" | "leaves"> & { card?: unknown };
+type Stated = Pick<TaskX, "state" | "needs_you" | "leaves"> & { card?: unknown; checked?: { after: string | null } };
+
+/** A run's step's own check, run by Graphene in its worktree once its turn ended: when it ran, it is the step's
+ *  verdict, over what its session's tests said. A step merged over a check that failed keeps its cross, never the
+ *  tick of a `pytest passed` its session saw. null for any other card, or a step whose check has not run. */
+export function ownCheck(t: { card?: unknown; checked?: { after: string | null } }): "passed" | "failed" | null {
+  const a = t.checked?.after;
+  return (t.card as { kind?: string } | undefined)?.kind === "step" && (a === "passed" || a === "failed") ? a : null;
+}
+
+/** A card whose check chip is its receipt's tests: a session's card, or a run's step whose own check has not run
+ *  once its tests were seen. A step that ran none yet keeps its own check, hollow, so its card keeps its chip and its
+ *  height for its whole life. */
+export const receiptSays = (t: Pick<TaskX, "card" | "check" | "checked">): boolean =>
+  Boolean(t.card?.receipt && !ownCheck(t) && (t.card.receipt.tests !== "none" || !t.check));
 
 /** Loudest first, as the legend lists them. A bar reads landed first, then the same order. */
 const LOUD: readonly Mark[] = ["you", "back", "yours", "working", "landed", "over", "ready", "waiting", "suggested"];
@@ -38,7 +52,8 @@ export function cornerMark(t: Stated): Mark | "" {
   const m = stateMark(t);
   if (t.card) { // a session's or a run's card: a tick only for a pass that was seen; a draft's dashed border says it alone
     const c = t.card as { receipt?: { tests?: string } | null; kind?: string; says?: string };
-    if (m === "over") return c.receipt?.tests === "passed" || (c.kind === "check" && c.says === "passed") ? "landed" : "";
+    const own = ownCheck(t);
+    if (m === "over") return (own ? own === "passed" : c.receipt?.tests === "passed") || (c.kind === "check" && c.says === "passed") ? "landed" : "";
     if (m === "suggested") return "";
   }
   return m === "waiting" || m === "ready" || m === "over" ? "" : m;

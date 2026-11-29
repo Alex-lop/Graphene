@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
-import { checkMark, stateMark } from "../src/graph/marks.ts";
+import { checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
 import { read } from "./sessions.ts";
 
@@ -135,6 +135,24 @@ test("a step's own check, run once its turn ended, is its chip's tick or cross w
   assert.deepEqual([ran("passed", "done").checked.after, checkMark(ran("passed", "done")).box], ["passed", "passed"]);
   assert.deepEqual([ran("failed", "failed").checked.after, checkMark(ran("failed", "failed")).box], ["failed", "failed"]);
   assert.equal(runSnapshot(run(), new Map(), NOW).tasks.find((t) => t.id === "r1/s4")!.checked.after, null, "drafted: not run yet");
+});
+
+test("a step merged over its own check that failed wears its cross, never its session's pytest passed,", () => {
+  const ran = (checked: "passed" | "failed") => {
+    const s = runSnapshot(run({ stage: "run", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", merged: checked === "failed", session: "u4", check: "pytest -q tests/test_s4.py", checked, checkLine: "1 failed" } : x)) }), new Map(), NOW);
+    const t = s.tasks.find((x) => x.id === "r1/s4")!;
+    t.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t.card>["receipt"]>; // its session saw pytest pass
+    return { s, t };
+  };
+  const { t } = ran("failed");
+  assert.equal(receiptSays(t), false, "the chip is the check Graphene ran, not the session's tests");
+  assert.equal(checkMark(t).box, "failed");
+  assert.equal(cornerMark(t), "", "no tick in its corner");
+  const good = ran("passed");
+  assert.deepEqual([checkMark(good.t).box, cornerMark(good.t)], ["passed", "landed"]);
+  const t1 = runSnapshot(run({ stage: "run" }), new Map(), NOW).tasks.find((x) => x.id === "r1/s1")!;
+  t1.card!.receipt = { tests: "passed", checks: [], changed: [] } as unknown as NonNullable<NonNullable<typeof t1.card>["receipt"]>;
+  assert.equal(receiptSays(t1), true, "a step whose own check has not run: its session's tests stand");
 });
 
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {

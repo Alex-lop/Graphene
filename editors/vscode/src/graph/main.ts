@@ -8,7 +8,7 @@ import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, ty
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
+import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, stateMark, tailPath, tally, wanting, wantingLine, wrap,
          type CheckMark, type Mark, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
@@ -1545,9 +1545,6 @@ const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
   if (receiptSays(t)) return receiptFoot(r, n, t.state === "running");
   return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";
 };
-/** A card whose chip is its receipt's tests: a session's card, or a run's step once its tests were seen. A step that
- *  ran none yet keeps its own check, hollow, so its card keeps its chip and its height for its whole life. */
-const receiptSays = (t: TaskX) => Boolean(t.card?.receipt && (t.card.receipt.tests !== "none" || !t.check));
 
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
@@ -1557,7 +1554,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
   // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
   const { goal, verdict, ran, check } = checkOf(t);
-  const tests = t.card?.receipt?.tests ?? verdict;
+  const tests = ownCheck(t) ?? t.card?.receipt?.tests ?? verdict; // a step's own check, where it ran, over its session's tests
   if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.
