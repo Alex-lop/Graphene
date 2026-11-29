@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
 import { FAN, info, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
-import { cursorLine } from "../src/sessions/cursor.ts";
+import { cursorLine, cursorReader } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
 test("Claude Code: the snapshot is a card a request, in order, with what each wrote and what the last is doing", async () => {
@@ -384,6 +384,19 @@ test("Cursor: a turn that ended in an error (an abort, the provider's, the conne
    '{"type":"turn_ended","status":"error","error":"made-up words"}'].flatMap(cursorLine).forEach((e) => fold(m, e));
   assert.equal(m.turns[0]!.stopped, true);
   assert.equal(snapshot([m], 0).tasks[0]!.card!.says, "interrupted");
+});
+
+test("Cursor: a question it put to the person needs you until its file says more; another file's lines do not answer it", () => {
+  const now = at("2026-11-24T18:00:00.000Z"), mine = cursorReader(), other = cursorReader();
+  const m = empty("cursor", "x"), take = (line: string) => mine(line).forEach((e) => fold(m, e));
+  take('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}');
+  take('{"role":"assistant","message":{"content":[{"type":"tool_use","name":"AskQuestion","input":{"title":"Which name?","questions":[{"id":"n","prompt":"Which name?","options":[{"id":"a","label":"tally"}]}]}}]}}');
+  m.touched = now - 5 * 60_000;
+  other('{"role":"assistant","message":{"content":[{"type":"text","text":"Another session goes on."}]}}');
+  assert.equal(status(m, now), "needs you");
+  take('{"role":"assistant","message":{"content":[{"type":"text","text":"Renaming it to tally."}]}}'); // answered: it went on
+  m.touched = now - 1000;
+  assert.equal(status(m, now), "working");
 });
 
 test("Cursor: a session is last heard of at its file's last write, a request with no stamp too", () => {

@@ -49,6 +49,7 @@ function named(name: string, input: unknown): { name: string; input: Raw; more: 
     case "Read": case "ReadFile": return [{ name: "Read", input: { file_path: path }, more: {} }];
     case "Grep": case "rg": return [{ name: "Grep", input: { pattern: str(i.pattern), path }, more: {} }];
     case "Glob": return [{ name: "Glob", input: { pattern: str(i.glob_pattern) }, more: {} }];
+    case "AskQuestion": return [{ name: ASK, input: { questions: list(i.questions) }, more: {} }];
   }
   return [{ name, input: slim(typeof input === "string" ? { input: input.slice(0, 2000) } : i), more: {} }];
 }
@@ -58,6 +59,24 @@ function named(name: string, input: unknown): { name: string; input: Raw; more: 
  *  ponytail: a file read again from its start gives its calls new ids (a subagent's card is named by its call); its
  *  line's place in the file would keep them, and Reader.line is not handed it. */
 let calls = 0;
+
+/** A question put to the person: Cursor waits on it inside its turn, and writes nothing more until it is answered. */
+const ASK = "AskUserQuestion";
+
+const answered = (id: string, more: Raw = {}): Ev => ({ k: "result", at: "", id, error: false, out: "", err: "", interrupted: false, exit: null, more });
+
+/** One Cursor transcript's reader, a line at a time: as cursorLine, with a question it put to the person open
+ *  until the file's next line (the answer is not in it; that the agent went on, or its turn ended, is). One a file. */
+export function cursorReader(): (line: string) => Ev[] {
+  let open: string[] = [];
+  return (line) => {
+    const evs = cursorLine(line);
+    if (!evs.length) return evs; // a line it does not know proves nothing
+    const was = open.map((id) => answered(id));
+    open = evs.flatMap((e) => (e.k === "tool" && e.name === ASK ? [e.id] : []));
+    return [...was, ...evs];
+  };
+}
 
 /** One line of a Cursor transcript as events; none for a line it does not understand. */
 export function cursorLine(line: string): Ev[] {
@@ -78,9 +97,9 @@ export function cursorLine(line: string): Ev[] {
     if (b.type !== "tool_use" || !str(b.name)) return;
     named(str(b.name), b.input).forEach((c) => {
       const id = `cursor-${++calls}`;
-      // made, its outcome not seen: done, no error, no exit code, no output
-      out.push({ k: "tool", at: "", id, name: c.name, input: c.input, side: "" },
-               { k: "result", at: "", id, error: false, out: "", err: "", interrupted: false, exit: null, more: c.more });
+      out.push({ k: "tool", at: "", id, name: c.name, input: c.input, side: "" });
+      // made, its outcome not seen: done, no error, no exit code, no output; a question stays open (cursorReader)
+      if (c.name !== ASK) out.push(answered(id, c.more));
     });
   });
   return out;

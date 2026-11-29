@@ -8,7 +8,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { claudeLine } from "./claude.ts";
 import { codexLine } from "./codex.ts";
-import { cursorLine } from "./cursor.ts";
+import { cursorLine, cursorReader } from "./cursor.ts";
 import type { Agent, Ev } from "./events.ts";
 
 /** A session's file, and whose it is. */
@@ -142,7 +142,8 @@ export const CLAUDE: Reader = { agent: "claude", name: "Claude Code", line: clau
 export const CODEX: Reader = { agent: "codex", name: "Codex", line: codexLine, find: findCodex };
 export const CURSOR: Reader = { agent: "cursor", name: "Cursor", line: cursorLine, find: findCursor };
 export const READERS: readonly Reader[] = [CLAUDE, CODEX, CURSOR];
-export const readerOf = (agent: Agent): Reader => READERS.find((r) => r.agent === agent) ?? CLAUDE;
+/** A file's reader: Cursor's keeps what a line leaves open for the next one, so each file is read by its own. */
+export const readerOf = (agent: Agent): Reader => agent === "cursor" ? { ...CURSOR, line: cursorReader() } : READERS.find((r) => r.agent === agent) ?? CLAUDE;
 
 /** Every session of the folder, every agent's, the last written first. */
 export async function findAll(folder: string, homes: { claude?: string; codex?: string; cursor?: string } = {}): Promise<Found[]> {
