@@ -113,14 +113,15 @@ const keep = (said: string[], text: string) => { said.push(text); if (said.lengt
 /** A workflow's name, out of its script's first lines (`export const meta = { name: '…' }`). */
 const workflowName = (script: string): string => /\bname:\s*['"`]([^'"`]{1,80})['"`]/.exec(script.slice(0, 2000))?.[1] ?? "";
 
-/** The agent's own list, as TodoWrite rewrites it whole, for the request it is rewritten in: a task keeps its
- *  calls while its words stay the same. */
+/** The agent's own list, as TodoWrite rewrites it whole, for the request it is rewritten in: a task is the same one
+ *  while its words stay the same, with its calls and the agents launched under it. */
 function rewrite(m: Model, turn: Turn, items: unknown, at: string) {
   const was = new Map(turn.todos.map((t) => [t.title, t]));
   turn.todos = list(items).map(obj).filter((t) => str(t.content)).map((t, i) => {
-    const state = str(t.status);
-    return { id: String(i + 1), title: str(t.content), doing: str(t.activeForm), calls: was.get(str(t.content))?.calls ?? [], at: was.get(str(t.content))?.at ?? at,
-             state: state === "in_progress" || state === "completed" ? state : "pending" };
+    const s = str(t.status), title = str(t.content), old = was.get(title);
+    was.delete(title); // two tasks of the same words are two
+    const now = { id: String(i + 1), doing: str(t.activeForm), state: s === "in_progress" || s === "completed" ? s : "pending" } as const;
+    return old ? Object.assign(old, now) : { ...now, title, calls: [], at };
   });
   m.doing = inProgress(m);
 }

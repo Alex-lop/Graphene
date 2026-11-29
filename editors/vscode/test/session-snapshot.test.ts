@@ -288,6 +288,8 @@ test("an agent launched while a task was in progress is a card under that task",
   fold(m, { k: "tool", at: "2026-11-24T10:00:01.000Z", id: "w", name: "TodoWrite", input: { todos: [{ content: "Write it", status: "completed" }, { content: "Test it", status: "in_progress" }] }, side: "" });
   fold(m, { k: "tool", at: "2026-11-24T10:00:02.000Z", id: "c1", name: "Agent", input: { description: "Run the tests", prompt: "pytest" }, side: "" });
   fold(m, { k: "result", at: "2026-11-24T10:00:09.000Z", id: "c1", error: false, out: "12 passed", err: "", interrupted: false, exit: 0, more: { status: "completed", agentId: "t1" } });
+  // the list written again, its task completed: the agent stays under it
+  fold(m, { k: "tool", at: "2026-11-24T10:00:09.500Z", id: "w2", name: "TodoWrite", input: { todos: [{ content: "Write it", status: "completed" }, { content: "Test it", status: "completed" }] }, side: "" });
   const s = snapshot([m], at("2026-11-24T10:00:10.000Z"));
   const task = s.tasks.find((t) => t.title === "Test it")!, sub = s.tasks.find((t) => t.title === "Run the tests")!;
   assert.ok(sub, "a request with a task list still draws its agents");
