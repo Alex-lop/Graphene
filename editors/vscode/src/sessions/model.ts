@@ -139,6 +139,7 @@ export function fold(m: Model, ev: Ev): void {
     m.head ||= ev.head ?? "";
     if (ev.branch) m.branch = ev.branch;
     if (ev.title) m.title = ev.title;
+    if (ev.model) m.model = ev.model; // Codex says its model apart from its replies, at each turn's start
     return;
   }
   if (ev.at) { m.first ||= ev.at; if (ev.at > m.last) m.last = ev.at; }
@@ -211,6 +212,8 @@ export function fold(m: Model, ev: Ev): void {
       if (side) { side.ended = true; return; }
       const t = m.turns.at(-1);
       if (!t) return;
+      // Codex ends its turn on the question it put to the person: the request waits for them, and their answer is the next
+      if (ev.k === "end" && m.agent === "codex" && t.calls.some((c) => !c.done && c.name === "AskUserQuestion")) return;
       t.ended = true; t.endAt = ev.at;
       if (ev.k === "stop") t.stopped = true;
       return;
@@ -247,6 +250,8 @@ export function sidesOf(m: Model, s: Sub): Side[] {
  *  subagent's call is answered as it is made (no result is written): it is over at its own file's turn's end, or,
  *  launched in the foreground, with its request (`over`); with no file of its own, with its request. */
 export function subOver(m: Model, s: Sub, over = true): boolean {
+  // a Codex subagent: over once its parent's file or its own rollout says its end; one never heard of again, with its request
+  if (m.agent === "codex") { const x = sidesOf(m, s)[0]; return x ? x.ended : over; }
   if (m.agent === "cursor") { const x = sidesOf(m, s)[0]; return x ? x.ended || (over && s.call.more.isAsync !== true) : over; }
   const c = s.call, behind = c.more.isAsync === true || s.kind === "workflow" || str(c.more.status) === "async_launched";
   if (c.done && (c.error || !behind)) return true;

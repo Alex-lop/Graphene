@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
 import { FAN, info, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { codexLine } from "../src/sessions/codex.ts";
 import { cursorLine, cursorReader } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
@@ -213,6 +214,40 @@ test("a file still being written is not idle, though the lines written are ones 
   assert.equal(status(m, asked + 3 * 60_000), "idle");
   m.touched = asked + 3 * 60_000 - 2000; // its reasoning and its token counts are being written all the while
   assert.equal(status(m, asked + 3 * 60_000), "working");
+});
+
+test("Codex: a subagent its parent's file says completed is done though the request is under way, and one still at work after it keeps the session working", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const item = (it: object) => rec({ type: "event_msg", payload: { type: "item_completed", item: it } });
+  item({ type: "UserMessage", id: "u1", content: [{ type: "text", text: "have two helpers read the docs" }] });
+  for (const name of ["read_docs", "read_tests"]) {
+    rec({ type: "response_item", payload: { type: "function_call", name: "spawn_agent", call_id: `call-${name}`, arguments: JSON.stringify({ task_name: name, message: `read ${name}`, model: "gpt-5.6-terra", reasoning_effort: "low" }) } });
+    item({ type: "SubAgentActivity", id: `s-${name}`, kind: "started", agent_thread_id: "t", agent_path: `/root/${name}` });
+  }
+  item({ type: "SubAgentActivity", id: "s-end", kind: "completed", agent_thread_id: "t", agent_path: "/root/read_docs" });
+  const now = at("2026-11-24T10:00:02.000Z"), agents = () => snapshot([m], now).tasks.filter((t) => t.card!.kind === "subagent");
+  assert.deepEqual(agents().map((t) => [t.title, t.card!.says, t.card!.sent!.model, t.card!.sent!.effort]), [["read_docs", "done", "gpt-5.6-terra", "low"], ["read_tests", "working", "gpt-5.6-terra", "low"]]);
+  // the request ends; read_tests's own rollout (follow.ts) is being written: the session is working, its card too
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  fold(m, { k: "say", at: "2026-11-24T10:00:01.500Z", text: "reading", side: "read_tests", model: "" });
+  assert.deepEqual([status(m, now), agents()[1]!.card!.says], ["working", "working"]);
+  item({ type: "SubAgentActivity", id: "s-end2", kind: "completed", agent_thread_id: "t", agent_path: "/root/read_tests" });
+  assert.deepEqual([status(m, now), agents().map((t) => t.card!.says)], ["idle", ["done", "done"]]);
+});
+
+test("Codex: a request that ends on a question to the person needs them until their answer, the next request", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const ask = (text: string) => rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: text, content: [{ type: "text", text }] } } });
+  ask("which spelling?");
+  rec({ type: "response_item", payload: { type: "function_call", name: "request_user_input_async", call_id: "q1", arguments: JSON.stringify({ questions: [{ title: "Keep colour or color?", options: ["colour", "color"] }] }) } });
+  rec({ type: "response_item", payload: { type: "function_call_output", call_id: "q1", output: JSON.stringify({ accepted: true }) } }); // answered at once: it was put, not answered
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  const now = at("2026-11-24T10:00:05.000Z"), says = () => snapshot([m], now).tasks.map((t) => [t.title, t.card!.says]);
+  assert.equal(m.turns[0]!.calls[0]!.input.questions && JSON.stringify(m.turns[0]!.calls[0]!.input.questions), '[{"question":"Keep colour or color?","options":[{"label":"colour"},{"label":"color"}]}]');
+  assert.deepEqual([status(m, now), says()], ["needs you", [["which spelling?", "needs you"]]]);
+  ask("color");
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  assert.deepEqual([status(m, now), says()], ["idle", [["which spelling?", "done"], ["color", "done"]]]);
 });
 
 test("two sessions whose ids begin alike (Codex's begin with the time) keep cards apart", () => {

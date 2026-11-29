@@ -8,7 +8,7 @@ export type Raw = Record<string, unknown>;
 
 /** `side`: "" on the session's own thread, a subagent's id on its lines. `at`: the line's timestamp, ISO. */
 export type Ev =
-  | { k: "meta"; id?: string; cwd?: string; branch?: string; title?: string; head?: string }
+  | { k: "meta"; id?: string; cwd?: string; branch?: string; title?: string; head?: string; model?: string }
   | { k: "ask"; at: string; text: string; side: string } // a request the person made
   | { k: "say"; at: string; text: string; side: string; model: string } // what the agent said
   | { k: "tool"; at: string; id: string; name: string; input: Raw; side: string } // a tool call: activity inside a card

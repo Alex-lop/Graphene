@@ -98,6 +98,9 @@ export function who(t: Pick<TaskX, "state" | "owner"> & { command?: string | nul
 const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 /** A session's agent by its name: `claude`, `codex`, `cursor` as a session's file is read (SessionInfo.agent). */
 export const agentName = (agent: string): string => (agent === "codex" ? "Codex" : agent === "cursor" ? "Cursor" : "Claude Code");
+/** Whether an agent of this session's can be talked to (Talk to this agent): only Claude Code's, whose conversation is
+ *  copied into a session `claude --resume` takes up. Cursor's is taken up in its own chat, Codex's by no command. */
+export const talks = (agent: string | undefined): boolean => agent !== "cursor" && agent !== "codex";
 
 /** The part of a command step's command its chip shows: the one its tile names (`gh pr create --draft` of
  *  `cd .. && git push && gh pr create --draft`), so the chip says what leaves the machine and not the `cd` before it. */

@@ -297,7 +297,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     g.model.touched = f.mtime; // its file's last write, as a page's has it: the only clock a Cursor session has past its request
     // its last request left an agent: whether that agent still works is in the agent's own file, which a glance does not
     // read, so it is read as its page reads it (follow.ts), and Home and the status bar say what that page says
-    const t = g.model.turns.at(-1), behind = f.agent !== "codex" && t && g.model.subs.some((s) => s.turn === t.n) && Date.now() - f.mtime < OUT;
+    const t = g.model.turns.at(-1), behind = t && g.model.subs.some((s) => s.turn === t.n) && Date.now() - f.mtime < OUT;
     if (!behind) { this.behind.delete(f.file); return g.model; }
     // ponytail: the whole file read once, then only what is new, as a page has it; for the few listed sessions whose last request launched an agent
     let w = this.behind.get(f.file);
@@ -398,7 +398,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     // an agent's card, its own transcript: one not written yet is waited for, as the page names it once it is
-    const agent = follow.found.agent !== "codex" && (card.kind === "subagent" || card.side !== ""); // a workflow's agent too; Codex writes none a file
+    const agent = card.kind === "subagent" || card.side !== ""; // a workflow's agent too; a Codex subagent's own rollout
     const fileOf = () => { const c = page.drawn?.tasks.find((t) => t.id === id)?.card; return (c?.side && follow.model.sides.get(c.side)?.file) || ""; };
     const pid = this.live.get(follow.model.id)?.pid;
     const own = agent ? undefined : this.terminals.stepOf(follow.model.id) ?? (pid ? await terminalOf(pid) : undefined);
@@ -417,7 +417,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!card || !follow) return;
     const file = (card.side && follow.model.sides.get(card.side)?.file) || "";
-    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage(follow.found.agent === "codex" ? "Only a Claude Code agent can be talked to: Codex keeps no transcript of its own for one." : "Only a Claude Code agent can be talked to: Cursor takes its agent's session up in its own chat, and no command opens one.");
+    if (follow.found.agent !== "claude") return void vscode.window.showInformationMessage(follow.found.agent === "codex" ? "Only a Claude Code agent can be talked to: a Codex subagent's rollout is only read, and no command takes one up on its own." : "Only a Claude Code agent can be talked to: Cursor takes its agent's session up in its own chat, and no command opens one.");
     if (!file) return void vscode.window.showInformationMessage("This agent's transcript is not written yet: talk to it once it is.");
     try {
       const { file: fork, no } = await this.terminals.talk(file, follow.found, task.title);
