@@ -21,9 +21,13 @@ export class Term {
   private over = false; // its turn's end was printed: a transcript says it on each of a reply's last lines, a terminal once
   private readonly cwd: string;
   private readonly own: string | null;
+  private readonly whole: boolean;
+  /** Its first ask was printed, and whole: an agent's prompt, which stays at the top of its view. */
+  pinned = false;
 
-  /** `own`: the one thread whose lines are printed ("" the session's own, a subagent's id); null prints them all. */
-  constructor(cwd = "", own: string | null = null) { this.cwd = cwd; this.own = own; }
+  /** `own`: the one thread whose lines are printed ("" the session's own, a subagent's id); null prints them all.
+   *  `whole`: the first ask is printed in full, every line of it (an agent's prompt); a later one, its first lines. */
+  constructor(cwd = "", own: string | null = null, whole = false) { this.cwd = cwd; this.own = own; this.whole = whole; }
 
   /** The lines an event prints; none for what a terminal would not have shown. */
   feed(ev: Ev): string[] {
@@ -33,7 +37,11 @@ export class Term {
     this.over = ev.k === "end" || ev.k === "stop";
     if (was && this.over) return [];
     switch (ev.k) {
-      case "ask": return ["", ...rows(ev.text).slice(0, 8).map((l, i) => bold(`${i ? "  " : "❯ "}${l}`)), ""];
+      case "ask": {
+        const all = rows(ev.text), whole = this.whole && !this.pinned;
+        if (this.whole) this.pinned = true;
+        return ["", ...(whole ? all : all.slice(0, 8)).map((l, i) => bold(`${i ? "  " : "❯ "}${l}`)), ""];
+      }
       case "say": return [...rows(ev.text.trim()), ""];
       case "tool": {
         this.calls.set(ev.id, ev.name);
@@ -63,6 +71,13 @@ export class Term {
   private rel(file: string): string {
     return safe(this.cwd && file.startsWith(`${this.cwd}/`) ? file.slice(this.cwd.length + 1) : file);
   }
+}
+
+/** A first read's lines with their middle taken out: the `at` lines at the top (an agent's prompt) and the last
+ *  `kept`. `cut`: how many were taken out, for the line that says where they are. */
+export function trim(lines: string[], at: number, kept: number): { lines: string[]; cut: number } {
+  const cut = lines.length - at - kept;
+  return cut > 0 ? { lines: [...lines.slice(0, at), ...lines.slice(-kept)], cut } : { lines, cut: 0 };
 }
 
 /** `ps -axo pid=,ppid=` as a table: each process's parent. */
