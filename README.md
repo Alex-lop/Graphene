@@ -4,7 +4,7 @@
 
 **Plan a goal as a graph, run it, and see into every agent. Nothing to set up.**
 
-**New run.** Type a goal. Claude Code plans it in your folder, in about half a minute, and the page draws the plan:
+**New run.** Type a goal. Claude Code plans it in your folder, in 10 to 40 seconds, and the page draws the plan:
 a few steps, what waits on what, a question with its default. Change it where it is drawn, then press **Run**. Each
 step is one Claude Code session in the editor's own terminal, and steps that can run at once each get a git
 worktree. **Review** shows each step's diff and receipt, merges it on a click, and runs the goal's check.
@@ -56,10 +56,13 @@ In Cursor: `cursor --install-extension graphene-0.12.0.vsix`. No `code` or `curs
 Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode`
 (Node 22+). Then:
 
-1. **A run.** Open a folder and choose **New run…** on Home or on the empty page (**Graphene: New Run…** in the
-   palette), and type a goal. It needs Claude Code on your PATH; `graphene.runs.claude` names another command. The
-   plan is kept in the extension's own storage, never in your repository. Edit it, press **Run**, and answer each
-   step's prompts in its terminal, in your own permission mode. A step that pushes or opens a pull request waits
+1. **A run.** Open a folder and click the Graphene icon in the activity bar: that is **Home**. (In Cursor, whose
+   agent layout hides the bar, type **View: Show Graphene** in the palette.) Choose **New run…** there (**Graphene:
+   New Run…** in the palette), and type a goal. It needs Claude Code on your PATH; `graphene.runs.claude` names
+   another command. The plan is kept in the extension's own storage, never in your repository. Edit it, press
+   **Run**, and answer each step's prompts in its terminal, in your own permission mode. In a folder Claude Code
+   has not been told to trust, each step's terminal asks first, and its highlighted answer is No: arrow down to
+   Yes, then Enter. A step that pushes or opens a pull request waits
    for your click; one that fails or stops offers **Retry** and **Resume**.
 2. **A session of your own.** Start Claude Code or Codex in any folder (git or not), in a terminal or in its own
    panel. A few seconds after its first line a page opens beside your file, and the file keeps the keyboard.
@@ -71,7 +74,8 @@ Extensions → ⋯ → **Install from VSIX…**. From a clone instead: `npm ci &
 4. **Home**, in the side bar, lists the folder's runs and sessions, live ones first. **Add to page…** puts another
    session on a page as a band, and **Resume in terminal** picks an idle one up again.
 
-No session yet? The empty page replays a recorded one. In a folder the editor has not been told to trust
+No session yet? **Graphene: Open the Graph** opens an empty page with **New run…** and **Replay a recorded
+session**. In a folder the editor has not been told to trust
 (Restricted Mode), the extension is off.
 
 ## Strict mode

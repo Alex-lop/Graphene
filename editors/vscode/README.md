@@ -2,7 +2,7 @@
 
 **Plan a goal as a graph, run it, and see into every agent. Nothing to set up.**
 
-**New run.** Type a goal. Claude Code plans it in your folder, in about half a minute, and the page draws the plan:
+**New run.** Type a goal. Claude Code plans it in your folder, in 10 to 40 seconds, and the page draws the plan:
 a few steps, what waits on what, a question with its default. Change it where it is drawn, then press **Run**. Each
 step is one Claude Code session in the editor's own terminal, and steps that can run at once each get a git
 worktree. **Review** shows each step's diff and receipt, merges it on a click, and runs the goal's check.
@@ -37,13 +37,15 @@ else to install.
 
 ## Using it
 
-1. **New run.** On Home or on the empty page, **New run…** (**Graphene: New Run…** in the palette), and type a
-   goal. Claude Code plans it in the open folder with nothing installed (`graphene.runs.claude` names another
+1. **New run.** Click the Graphene icon in the activity bar for **Home** (in Cursor, whose agent layout hides the
+   bar, **View: Show Graphene** in the palette), choose **New run…** (**Graphene: New Run…** in the palette), and
+   type a goal. Claude Code plans it in the open folder with nothing installed (`graphene.runs.claude` names another
    command than `claude`), and the plan draws drafted, kept in the extension's own storage, never in your
    repository. Rename a step, change its prompt, drop one, add one, link two, answer a question, or **Edit as
    text**; nothing starts until **Run**.
 2. **Run.** Each ready step starts as a Claude Code session in one of the editor's terminals, in your own permission
-   mode: answer its prompts there. A step starts when every step it waits for is done; in a git repository each
+   mode: answer its prompts there. In a folder Claude Code has not been told to trust, each step's terminal asks
+   first, and its highlighted answer is No: arrow down to Yes, then Enter. A step starts when every step it waits for is done; in a git repository each
    works in its own worktree. **Needs you** comes from hooks Graphene passes to that session alone with
    `--settings`: nothing in your own settings changes. A step that pushes or opens a pull request waits, in the
    **leaves your machine** region, for your click. One that fails or stops offers **Retry** (a new session, told
@@ -79,7 +81,8 @@ else to install.
 10. **Put sessions together.** **Add to page…** puts another session on this page as a band; the × on a band takes
     it off again. Pages and runs come back when the window reloads.
 
-No session yet? The empty page replays a recorded one. `graphene.graph.openOnStart`, off, keeps pages from opening
+No session yet? **Graphene: Open the Graph** opens an empty page with **New run…** and **Replay a recorded
+session**. `graphene.graph.openOnStart`, off, keeps pages from opening
 by themselves.
 
 ## Strict mode
