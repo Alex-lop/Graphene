@@ -357,3 +357,21 @@ test("agents whose notes name each other as parent are drawn, under their reques
   const s = snapshot([m], late);
   assert.deepEqual(s.tasks.slice(1).map((t) => [t.title, t.card!.sent!.by]), [["agent p", s.tasks[0]!.id], ["agent q", s.tasks[0]!.id], ["agent r", s.tasks[0]!.id]]);
 });
+
+test("Cursor: a card a request, its files from the calls' inputs, its commands run with no result seen, and no time for how long", async () => {
+  const m = await read("cursor.jsonl", "cursor"), now = at("2026-11-24T18:00:00.000Z");
+  const s = snapshot([m], now);
+  assert.deepEqual(s.sessions!.map((x) => [x.agent, x.status, x.requests, x.receipt!.tests]), [["cursor", "idle", 2, "unseen"]]);
+  const [first, second] = s.tasks.filter((t) => t.card!.kind === "request");
+  assert.deepEqual([first!.title, first!.state, first!.agent, first!.changed], ["Fix the word counter: two spaces in a row count as a word.", "done", "Cursor", ["count.py", "test_count.py"]]);
+  assert.deepEqual(first!.card!.receipt!.checks.map((c) => [c.tool, c.verdict]), [["pytest", "unseen"]]); // ran; never a tick
+  assert.deepEqual([first!.card!.began, first!.card!.ended], ["2026-11-24T14:05:00.000Z", ""]); // typed at; its end is not said
+  assert.deepEqual(second!.changed, ["count.py", "NOTES.md", "old_notes.txt"]);
+  assert.deepEqual(second!.card!.receipt!.flags.map((f) => [f.kind, f.line]), [["delete", "old_notes.txt"]]);
+  assert.ok(s.tasks.some((t) => t.card!.kind === "subagent" && t.title === "Review the counter"));
+  // still being written: working by its file's last write, as no process of Cursor's says
+  m.touched = now - 1000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "working");
+  m.touched = now - QUIET - 60_000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "idle");
+});
