@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, runLine, runSnapshot } from "../src/runs/snapshot.ts";
+import { MERGED_ANYWAY } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 import { checkLines, checkMark, cornerMark, receiptSays, stateMark } from "../src/graph/marks.ts";
 import { snapshot } from "../src/sessions/snapshot.ts";
@@ -163,6 +164,14 @@ test("a step's own check says it ran where the step worked, never in a clean cop
   assert.equal(checkMark(s4("passed", "done")).words, "passed after the work, where the step worked");
   assert.equal(checkMark(s4("", "working")).words, "runs where the step worked when the agent says done");
   assert.doesNotMatch(checkLines(s4("passed", "done")).map((x) => x.line).join(" · "), /clean copy/);
+});
+
+test("a step merged though its check failed keeps that cross on its chip and says so under it, though its session's tests passed", () => {
+  const s4 = runSnapshot(run({ stage: "review", steps: run().steps.map((x) => (x.id === "s4" ? { ...x, state: "done", session: "u4", check: "pytest", checked: "failed", checkLine: "1 failed", merged: true, why: MERGED_ANYWAY } : x)) }), new Map(), NOW)
+    .tasks.find((t) => t.id === "r1/s4")!;
+  s4.card!.receipt = { tests: "passed", checks: [] } as unknown as NonNullable<typeof s4.card>["receipt"]; // its session ran pytest tests/test_a.py, passed
+  assert.equal(receiptSays(s4), false, "the chip is the step's own check, not the session's tests");
+  assert.deepEqual([checkMark(s4).box, s4.note], ["failed", "merged though its check failed"], "its cross, and the line under its card");
 });
 
 test("the planner's session folds onto the plan card, which keeps its count and time", async () => {

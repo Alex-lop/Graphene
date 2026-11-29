@@ -86,7 +86,7 @@ export function fold(run: Run, events: Ev[]): Run {
         s.merged = e.ok; s.conflict = e.ok ? "" : e.line;
         if (e.left) s.left = e.left; else delete s.left;
         // a step whose check failed, merged on the person's click: taken as it is, so done, its check still failed
-        if (e.ok && s.state === "failed" && s.checked === "failed") Object.assign(s, { state: "done", why: "" });
+        if (e.ok && s.state === "failed" && s.checked === "failed") Object.assign(s, { state: "done", why: MERGED_ANYWAY });
         break;
       case "goal": checked = e.ok === null ? "running" : e.ok ? "passed" : "failed"; checkLine = e.line; break;
     }
@@ -125,6 +125,9 @@ export function next(run: Run): Step[] {
   if (run.base) return can;
   return run.steps.some((s) => s.state === "working" || s.state === "needs you") ? [] : can.slice(0, 1);
 }
+
+/** The line under a step merged though its check failed: done, and not passed. */
+export const MERGED_ANYWAY = "merged though its check failed";
 
 /** What a step's session is sent: its plan prompt, the answer to each of its questions (the default unless the
  *  person chose), for a retry the last words of the try before, the check it will be held to, and a line asking it
