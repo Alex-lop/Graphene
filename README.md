@@ -9,7 +9,9 @@
 <a href="https://github.com/Alex-lop/Graphene/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5e5d59" alt="License"></a>
 </p>
 
-As coding gets more abstract, understanding what your agents are actually doing matters more than ever. Graphene makes it visible: it draws every Claude Code and Codex session as a live graph in VS Code or Cursor, with nothing to set up. It can also plan a goal as a graph, run it, and let you see into every agent along the way.
+<h3 align="center">As coding becomes more abstract, understanding what your agents are doing is super duper important.</h3>
+
+Graphene is my side project for exactly that. I kept getting misled by coding agents in my own projects, so I built a way to see what they're really doing. It draws every Claude Code and Codex session as a live graph in VS Code or Cursor, with nothing to set up. It can also plan a goal as a graph, run it, and let you see into every agent along the way.
 
 Graphene only watches and draws. It never refuses, delays or holds your agent.
 
