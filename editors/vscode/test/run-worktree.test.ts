@@ -1,7 +1,7 @@
 // A step's worktree, with a real git in a temporary folder (src/runs/worktree.ts).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -63,11 +63,26 @@ test("a step id the planner wrote stays one part of the path and the branch", as
   assert.deepEqual([w.path, w.branch, w.error], [join(dir, ".graphene", "steps", "r1", "x-y"), "graphene/r1/x-y", ""]);
 });
 
+test("uncommitted files are named one by one and as they are spelt, so the step that touches one is named: not `src/` or caf\\303\\251", async () => {
+  const dir = repo();
+  commit(dir, "café.js", "a\n");
+  writeFileSync(join(dir, "café.js"), "b\n");
+  assert.equal(await uncommitted(dir, [{ title: "Accents", files: ["café.js"] }]),
+               "café.js is changed and not committed: the steps' worktrees start from the last commit, without it; “Accents” will change café.js: commit or stash it before that step's merge");
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qam", "b"], { cwd: dir });
+  mkdirSync(join(dir, "newdir"));
+  writeFileSync(join(dir, "newdir", "a.js"), "\n");
+  assert.equal(await uncommitted(dir, [{ title: "New dir", files: ["newdir/a.js"] }]),
+               "newdir/a.js is changed and not committed: the steps' worktrees start from the last commit, without it; “New dir” will change newdir/a.js: commit or stash it before that step's merge");
+});
+
 test("uncommitted changes are said in one line; a merged worktree and its branch go, a dirty one stays", async () => {
   const dir = repo();
   writeFileSync(join(dir, "app.py"), "x = 9\n");
   writeFileSync(join(dir, "new.py"), "\n");
-  assert.equal(await uncommitted(dir), "2 uncommitted changes in the folder are not in the steps' worktrees");
+  assert.equal(await uncommitted(dir), "app.py and new.py are changed and not committed: the steps' worktrees start from the last commit, without them");
+  assert.equal(await uncommitted(dir, [{ title: "Docs", files: ["README.md"] }, { title: "Tune x", files: ["*.py"] }]),
+               "app.py and new.py are changed and not committed: the steps' worktrees start from the last commit, without them; “Tune x” will change app.py: commit or stash it before that step's merge");
   const w = await worktreeFor(dir, "r1", "s1", "main", []);
   writeFileSync(join(w.path, "left.py"), "\n");
   assert.equal(await removeWorktree(dir, w.path, w.branch), `its worktree stays at ${w.path}, with files nobody committed: git worktree remove ${w.path} once they can go`);

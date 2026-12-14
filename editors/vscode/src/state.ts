@@ -82,6 +82,10 @@ export interface Task {
    *  past the "leaves your machine" line and waits for your approval. */
   command: string | null;
   leaves: boolean;
+  /** A run's step's own check: the suite it runs, as a receipt names it ("" for none known), and the line its last run
+   *  ended on. */
+  suite?: string;
+  checkLine?: string;
   /** What the snapshot does not say and `graphene plan --json` does (`withContracts`): the attempts set on the
    *  task itself (null: unset, the limits' number decides), whether it waits for your approval and whose it
    *  is ("agent", or a person's name). `signoff` null and `owner` "": not read yet. */
@@ -160,7 +164,8 @@ export interface RunInfo {
   id: string;
   stage: "plan" | "run" | "review";
   planning: boolean;
-  plan: { seconds: number | null; steps: number; questions: number; error: string };
+  /** `unasked`: the goal asked the person a question and the plan carries none (runs/plan.ts `unasked`); "" when not. */
+  plan: { seconds: number | null; steps: number; questions: number; error: string; unasked?: string };
   stopAfterPlan: boolean;
   started: string;
   ended: string;
@@ -173,13 +178,15 @@ export interface RunInfo {
   conflicts?: string[];
   /** The steps whose session never began (no line from it): nothing to resume, so Retry alone; [] when none. */
   unbegun?: string[];
+  /** Another run of the folder at work beside this one, in one line (runs/snapshot.ts `besideLine`); "" when none. */
+  beside?: string;
 }
 
-/** A session on a page: one agent conversation, as Claude Code or Codex records it on disk. `status`: needs you
+/** A session on a page: one agent conversation, as Claude Code, Codex or Cursor records it on disk. `status`: needs you
  *  only when the file proves it, else working or idle. `error`: a file that could not be read, in one line. */
 export interface SessionInfo {
   id: string;
-  agent: "claude" | "codex";
+  agent: "claude" | "codex" | "cursor";
   title: string;
   status: "working" | "needs you" | "idle";
   cwd: string;
@@ -354,6 +361,7 @@ export function parseTask(r: Raw): Task {
     tokens: tokens && { read: int(tokens.read, 0), cached: num(tokens.cached), written: int(tokens.written, 0), turns: int(tokens.turns, 0) },
     held: { state: held === "refused" || held === "caught" || held === "none" ? held : "", by: str(obj(r.held).by) },
     command: optStr(r.command), leaves: bool(r.leaves),
+    ...(typeof r.suite === "string" ? { suite: r.suite } : {}), ...(typeof r.checkLine === "string" ? { checkLine: r.checkLine } : {}),
     planned: null, signoff: null, owner: "",
     ...(r.card && typeof r.card === "object" ? { card: parseCard(obj(r.card)) } : {}),
   };
@@ -386,10 +394,10 @@ function parseRunInfo(v: unknown): RunInfo | null {
   const r = v as Raw, plan = obj(r.plan), check = obj(r.check);
   if (!str(r.id)) return null;
   return { id: str(r.id), stage: one(r.stage, ["plan", "run", "review"] as const, "plan"), planning: bool(r.planning),
-           plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error) },
+           plan: { seconds: num(plan.seconds), steps: int(plan.steps, 0), questions: int(plan.questions, 0), error: str(plan.error), unasked: str(plan.unasked) },
            stopAfterPlan: r.stopAfterPlan !== false, started: str(r.started), ended: str(r.ended), base: str(r.base), worktrees: int(r.worktrees, 0),
            merged: strs(r.merged), check: { command: str(check.command), verdict: one(check.verdict, ["passed", "failed", "running", ""] as const, ""), line: str(check.line) },
-           conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun) };
+           conflict: str(r.conflict), conflicts: strs(r.conflicts), unbegun: strs(r.unbegun), beside: str(r.beside) };
 }
 
 const one = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
@@ -415,7 +423,7 @@ function parseReceipt(v: unknown): Receipt | null {
 
 function parseSession(r: Raw): SessionInfo {
   const status = str(r.status);
-  return { id: str(r.id), agent: r.agent === "codex" ? "codex" : "claude", title: str(r.title),
+  return { id: str(r.id), agent: r.agent === "codex" || r.agent === "cursor" ? r.agent : "claude", title: str(r.title),
            status: status === "working" || status === "needs you" ? status : "idle",
            cwd: str(r.cwd), branch: str(r.branch), file: str(r.file), last: str(r.last), requests: int(r.requests, 0), error: str(r.error), open: bool(r.open),
            receipt: parseReceipt(r.receipt),

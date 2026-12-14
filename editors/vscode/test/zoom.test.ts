@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS } from "../src/graph/words.ts";
 import { wrap } from "../src/graph/marks.ts";
-import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downFit, EDGE, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, switchK, TO_COMPACT, TO_FULL, wheelK,
-         ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
+import { CARD, CARD_TEXT, cardDims, DOWN_FIT, downAt, downFit, EDGE, labelOff, PANE_FIT, paneFit, dotGap, FAR, fitPlan, fitView, FULL_FROM, FULL_KEEP, hold, ROW_TEXT, ROWS_FROM, ROWS_MOST, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, settle, settleDown, switchK, TO_COMPACT, TO_FULL, wheelK,
+         READ_MIN, ZOOM_MAX, ZOOM_MIN, zoomK } from "../src/graph/zoom.ts";
 
 test("the zoom goes out to a fifth and in to three times; what is not a number is 1", () => {
   assert.equal(zoomK(0.05), 0.2);
@@ -12,6 +12,12 @@ test("the zoom goes out to a fifth and in to three times; what is not a number i
   assert.equal(zoomK(5), 3);
   assert.equal(zoomK(Number.NaN), 1);
   assert.deepEqual([ZOOM_MIN, ZOOM_MAX], [0.2, 3]);
+});
+
+test("a page never fits itself so small that a compact card's title is under 9 px; the person's own zoom goes further", () => {
+  assert.equal(READ_MIN * ROW_TEXT, 9);
+  assert.ok(READ_MIN > ZOOM_MIN && READ_MIN < 1);
+  for (const floor of [DOWN_FIT, ROWS_FROM, PANE_FIT, FULL_FROM, FULL_KEEP]) assert.ok(floor >= READ_MIN, `${floor}: a fit's own floor reads`);
 });
 
 test("one move of the wheel is a quarter at most, a mouse's notch as a pinch's nudge, and stops at the bounds", () => {
@@ -277,6 +283,10 @@ test("laid downward at 680, a page whose whole cards would fit only under 80% op
   assert.ok(run.ty + 640 * run.k <= tab.h - foot, "the whole page clear of the legend's plate");
   const huge = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot); // too many even as rows: whole cards from the top
   assert.deepEqual([huge.level, huge.k, huge.ty, huge.whole], ["full", 1, 0, false]);
+  // fit all asks for the whole page however small: rows a canvas holds only under ROWS_FROM are fitted whole there
+  const all = downFit(tab, { w: 600, h: 4000 }, () => ({ w: 420, h: 2400 }), foot, ZOOM_MIN);
+  assert.equal(all.level, "compact");
+  assert.ok(all.whole && all.k < ROWS_FROM && all.k >= ZOOM_MIN && 2400 * all.k <= tab.h - foot + 1e-9);
 });
 
 test("with its pane open a page is refitted whole into the width left, 24 px clear, down to 72%; under that the card in hand and the one that needs you are whole", () => {
@@ -292,4 +302,51 @@ test("with its pane open a page is refitted whole into the width left, 24 px cle
     assert.ok(b.x * z.k + z.tx >= EDGE - 1e-9 && (b.x + b.w) * z.k + z.tx <= left.w - EDGE + 1e-9, `${b.x} whole across`);
     assert.ok(b.y * z.k + z.ty >= 0 && (b.y + b.h) * z.k + z.ty <= left.h - foot, `${b.x} whole down`);
   }
+});
+
+test("laid downward in a short tab, the card that matters is whole on screen, clear of the foot and never cut by the top: smaller where it must be, down to the floor asked for", () => {
+  const foot = 56, drawing = { w: 560, h: 900 };
+  // room enough: its own size, from the drawing's top while the card shows there
+  const tall = downAt({ w: 680, h: 600 }, drawing, foot, { x: 100, y: 160, w: 216, h: 104 });
+  assert.deepEqual([tall.k, tall.ty, tall.whole], [1, 0, true]);
+  assert.equal(tall.tx, 60, "centred across");
+  // further down: moved onto it, 12 px over the foot
+  const low = downAt({ w: 680, h: 600 }, drawing, foot, { x: 100, y: 600, w: 216, h: 104 });
+  assert.equal(low.k, 1);
+  assert.equal((600 + 104) * low.k + low.ty, 600 - foot - 12);
+  // a canvas of 158 px under a pane: 102 px over the foot, too short for 104 at its own size
+  const short = { w: 680, h: 158 }, b = { x: 100, y: 332, w: 216, h: 104 };
+  const z = downAt(short, drawing, foot, b, 0.7);
+  assert.ok(z.whole && z.k < 1 && z.k >= 0.7);
+  assert.ok(b.y * z.k + z.ty >= 12 - 1e-9 && (b.y + b.h) * z.k + z.ty <= short.h - foot - 12 + 1e-9, "whole, 12 px clear of the top and of the foot");
+  // under the floor asked for it says so, and its top is in view at the floor
+  const cut = downAt(short, drawing, foot, b, DOWN_FIT);
+  assert.equal(cut.whole, false);
+  assert.equal(cut.k, DOWN_FIT);
+  assert.equal(b.y * cut.k + cut.ty, 12);
+  // a compact card fits there at its own size
+  const row = downAt(short, { w: 420, h: 500 }, foot, { x: 100, y: 200, w: 168, h: 48 });
+  assert.ok(row.whole && row.k === 1 && row.k >= READ_MIN);
+  // no card that matters: the drawing's start
+  assert.deepEqual(downAt(short, drawing, foot), { k: 1, tx: 60, ty: 0, whole: true });
+});
+
+test("settled after downAt in the same room, the last card in hand keeps clear of the faded foot a narrow tab's canvas has with no buttons", () => {
+  // twelve compact cards, 48 px tall with 8 px between, in a canvas 500 px wide: its foot fades over 56 px
+  const rows = Array.from({ length: 12 }, (_, i) => ({ x: 100, y: 24 + i * 56, w: 168, h: 48 })), drawing = { w: 420, h: 48 + 12 * 56 }, fade = 56;
+  for (const h of [128, 160, 200]) {
+    const canvas = { w: 500, h }, last = rows.at(-1)!, z = downAt(canvas, drawing, fade, last), ty = settleDown(z, canvas, fade, drawing, rows, last);
+    assert.ok(last.y * z.k + ty >= -1e-9 && (last.y + last.h) * z.k + ty <= h - fade + 1e-9, `${h} px: whole over the fade`);
+  }
+});
+
+test("a region's label half under the zoom's buttons, the legend or the minimap is hidden; one the canvas's side cuts shows, as before", () => {
+  const zoom = { x: 600, y: 360, w: 64, h: 44 }, legend = { x: 16, y: 380, w: 300, h: 24 };
+  assert.equal(labelOff({ x: 560, y: 370, w: 120, h: 14 }, [zoom, legend]), true, "half under the zoom's buttons");
+  assert.equal(labelOff({ x: 200, y: 386, w: 120, h: 14 }, [zoom, legend]), true, "on the legend");
+  assert.equal(labelOff({ x: -6, y: 20, w: 260, h: 14 }, [zoom, legend]), false, "its first letter cut at the left: shown");
+  assert.equal(labelOff({ x: 820, y: -4, w: 260, h: 14 }, [zoom, legend]), false, "cut at the top and the right: shown");
+  assert.equal(labelOff({ x: 400, y: 300, w: 120, h: 14 }, [zoom, legend]), false, "clear of both");
+  assert.equal(labelOff({ x: 536, y: 346, w: 64, h: 14 }, [zoom]), false, "touching the buttons' corner is not under them");
+  assert.equal(labelOff({ x: 400, y: 370, w: 120, h: 14 }, []), false, "nothing over the canvas");
 });

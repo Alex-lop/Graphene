@@ -12,7 +12,7 @@ The command lines, from `editors/vscode`:
 npm run package
 cd e2e
 node runs.mjs --scale device --out <scratch folder>                                  # VS Code, all eight steps, 1440x900
-node runs.mjs --short --app cursor --width 1360 --height 860 --out <scratch folder>  # Cursor, steps 1 to 4, the page 680 px wide
+node runs.mjs --beside --app cursor --width 1360 --height 860 --out <scratch folder> # Cursor, all eight steps, the page 680 px wide
 ```
 
 The VS Code pictures were taken at the display's pixels, then brought to 1440 px wide (`sips -Z 1440`) and to 256 colours, so each stays well under 400 KB. The README's `run.png` and `agents.png` are cropped from the full-size `code-04` and `code-04b`.
@@ -37,19 +37,37 @@ The pictures are in walk order. A reload (step 7) comes before the merges (step 
 | code-08b-pushed.png | After Let it go, the step ran `git push origin main` and is done, flagged `! pushed`. The pane's transcript path is blurred. | The bare origin has `refs/heads/main` after the click. |
 | code-07b-reloaded-after.png | Reloaded once the run was over: every card done, "Review 3 merged · check passed", 1.2M tokens · ≈$0.14. | The run's page came back whole after the second reload. |
 
-## Cursor, 680 px (`/tmp/gr-walk-31`, steps 1 to 4, 63 s)
+## Cursor, 680 px (`/tmp/gr-a25-walk-8`, all eight steps, 125 s)
+
+Cursor 3.31 at 1360x860. The page sat beside `notes.md`, 680 px wide, with the side bar shut. Walk order is the same as in VS Code.
 
 | Picture | What it shows | The check that passed there |
 |---|---|---|
-| cursor-01-plan.png | The plan laid downward in a 680 px page beside `notes.md`, which was typed in the whole time. The question is its card's own line and the header's chip. | All 37 keys typed while the plan was made and drawn landed in the file, which kept the keyboard. 4 steps, two of them free. |
-| cursor-02-edited.png | "Subtract, renamed" in its pane under the canvas. The question was answered "return None" from the header chip. | Title on the card; the chip went once answered. |
-| cursor-03-two-at-once.png | Two steps at work, both at Claude Code's trust question; Add multiply and divide's terminal in front. | Two worktrees, the terminals named after the steps, the clicked step's in front, the join waiting. Run's trust notice was read in Cursor's notification centre. |
-| cursor-04-agent-prompt.png | The agent "Write test_muldiv.py" under its step, its Prompt tab under the canvas. | 1,288-character prompt in its Prompt tab. |
-| cursor-04b-agent-terminal.png | Its terminal once it ended: "Ran 3 tests … OK", then "— its turn ended —". | The agent's terminal moved while it worked. |
+| cursor-01-plan.png | The plan, laid downward beside `notes.md`. `notes.md` was typed in the whole time. | All 35 keys typed while the plan was made and drawn landed in the file. The plan drew in 10 s with 4 steps, two of them free, and the question as the header's chip. |
+| cursor-02-edited.png | "Subtract, renamed" in its pane under the canvas. The question was answered "return None" from the chip. | The title is on the card, and the chip went once the question was answered. |
+| cursor-03-two-at-once.png | Two steps at work, both at Claude Code's trust question. | Two worktrees. The terminals are named after the steps, the clicked step's terminal is in front, and the join waits. |
+| cursor-04-agent-prompt.png | The agent "Write test_muldiv.py unit tests" under its step, its Prompt tab under the canvas. | Its Prompt tab holds the 1,281-character prompt. |
+| cursor-04b-agent-terminal.png | Its terminal once it ended: "— its turn ended —". | The agent's terminal read otherwise than at its first look (12 rows, then 9). runs.mjs then checked only that its text changed, not that it grew, so this alone does not show the agent's own lines arriving; the picture does, with its test run and its last words. Since, runs.mjs also asks that the agent's own transcript grew since the first look that named it (one named only later counts from then, not from nothing) (a VS Code walk, `/tmp/gr-a31-walk-1`: 348,754 → 352,484 bytes); it was not run again in Cursor. |
+| cursor-05-needs-you.png | Add multiply and divide needs you for a command in its terminal. | The card said needs you 0.9 s after the session's PermissionRequest hook. |
+| cursor-05b-answered.png | Answered in the terminal. | The card works again. |
+| cursor-07-reloaded-mid-run.png | The window reloaded mid-run. The page came back as a graph at 680 px, with all three step terminals. | The same 4 steps came back. |
+| cursor-06-all-done.png | Every step on this machine is done. The run is at Review, with the push waiting for its click and Merge all in the header. | Each done step's Changed tab read its files. The header's totals: 1M tokens · ≈$0.14. |
+| cursor-06b-merged-goal-passed.png | Merge all is done, and the whole goal's pane reads passed. | 4 merges on main, the goal's verdict passed, and `git status` clean. |
+| cursor-08-push-asks.png | Push main to origin asks. Its pane offers Let it go. | The bare origin had no refs before the click. |
+| cursor-08b-pushed.png | After Let it go, the step pushed and is done. | The bare origin has `refs/heads/main` after the click. |
+| cursor-07b-reloaded-after.png | Reloaded once the run was over: every card done, "Review 3 merged · check passed". | The run's page came back whole after the second reload. |
+
+What stopped the walk here before (`/tmp/gr-walk-30`): after "Developer: Reload Window", Cursor brings its window back at its own 1000x800 a moment later. That is not the size the walk set. The page beside the file was then 500 px wide (340 px before the harness shuts Cursor's agent pane), and under 560 px a run's page is drawn as the list. At that width the list is the page's right drawing. The bug was that its rows carried no state the walk could read. Two fixes: a lane row now carries its card's mark and verdict, and the walk sets the window to its size again after each reload, as a person's window keeps its size. A walk run with only the first fix, on the list after the reload, also passed all eight steps (`/tmp/gr-a25-walk-5`).
+
+A whole run at 1360 px with the side bar open (`node runs.mjs --app cursor --width 1360 --height 860`) passed all eight steps too (`/tmp/gr-a25-walk-1`).
 
 `code-walk.json` and `cursor-walk.json` hold each walk's own lines.
 
 ## Not walked
 
-- All eight steps in Cursor at 680 px (`--beside`, `/tmp/gr-walk-30`): steps 1 to 5 and the mid-run reload passed. After the reload Cursor shows its side bar again, the page is narrower and comes back as the list (lanes), whose rows carry no mark the walk reads; it stopped answering prompts and step 6 waited out its 900 s.
-- Retry, Resume, Stop, Edit as text, Add step and Talk to this agent were not clicked. The whole goal's check ran by itself.
+- runs.mjs clicks none of Retry, Resume, Merge anyway, Stop, Edit as text, Add step and Talk to this agent. The whole goal's check ran by itself.
+- A session Codex itself wrote. A Codex session was drawn in a real VS Code and a real Cursor window only from a hand-made file in the shape Codex writes, under a scratch `CODEX_HOME` (`e2e/codex.mjs`, [../codex/](../codex/)); Resume typed `codex resume <id>` into a stand-in, and Codex was not run.
+
+## Walked by hand
+
+Eight more goals went through New run on 29 November, after this walk, each in a new scratch repository in a throwaway VS Code driven through `e2e/lib.mjs` by hand, steps on haiku (the report of ui/runs-next's piece 11). Among them: Retry on a step whose check failed, the new session told that check (two goals); Resume on a step whose check could never pass, then Merge all; Merge anyway on a join whose check no work could pass, then Review and the goal's check, which failed and said why; Stop, then Retry on steps that never began; Edit as text with a step added by hand. No picture of these is committed.

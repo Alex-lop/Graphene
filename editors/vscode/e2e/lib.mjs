@@ -192,14 +192,16 @@ export function safeEnv(standin) {
   mkdirSync(zdot, { recursive: true });
   return { ZDOTDIR: zdot, NEBIUS_API_KEY: "fake-key", GRAPHENE_KEYCHAIN: "off", GRAPHENE_TOKENFACTORY_URL: standin || DEAD_URL };
 }
-export async function launch(app, profile, folder, { width = 1280, height = 800, video, timeout = 90000, standin, args: more = [] } = {}) {
+/** `env`: variables of the caller's own for the app (CODEX_HOME at a scratch folder): kept where cleanEnv drops the
+ *  person's marks, and under safeEnv, which no caller undoes. */
+export async function launch(app, profile, folder, { width = 1280, height = 800, video, timeout = 90000, standin, args: more = [], env: own = {} } = {}) {
   const args = [
     folder,
     "--user-data-dir", profile.userDataDir, "--extensions-dir", profile.extensionsDir,
     "--skip-welcome", "--skip-release-notes", "--disable-updates", "--disable-telemetry", "--disable-crash-reporter",
     "--disable-workspace-trust", "--no-cached-data", "--disable-gpu", "--new-window", ...more,
   ];
-  const env = { ...cleanEnv(), ...safeEnv(standin), VSCODE_SKIP_PRELAUNCH: "1", ELECTRON_ENABLE_LOGGING: process.env.E2E_LOG ? "1" : undefined };
+  const env = { ...cleanEnv(own), ...safeEnv(standin), VSCODE_SKIP_PRELAUNCH: "1", ELECTRON_ENABLE_LOGGING: process.env.E2E_LOG ? "1" : undefined };
   delete env.ELECTRON_RUN_AS_NODE;
   const options = { executablePath: app.exe, args, env, timeout };
   if (video) {
@@ -223,9 +225,10 @@ export async function close(session) {
   if (session.app.name === "cursor") rmSync(cursorProjectDir(session.folder), { recursive: true, force: true });
 }
 
-/** Where Cursor keeps a folder's agent data: its path with dashes for slashes, under ~/.cursor/projects. */
+/** Where Cursor keeps a folder's agent data, under ~/.cursor/projects: its path with each run of non-letters one
+ *  dash, as Cursor names it and src/sessions/find.ts cursorNames looks for it (/tmp/gr-a_b-1 is tmp-gr-a-b-1). */
 export function cursorProjectDir(folder) {
-  return path.join(homedir(), ".cursor", "projects", folder.replace(/^\//, "").replace(/\//g, "-"));
+  return path.join(homedir(), ".cursor", "projects", folder.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
 }
 
 /** Cursor 3 on a fresh profile: a log-in wall covers the window, and its agent layout keeps the primary

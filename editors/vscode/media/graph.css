@@ -151,13 +151,13 @@ main { flex: 1; display: flex; min-height: 0; }
 #legend[hidden] { display: none; }
 /* a session's or a run's page: the canvas's legend, four dots and their words, no box and no counts */
 #legend.dots { background: none; box-shadow: none; gap: 12px; }
-#legend .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
-#legend .dot.working { background: var(--running); }
-#legend .dot.you { background: var(--review); }
-#legend .dot.suggested { background: var(--proposed); }
-#legend .dot.landed { background: var(--done); }
-#legend .dot.back { background: var(--came-back); }
-#legend .dot.unseen { background: var(--unseen, var(--running)); }
+:is(#legend, .help-dots) .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dim); }
+:is(#legend, .help-dots) .dot.working { background: var(--running); }
+:is(#legend, .help-dots) .dot.you { background: var(--review); }
+:is(#legend, .help-dots) .dot.suggested { background: var(--proposed); }
+:is(#legend, .help-dots) .dot.landed { background: var(--done); }
+:is(#legend, .help-dots) .dot.back { background: var(--came-back); }
+:is(#legend, .help-dots) .dot.unseen { background: var(--unseen, var(--running)); }
 #legend div { display: flex; align-items: center; gap: 5px; }
 #legend b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 #legend svg, #need svg { flex: none; overflow: visible; }
@@ -233,6 +233,11 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   /* under the canvas the pane can be shorter than its head and its acts (a short tab, a panel open under it):
      the whole pane scrolls, so a mouse reaches every act */
   #details { width: auto; max-height: 55%; border-left: none; border-top: 1px solid var(--divider); overflow: auto; }
+  /* a session's or a run's page: the pane takes half the page under the header at most; the canvas keeps a compact
+     card (48 px), 12 px round it and its foot's buttons (56 px), however short the tab: the pane gives way under
+     that, and scrolls. Strict mode's page keeps its 55% */
+  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: 128px; }
+  :is(body[data-source="sessions"], body[data-run]) #details { max-height: 50%; }
   #details .d-body { flex: none; min-height: auto; overflow: visible; }
   /* and its act stays at its foot, as it does beside the canvas: never only past the whole Scope tab */
   #details .d-acts { position: sticky; bottom: 0; background: var(--panel); }
@@ -254,6 +259,21 @@ footer#hint.sr { position: absolute; width: 1px; height: 1px; min-height: 0; pad
   .stage .n { flex: none; }
   #minimap { bottom: 14px; } /* no legend here to stand on; and smaller, as its canvas is */
   #minimap svg { max-width: 120px; height: auto; }
+}
+/* a session's or a run's page in a short narrow tab: the pane's half has no room for its body under its tabs, and
+   the acts' fade would lie over the tabs as if they were off; the body is a scroll away under them. Strict mode's
+   pane keeps its fade */
+@media (max-width: 700px) and (max-height: 480px) { :is(body[data-source="sessions"], body[data-run]) #details .d-acts::before { display: none; } }
+/* shorter still (a tab 320 px tall or less), the pane is shorter than its head and its acts together, and the sticky
+   acts lay over its ×: there the head stays at the pane's top and the acts come after the body, a scroll down, and
+   the pane keeps the head's first line (44 px), the canvas giving way down to 84 px and, in a tab shorter than the
+   header, 84 px and the pane together (about 240 px on a run's page), under that too: the × stays on screen down to
+   a tab the header alone fills */
+@media (max-width: 700px) and (max-height: 320px) {
+  :is(body[data-source="sessions"], body[data-run]) #details { min-height: 44px; }
+  :is(body[data-source="sessions"], body[data-run]) #canvas { min-height: min(84px, calc(100% - 44px)); }
+  :is(body[data-source="sessions"], body[data-run]) #details .d-head { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+  :is(body[data-source="sessions"], body[data-run]) #details .d-acts { position: static; }
 }
 /* a canvas under 560 px shows the lanes, or the graph laid downward: the keys and the wheel zoom it. A graph in a
    wider canvas (across, or downward in a tab taller than wide) is fitted to its pane, so it keeps the buttons that
@@ -360,7 +380,7 @@ button.tab.on { color: var(--fg); border-bottom-color: var(--fg); }
 /* the Scope tab's parts: a heading in sentence case, as Home's lines and the Edit tab's labels are, with a few
    words at its right; mono only for a path or a command, which wraps rather than being cut */
 .sc { margin: 0 0 18px; }
-.sc h3 { margin: 0 0 7px; font-size: 12px; color: var(--fg); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.sc h3 { margin: 0 0 7px; font-size: 12px; color: var(--fg); font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; } /* an aside too long for the line goes under it, whole */
 .sc h3 em { font-style: normal; font-weight: 400; color: var(--dim); white-space: nowrap; }
 .sc code {
   font-family: var(--mono); font-size: 12px; background: var(--tint); padding: 1px 5px; border-radius: 4px; margin: 0 4px 3px 0;
@@ -749,6 +769,8 @@ body[data-mode="down"] .task > text.sub, body[data-mode="down"] .task > text.tim
 .help-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 .help-key { font-family: var(--mono); color: var(--fg); white-space: nowrap; }
 .help-key.gesture { font-family: inherit; } /* the mouse, said in words: not typed */
+.help-dots { display: flex; flex-wrap: wrap; gap: 4px 12px; } /* the legend's dots, as the legend draws them */
+.help-dots div { display: flex; align-items: center; gap: 5px; }
 .help-what { color: var(--dim); }
 
 /* high contrast: every edge a contrast border, no tints, the focus border loud (tokens.css sets the borders,
@@ -786,6 +808,10 @@ body.vscode-high-contrast #svg.has-sel .edge, body.vscode-high-contrast-light #s
   .task.fresh, .lane.fresh, .edge.run, .mk .spin, #planning::before, .wave.planning::before { animation: none; }
 }
 /* the frame, as the canvas has it (dev/ui/canvas.html): a run's switch beside its stepper, the page's totals at the right */
+/* Plan again, right after the Plan stage's line that says why (a plan without the question its goal asked for) */
+#b-replan { order: 5; display: flex; align-items: center; gap: 6px; height: 24px; margin-right: 10px; padding: 0 8px; border-color: var(--line-2); background: none; color: var(--fg); font-size: 12.5px; white-space: nowrap; }
+#b-replan[hidden] { display: none; }
+#b-replan:hover { background: var(--hover); }
 #b-pause { order: 6; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; border-color: transparent; background: none; color: var(--dim); font-size: 12.5px; white-space: nowrap; }
 #b-pause[hidden] { display: none; }
 #b-pause:hover { color: var(--fg); background: none; }
@@ -864,6 +890,7 @@ select.pr-add { appearance: none; -webkit-appearance: none; width: auto; height:
 .region-label.here, .region-label.away.run { fill: var(--dim); font-size: 10.5px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; font-family: var(--font); }
 .region-label.away.run { fill: var(--review); }
 .region-label .detail { text-transform: none; letter-spacing: 0; }
+.region-label.off { visibility: hidden; } /* half under the zoom's buttons, the legend or the minimap: not shown (main.ts `labelsWhole`, zoom.ts `labelOff`) */
 /* over a session's or a run's card: what it asks, in the question's style; its flag most worth a look, in the canvas's refused style */
 .card-badge rect { stroke-width: 1; }
 .card-badge text { font-size: 11.5px; font-family: var(--font); }

@@ -5,7 +5,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import { empty, fold, type AgentMeta } from "../src/sessions/model.ts";
-import { FAN, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { FAN, info, planSteps, QUIET, snapshot, status, titleOf } from "../src/sessions/snapshot.ts";
+import { codexLine } from "../src/sessions/codex.ts";
+import { cursorLine, cursorReader } from "../src/sessions/cursor.ts";
 import { at, FIX, read, ROLLOUT } from "./sessions.ts";
 
 test("Claude Code: the snapshot is a card a request, in order, with what each wrote and what the last is doing", async () => {
@@ -214,6 +216,80 @@ test("a file still being written is not idle, though the lines written are ones 
   assert.equal(status(m, asked + 3 * 60_000), "working");
 });
 
+test("Codex: a subagent its parent's file says completed is done though the request is under way, and one still at work after it keeps the session working", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const item = (it: object) => rec({ type: "event_msg", payload: { type: "item_completed", item: it } });
+  item({ type: "UserMessage", id: "u1", content: [{ type: "text", text: "have two helpers read the docs" }] });
+  for (const name of ["read_docs", "read_tests"]) {
+    rec({ type: "response_item", payload: { type: "function_call", name: "spawn_agent", call_id: `call-${name}`, arguments: JSON.stringify({ task_name: name, message: `read ${name}`, model: "gpt-5.6-terra", reasoning_effort: "low" }) } });
+    rec({ type: "response_item", payload: { type: "function_call_output", call_id: `call-${name}`, output: JSON.stringify({ task_name: `/root/${name}` }) } });
+    item({ type: "SubAgentActivity", id: `s-${name}`, kind: "started", agent_thread_id: "t", agent_path: `/root/${name}` });
+  }
+  item({ type: "SubAgentActivity", id: "s-end", kind: "completed", agent_thread_id: "t", agent_path: "/root/read_docs" });
+  const now = at("2026-11-24T10:00:02.000Z"), agents = () => snapshot([m], now).tasks.filter((t) => t.card!.kind === "subagent");
+  assert.deepEqual(agents().map((t) => [t.title, t.card!.says, t.card!.sent!.model, t.card!.sent!.effort]), [["read_docs", "done", "gpt-5.6-terra", "low"], ["read_tests", "working", "gpt-5.6-terra", "low"]]);
+  // the request ends; read_tests's own rollout (follow.ts) is being written: the session is working, its card too
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  fold(m, { k: "say", at: "2026-11-24T10:00:01.500Z", text: "reading", side: "read_tests", model: "" });
+  assert.deepEqual([status(m, now), agents()[1]!.card!.says], ["working", "working"]);
+  item({ type: "SubAgentActivity", id: "s-end2", kind: "completed", agent_thread_id: "t", agent_path: "/root/read_tests" });
+  assert.deepEqual([status(m, now), agents().map((t) => t.card!.says)], ["idle", ["done", "done"]]);
+});
+
+test("Codex: a subagent Codex refused to launch says failed, and the same name asked for again is its own agent", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const item = (it: object) => rec({ type: "event_msg", payload: { type: "item_completed", item: it } });
+  const spawn = (call: string, message: string, output: string) => {
+    rec({ type: "response_item", payload: { type: "function_call", name: "spawn_agent", call_id: call, arguments: JSON.stringify({ task_name: "check_docs", message }) } });
+    rec({ type: "response_item", payload: { type: "function_call_output", call_id: call, output } });
+  };
+  item({ type: "UserMessage", id: "u1", content: [{ type: "text", text: "check the docs" }] });
+  spawn("c1", "first try", "collab spawn failed: agent thread limit reached");
+  spawn("c2", "second try", JSON.stringify({ task_name: "/root/check_docs" }));
+  item({ type: "SubAgentActivity", id: "s1", kind: "completed", agent_thread_id: "t", agent_path: "/root/check_docs" });
+  item({ type: "UserMessage", id: "u2", content: [{ type: "text", text: "and once more" }] });
+  spawn("c3", "third try", "agent path `/root/check_docs` already exists"); // Codex never runs two agents on one path
+  const now = at("2026-11-24T10:00:02.000Z"), agents = snapshot([m], now).tasks.filter((t) => t.card!.kind === "subagent");
+  assert.deepEqual(agents.map((t) => [t.card!.sent!.prompt, t.card!.says]), [["first try", "failed"], ["second try", "done"], ["third try", "failed"]]);
+  assert.equal(status(m, now), "working"); // the second request is under way; no agent of its keeps it so
+});
+
+test("an agent cut off says stopped, not done: a Codex subagent its parent's file says was interrupted, a Claude Code agent the person interrupted", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: "u1", content: [{ type: "text", text: "read the docs" }] } } });
+  rec({ type: "response_item", payload: { type: "function_call", name: "spawn_agent", call_id: "c1", arguments: JSON.stringify({ task_name: "rd", message: "read README.md" }) } });
+  rec({ type: "response_item", payload: { type: "function_call_output", call_id: "c1", output: JSON.stringify({ task_name: "/root/rd" }) } });
+  rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "SubAgentActivity", id: "s1", kind: "interrupted", agent_thread_id: "t", agent_path: "/root/rd" } } });
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  const now = at("2026-11-24T10:00:05.000Z");
+  assert.deepEqual(snapshot([m], now).tasks.map((t) => [t.card!.kind, t.card!.says]), [["request", "done"], ["subagent", "stopped"]]);
+  assert.equal(status(m, now), "idle");
+  // a Claude Code agent the person interrupted, as its own transcript says it
+  const c = empty("claude", "y", "s1"), t0 = "2026-11-24T10:00:01.000Z";
+  fold(c, { k: "ask", at: t0, text: "read the docs", side: "" });
+  fold(c, { k: "tool", at: t0, id: "a1", name: "Agent", input: { description: "read", prompt: "read README.md" }, side: "" });
+  fold(c, { k: "result", at: t0, id: "a1", error: false, out: "", err: "", interrupted: false, exit: null, more: { isAsync: true, status: "async_launched", agentId: "g1" } });
+  fold(c, { k: "ask", at: t0, text: "read README.md", side: "g1" });
+  fold(c, { k: "stop", at: t0, side: "g1" });
+  fold(c, { k: "end", at: t0, side: "" });
+  assert.deepEqual(snapshot([c], now).tasks.map((t) => [t.card!.kind, t.card!.says]), [["request", "done"], ["subagent", "stopped"]]);
+});
+
+test("Codex: a request that ends on a question to the person needs them until their answer, the next request", () => {
+  const m = empty("codex", "x", "c1"), rec = (o: object) => { for (const ev of codexLine(JSON.stringify({ timestamp: "2026-11-24T10:00:01.000Z", ...o }))) fold(m, ev); };
+  const ask = (text: string) => rec({ type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", id: text, content: [{ type: "text", text }] } } });
+  ask("which spelling?");
+  rec({ type: "response_item", payload: { type: "function_call", name: "request_user_input_async", call_id: "q1", arguments: JSON.stringify({ questions: [{ title: "Keep colour or color?", options: ["colour", "color"] }] }) } });
+  rec({ type: "response_item", payload: { type: "function_call_output", call_id: "q1", output: JSON.stringify({ accepted: true }) } }); // answered at once: it was put, not answered
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  const now = at("2026-11-24T10:00:05.000Z"), says = () => snapshot([m], now).tasks.map((t) => [t.title, t.card!.says]);
+  assert.equal(m.turns[0]!.calls[0]!.input.questions && JSON.stringify(m.turns[0]!.calls[0]!.input.questions), '[{"question":"Keep colour or color?","options":[{"label":"colour"},{"label":"color"}]}]');
+  assert.deepEqual([status(m, now), says()], ["needs you", [["which spelling?", "needs you"]]]);
+  ask("color");
+  rec({ type: "event_msg", payload: { type: "task_complete" } });
+  assert.deepEqual([status(m, now), says()], ["idle", [["which spelling?", "done"], ["color", "done"]]]);
+});
+
 test("two sessions whose ids begin alike (Codex's begin with the time) keep cards apart", () => {
   const a = empty("codex", "a", "019a1b2c-0000-7000-8000-00000000000a"), b = empty("codex", "b", "019a1b2c-0000-7000-8000-00000000000b");
   for (const m of [a, b]) fold(m, { k: "ask", at: "2026-11-24T10:00:00.000Z", text: "go", side: "" });
@@ -356,4 +432,91 @@ test("agents whose notes name each other as parent are drawn, under their reques
   }
   const s = snapshot([m], late);
   assert.deepEqual(s.tasks.slice(1).map((t) => [t.title, t.card!.sent!.by]), [["agent p", s.tasks[0]!.id], ["agent q", s.tasks[0]!.id], ["agent r", s.tasks[0]!.id]]);
+});
+
+test("Cursor: a card a request, its files from the calls' inputs, its commands run with no result seen, and no time for how long", async () => {
+  const m = await read("cursor.jsonl", "cursor"), now = at("2026-11-24T18:00:00.000Z");
+  const s = snapshot([m], now);
+  assert.deepEqual(s.sessions!.map((x) => [x.agent, x.status, x.requests, x.receipt!.tests]), [["cursor", "idle", 2, "unseen"]]);
+  const [first, second] = s.tasks.filter((t) => t.card!.kind === "request");
+  assert.deepEqual([first!.title, first!.state, first!.agent, first!.changed], ["Fix the word counter: two spaces in a row count as a word.", "done", "Cursor", ["count.py", "test_count.py"]]);
+  assert.deepEqual(first!.card!.receipt!.checks.map((c) => [c.tool, c.verdict]), [["pytest", "unseen"]]); // ran; never a tick
+  assert.deepEqual([first!.card!.began, first!.card!.ended], ["2026-11-24T14:05:00.000Z", ""]); // typed at; its end is not said
+  assert.deepEqual(second!.changed, ["count.py", "NOTES.md", "old_notes.txt"]);
+  assert.deepEqual(second!.card!.receipt!.flags.map((f) => [f.kind, f.line]), [["delete", "old_notes.txt"]]);
+  assert.ok(s.tasks.some((t) => t.card!.kind === "subagent" && t.title === "Review the counter"));
+  // still being written: working by its file's last write, as no process of Cursor's says
+  m.touched = now - 1000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "working");
+  m.touched = now - QUIET - 60_000;
+  assert.equal(snapshot([m], now).sessions![0]!.status, "idle");
+});
+
+test("Cursor: a turn that ended in an error (an abort, the provider's, the connection's) says interrupted, not done", () => {
+  const m = empty("cursor", "x");
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"path":"/work/app/count.py"}}]}}',
+   '{"type":"turn_ended","status":"error","error":"made-up words"}'].flatMap(cursorLine).forEach((e) => fold(m, e));
+  assert.equal(m.turns[0]!.stopped, true);
+  assert.equal(snapshot([m], 0).tasks[0]!.card!.says, "interrupted");
+});
+
+test("Cursor: a question it put to the person needs you until its file says more; another file's lines do not answer it", () => {
+  const now = at("2026-11-24T18:00:00.000Z"), mine = cursorReader(), other = cursorReader();
+  const m = empty("cursor", "x"), take = (line: string) => mine(line).forEach((e) => fold(m, e));
+  take('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}');
+  take('{"role":"assistant","message":{"content":[{"type":"tool_use","name":"AskQuestion","input":{"title":"Which name?","questions":[{"id":"n","prompt":"Which name?","options":[{"id":"a","label":"tally"}]}]}}]}}');
+  m.touched = now - 5 * 60_000;
+  other('{"role":"assistant","message":{"content":[{"type":"text","text":"Another session goes on."}]}}');
+  assert.equal(status(m, now), "needs you");
+  take('{"role":"assistant","message":{"content":[{"type":"text","text":"Renaming it to tally."}]}}'); // answered: it went on
+  m.touched = now - 1000;
+  assert.equal(status(m, now), "working");
+});
+
+test("Cursor: a flag from a command is the fact that it ran, its exit code not recorded; on a line with others, a guess", () => {
+  const m = empty("cursor", "x"), read = cursorReader();
+  ['{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Ship it.</user_query>"}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"git push --force origin main"}}]}}',
+   '{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Shell","input":{"command":"pytest && git push"}}]}}'].flatMap(read).forEach((e) => fold(m, e));
+  assert.deepEqual(snapshot([m], 0).tasks[0]!.card!.receipt!.flags.map((f) => [f.line, f.guess, f.note]), [
+    ["git push --force origin main", false, "it ran git with a force flag; its exit code was not recorded"],
+    ["git push --force origin main", false, "it ran git push; its exit code was not recorded"],
+    ["git push", true, "git push is on a line whose exit code was not recorded: whether it ran, or worked, is not seen"],
+  ]);
+});
+
+test("Cursor: a session is last heard of at its file's last write, a request with no stamp too", () => {
+  const m = empty("cursor", "x"), written = at("2026-11-24T18:00:00.000Z");
+  cursorLine('{"role":"user","message":{"content":[{"type":"text","text":"<user_query>Rename the counter.</user_query>"}]}}').forEach((e) => fold(m, e));
+  m.touched = written;
+  assert.equal(info(m, "idle").last, "2026-11-24T18:00:00.000Z");
+});
+
+test("Cursor: a subagent's card is its own file's: its prompt, its calls, its files, working while it writes and done at its turn's end", () => {
+  const now = at("2026-11-24T18:00:00.000Z"), m = empty("cursor", "x");
+  const user = (text: string) => `{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Tuesday, Nov 24, 2026, 12:50 PM (UTC-5)</timestamp>\\n<user_query>\\n${text}\\n</user_query>"}]}}`;
+  const sub = (name: string, input: object) => `{"role":"assistant","message":{"content":[{"type":"tool_use","name":"Subagent","input":${JSON.stringify({ ...input, description: name, subagent_type: "generalPurpose" })}}]}}`;
+  const main = cursorReader(), side = cursorReader(), take = (line: string, as = "") => (as ? side : main)(line).forEach((e) => { if (as && e.k !== "meta" && e.k !== "result") e.side = as; fold(m, e); });
+  m.cwd = "/work/app";
+  take(user("Tidy the counter."));
+  take(sub("Rename the counter", { prompt: "Rename count to tally.", run_in_background: true }));
+  take(sub("Look for callers", { prompt: "Find who calls count.", run_in_background: false })); // no file of its own: over with its request
+  take('{"type":"turn_ended","status":"success"}');
+  take(user("Rename count to tally."), "aa11");
+  take('{"role":"assistant","message":{"content":[{"type":"tool_use","name":"StrReplace","input":{"path":"/work/app/count.py","old_string":"count","new_string":"tally"}}]}}', "aa11");
+  m.touched = now - QUIET - 60_000;
+  m.sides.get("aa11")!.touched = now - 1000;
+  const card = (s: ReturnType<typeof snapshot>, title: string) => s.tasks.find((t) => t.title === title)!;
+  let s = snapshot([m], now), rename = card(s, "Rename the counter");
+  assert.deepEqual([rename.card!.side, rename.card!.sent!.prompt, rename.changed, rename.state, rename.card!.says], ["aa11", "Rename count to tally.", ["count.py"], "running", "working"]);
+  assert.equal(card(s, "Look for callers").state, "done");
+  assert.equal(status(m, now), "working"); // the request is over, the agent it left running is not
+  m.sides.get("aa11")!.touched = now - QUIET - 60_000;
+  assert.equal(card(snapshot([m], now), "Rename the counter").card!.says, "not finished, quiet");
+  take('{"role":"assistant","message":{"content":[{"type":"text","text":"Renamed it to tally."}]}}', "aa11");
+  take('{"type":"turn_ended","status":"success"}', "aa11");
+  s = snapshot([m], now); rename = card(s, "Rename the counter");
+  assert.deepEqual([rename.state, rename.note, rename.card!.sent!.returned, rename.card!.ended], ["done", "Renamed it to tally.", "Renamed it to tally.", ""]); // its end is not said
+  assert.equal(status(m, now), "idle");
 });

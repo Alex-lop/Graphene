@@ -6,7 +6,8 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { EXITED, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
+import { goalDue } from "../src/runs/edit.ts";
+import { EXITED, EXITED_AT_TRUST, MERGED_ANYWAY, SILENT, TRUST_ASK } from "../src/runs/schedule.ts";
 import { type Host, Launcher, resumeLine, sessionFile, startLine, type Terminal, trusted, UNTRUSTED } from "../src/runs/launch.ts";
 import { drafted, type PlanStep, type Run, type Store } from "../src/runs/types.ts";
 
@@ -84,9 +85,9 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   const [t1, t2] = host.made as Fake[];
   assert.deepEqual([t1!.name, t1!.session, t1!.cwd], ["Step s1", r.steps[0]!.session, join(folder, ".graphene/steps/r1/s1")]);
   const settings = l.files(r).settings, promptFile = join(l.files(r).events, "..", `${t1!.session}.prompt.md`);
-  assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile })]);
-  assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
-  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"$/);
+  assert.deepEqual(t1!.sent, [startLine({ session: t1!.session, title: "Step s1", settings, promptFile, events: l.files(r).events })]);
+  assert.equal(readFileSync(promptFile, "utf8"), "Do s1.\n\nOnce your turn ends, this step is checked with this command, run where you work: test -f a.py\nIt is done when that passes.\n\nThis step works in a git worktree of the folder made for it: the current directory. Read and change files here, by paths from it, and nowhere else, even where the words above name the folder by its own path. When you are done, commit your work here with git.");
+  assert.match(t1!.sent[0]!, /^command claude --session-id [0-9a-f-]{36} -n 'Step s1' --settings '.+settings\.json' -- "\$\(cat '.+\.prompt\.md'\)"; printf .+ >> '.+\.events\.jsonl'$/);
   assert.ok(JSON.parse(readFileSync(settings, "utf8")).hooks.PermissionRequest);
 
   commit(t1!.cwd, "a.py", "a\n");
@@ -193,6 +194,16 @@ test("a folder that is not a git repository runs its steps one at a time, in the
   assert.deepEqual(states(r), { s1: "done", s2: "working" });
 });
 
+test("a step that ran in a folder that is not a git repository has no copy: a check that cannot find a module makes no guess about one", async () => {
+  const folder = tmp("plain-missing");
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "python3 -c 'import no_such_module_here'" })]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  assert.match(r.steps[0]!.checkLine, /No module named/);
+  assert.doesNotMatch(r.steps[0]!.checkLine, /a guess/);
+});
+
 test("a reload in the middle: a new launcher on the same storage gives the same run back, and runs the check its turn was waiting for", async () => {
   const folder = repo();
   const { host, store, dir, l, hook, run } = setup(folder, [plan("s1", [], { check: "echo '1 passed'" }), plan("s2")]);
@@ -214,7 +225,7 @@ test("uncommitted changes are said on the run in one line, and nothing is refuse
   writeFileSync(join(folder, "app.py"), "x = 5\n");
   const { l, run } = setup(folder, [plan("s1"), plan("s2")]);
   const r = await l.start(run);
-  assert.deepEqual([r.note, states(r)], ["1 uncommitted change in the folder is not in the steps' worktrees", { s1: "working", s2: "working" }]);
+  assert.deepEqual([r.note, states(r)], ["app.py is changed and not committed: the steps' worktrees start from the last commit, without it", { s1: "working", s2: "working" }]);
 });
 
 test("a folder Claude Code was never told to trust (nor any folder above it) is said on the run: each terminal asks first", async () => {
@@ -224,15 +235,16 @@ test("a folder Claude Code was never told to trust (nor any folder above it) is 
   writeFileSync(join(folder, "app.py"), "x = 5\n");
   const { l, hook, run } = setup(folder, [plan("s1")], []);
   let r = await l.start(run);
-  assert.deepEqual([r.note, states(r), r.steps[0]!.why], [`1 uncommitted change in the folder is not in the steps' worktrees; ${UNTRUSTED}`, { s1: "needs you" }, TRUST_ASK]);
+  assert.deepEqual([r.note, states(r), r.steps[0]!.why], [`app.py is changed and not committed: the steps' worktrees start from the last commit, without it; ${UNTRUSTED}`, { s1: "needs you" }, TRUST_ASK]);
   hook(r.steps[0]!.session, "SessionStart"); // answered Yes: its session's first line
   r = await l.tick("r1");
   assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working" }, ""]);
 });
 
 test("a step's terminal is sent its id, its title, its hooks and its prompt from a file after --, each quoted for the shell", () => {
-  assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md" }),
-    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' -- "$(cat '/s/u1.prompt.md')"`);
+  assert.equal(startLine({ session: "u1", title: "Fix Bob's bug", settings: "/s/r1.settings.json", promptFile: "/s/u1.prompt.md", events: "/s/r1.events.jsonl" }),
+    `command claude --session-id u1 -n 'Fix Bob'\\''s bug' --settings '/s/r1.settings.json' -- "$(cat '/s/u1.prompt.md')"` +
+    `; printf '{"at":"%s","g":{"kind":"exited","session":"u1"}}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> '/s/r1.events.jsonl'`);
   assert.equal(resumeLine({ session: "u1", settings: "/s/r1.settings.json" }), "command claude --resume u1 --settings '/s/r1.settings.json'");
 });
 
@@ -259,6 +271,33 @@ test("Resume on a step whose check failed is its open terminal, never typed into
   assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checkLine], ["done", "found"]);
 });
 
+test("Retry on a step whose check failed tells the new session that check and its line, after the old one's last words", async () => {
+  const folder = tmp("retry-check");
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "echo 'FAILED (failures=1)'; exit 1" })]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "Stop", { last_assistant_message: "Done: the tests pass." });
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  r = await l.retry(r, "s1");
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.match(prompt, /ended with these words:\nDone: the tests pass\.\n\nThen its check, echo 'FAILED \(failures=1\)'; exit 1, failed: FAILED \(failures=1\)\n/);
+});
+
+test("a step whose check failed, merged on the person's click, is taken as it is: done, its check still failed, and the run at Review", async () => {
+  const folder = repo();
+  const { l, hook, run } = setup(folder, [plan("s1", [], { check: "python -c 'import nothing_here'" })]);
+  let r = await l.start(run);
+  writeFileSync(join(r.steps[0]!.worktree, "a.py"), "");
+  execFileSync("git", ["add", "-A"], { cwd: r.steps[0]!.worktree });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-qm", "a"], { cwd: r.steps[0]!.worktree });
+  hook(r.steps[0]!.session, "Stop");
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "failed");
+  assert.equal(r.stage, "run");
+  r = await l.merge(r, "s1");
+  assert.deepEqual([r.steps[0]!.state, r.steps[0]!.checked, r.steps[0]!.merged, r.stage, r.steps[0]!.why], ["done", "failed", true, "review", MERGED_ANYWAY]);
+  assert.ok(existsSync(join(folder, "a.py")));
+  assert.equal(goalDue(r), true, "the whole goal's check runs after, as for any merge");
+});
+
 test("Stop ends each working step's Claude Code before its terminal closes, and the step is stopped", async () => {
   const folder = repo();
   const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);
@@ -268,6 +307,17 @@ test("Stop ends each working step's Claude Code before its terminal closes, and 
   const sessions = r.steps.map((s) => s.session);
   r = await l.stop(r);
   assert.deepEqual([stopped, states(r), host.made.length], [sessions, { s1: "stopped", s2: "stopped" }, 0]);
+});
+
+test("Retry after Stop tells the new session its try was cut off and its work kept, never \"ended with these words: stopped\"", async () => {
+  const folder = repo();
+  const { hook, l, run } = setup(folder, [plan("s1")]);
+  let r = await l.start(run);
+  hook(r.steps[0]!.session, "PreToolUse"); // in a long Bash call, as in a real VS Code: no Stop line, no last words
+  r = await l.retry(await l.stop(r), "s1");
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.match(prompt, /An earlier try at this step was cut off before its turn ended \(stopped\): what it changed so far is still where you work\./);
+  assert.doesNotMatch(prompt, /ended with these words/);
 });
 
 test("a step whose Claude Code exited before its turn ended is stopped with Retry, said in one line; another command ending in its terminal is not its end", async () => {
@@ -283,6 +333,43 @@ test("a step whose Claude Code exited before its turn ended is stopped with Retr
   host.exit(t2!); // its turn ended first: the person left it after, nothing changes
   r = await until(() => l.tick("r1"), (x) => x.steps[1]!.state === "done");
   assert.equal(r.steps[1]!.state, "done");
+});
+
+test("No to the trust question: the step is stopped, its line says where it exited and how to get on, and it offers Retry alone", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")], []);
+  let r = await l.start(run);
+  host.exit(host.made[0] as Fake); // "No, exit", its highlighted answer: Claude Code exits before any hook ran
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.deepEqual([states(r), r.steps[0]!.why, r.steps[0]!.began, r.stage], [{ s1: "stopped", s2: "needs you" }, EXITED_AT_TRUST, false, "run"]);
+  r = await l.retry(r, "s1"); // its line is the page's, never words the session said: the new session is not told it
+  const prompt = readFileSync(join(l.files(r).events, "..", `${r.steps[0]!.session}.prompt.md`), "utf8");
+  assert.doesNotMatch(prompt, /earlier try|trust/);
+});
+
+test("in a folder not trusted, any exit before a line is said as a guess at the trust question, never as fact: a missing claude ends the same way", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1")], []);
+  let r = await l.start(run);
+  execFileSync("sh", ["-c", `${(host.made[0] as Fake).sent[0]!.replace(/^command claude /, "no-such-claude-here ")} 2>/dev/null`], { cwd: r.steps[0]!.worktree });
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.equal(r.steps[0]!.why, EXITED_AT_TRUST);
+  assert.match(EXITED_AT_TRUST, /^Claude Code exited before it wrote a line, most likely at its question .+\(its terminal says why\): if so, Retry/);
+});
+
+test("a step's start line notes its Claude Code's exit itself, once it has run, in a real shell: in any editor, the step is stopped", async () => {
+  const folder = repo();
+  const { host, l, run } = setup(folder, [plan("s1"), plan("s2")]);
+  let r = await l.start(run);
+  // a shell slow to read its startup files has not run the line yet: nothing is noted, the step works on
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "working", s2: "working" }, ""]);
+  const line = (host.made[0] as Fake).sent[0]!.replace(/^command claude /, "false "); // Claude Code exiting at once, as at No
+  for (const shell of ["sh", "bash", "zsh"]) {
+    try { execFileSync("which", [shell]); } catch { continue; }
+    execFileSync(shell, ["-c", line], { cwd: r.steps[0]!.worktree });
+  }
+  r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "stopped");
+  assert.deepEqual([states(r), r.steps[0]!.why], [{ s1: "stopped", s2: "working" }, EXITED]);
 });
 
 test("where no shell integration sees it end, a session with no line and no file a while after its start says so, and is working at its first line", async () => {

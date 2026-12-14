@@ -251,11 +251,16 @@ test("lines into two cards never share a trunk where they meet: the one going fu
 });
 
 test("an edge is one curve, port to port: it leaves a card level and arrives level, across or downward", () => {
-  // across: out of the right side at (200, 47), into the next card's left at (234, 163); its handles pull along x only
-  assert.equal(curve(200, 47, 234, 163), "M200,47 C224,47 210,163 234,163");
+  // across: out of the right side at (200, 47), into the next card's left at (234, 163): level for 10 px out of the
+  // port and into the next (a narrow gap and a tall drop bent the curve alone to a slant), its handles along x only
+  assert.equal(curve(200, 47, 234, 163), "M200,47 H210 C234,47 200,163 224,163 H234");
+  assert.equal(curve(200, 47, 215, 100), "M200,47 H205 C229,47 186,100 210,100 H215"); // a gap under 30 px: a third of it level each end
+  // strict mode's pages ask for no level run and keep the curve alone, as they drew it before
+  assert.equal(curve(200, 47, 234, 163, false, 0), "M200,47 C224,47 210,163 234,163");
+  assert.equal(curve(100, 94, 300, 160, true, 0), "M100,94 C100,127 300,127 300,160");
   assert.equal(curve(200, 47, 500, 47), "M200,47 C350,47 350,47 500,47"); // a card two columns on: a longer, shallower curve; level, it is a straight line
   // downward: out of the foot and into the top, its handles along y
-  assert.equal(curve(100, 94, 300, 160, true), "M100,94 C100,127 300,127 300,160");
+  assert.equal(curve(100, 94, 300, 160, true), "M100,94 V104 C100,127 300,127 300,150 V160");
   assert.equal(curve(100, 94, 100, 100, true), "M100,94 C100,110 100,84 100,100"); // close together it still leaves downward
   // a card behind its source: the same curve, wide enough to be seen to turn
   assert.equal(curve(500, 40, 300, 200), "M500,40 C600,40 200,200 300,200");

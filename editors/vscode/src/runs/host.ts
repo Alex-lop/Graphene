@@ -17,7 +17,7 @@ import { checkRun, goalOnItsOwn, goesUnchecked, launchAct, runOfPage, type FromR
 import { terminalOf, type Host, type Launcher } from "./launch.ts";
 import type { StepDiff } from "./merge.ts";
 import { claudeSetting, startPlanner, type Planning } from "./planner.ts";
-import { runSnapshot } from "./snapshot.ts";
+import { besideLine, runSnapshot } from "./snapshot.ts";
 import { workingSteps } from "./schedule.ts";
 import { FileStore } from "./store.ts";
 import { drafted, type Run } from "./types.ts";
@@ -236,7 +236,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private async draw(id: string) {
     const run = this.runs.get(id), page = this.pages.get(id);
     if (!run || !page || !page.panel.visible) return;
-    const state = runSnapshot(run, await this.models(run), Date.now(), await this.diffs(run));
+    const state = runSnapshot(run, await this.models(run), Date.now(), await this.diffs(run), besideLine(run, [...this.runs.values()]));
     page.follows.splice(0, page.follows.length, ...this.follows.values()); // the hub's acts on a card (its terminal, Talk) find its session here
     page.drawn = state;
     page.panel.title = tabTitle(run.goal);

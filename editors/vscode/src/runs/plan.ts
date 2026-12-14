@@ -15,9 +15,18 @@ export const titled = (t: string): string => t.trim().split(/\s+/).slice(0, TITL
  *  decides by itself to push is not stopped (nothing here holds an agent), and its receipt flags it. */
 export function leavesByWords(...words: (string | null | undefined)[]): boolean {
   const text = words.filter(Boolean).join("\n");
-  const said = /\bgit\s+push\b|\bgh\s+(?:pr\s+create|release)\b|\bopen\s+a\s+pull\s+request\b|\bpush\s+the\s+branch\b|\bnpm\s+publish\b|\btwine\s+upload\b/gi;
-  // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause
-  return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
+  // as a person writes it too: "open a PR", "push main to origin", "publish it to npm" (none of them a command)
+  const said = new RegExp([
+    String.raw`\bgit\s+push\b`, String.raw`\bgh\s+(?:pr\s+create|release)\b`,
+    String.raw`\b(?:open|create|make|raise|submit|file|put\s+up)\s+(?:a\s+|an\s+|the\s+)?(?:draft\s+)?(?:PR(?!-)|pull\s+request|merge\s+request)\b`,
+    // not "push the changes onto the undo stack", "push notifications", "the origin" of a drawing, or a clause past a colon
+    String.raw`\bpush(?:es|ing)?\s+(?:the\s+|this\s+|your\s+|its\s+)?(?:branch|changes|commits?)\b(?!\s+(?:onto|into|on)\b)`,
+    String.raw`\bpush(?:es|ing)?\b(?!\s+notifications?\b)[^.,;:\n]{0,40}\b(?:(?<!the\s)origin|remote|upstream|github|gitlab)\b`,
+    String.raw`\b(?:npm|pnpm|yarn|uv|poetry|cargo|vsce|ovsx)\s+publish\b`, String.raw`\btwine\s+upload\b`,
+    String.raw`\bpublish(?:es|ing)?\b[^.,;:\n]{0,30}\b(?:npm|pypi|crates\.io|marketplace|open\s?vsx)\b`,
+  ].join("|"), "gi");
+  // "Do not git push" is not a push: a not, never or n't a few words before, in the same clause ("don't forget to" is)
+  return [...text.matchAll(said)].some((m) => !/(?:\b(?:not|never)|n't)\b(?!\s+(?:forget|fail)\b)[^.,;\n]{0,20}$/i.test(text.slice(0, m.index)));
 }
 
 /** Steps that wait in a ring, as `a → b → a`; "" when nothing does. */
@@ -79,6 +88,18 @@ export function checkPlan(v: unknown): Plan | string {
   };
   for (const s of steps) s.waits_for = s.waits_for.filter((w) => !s.waits_for.some((o) => o !== w && before(o).has(w)));
   return { steps, check: typeof p.check === "string" && p.check.trim() ? p.check.trim() : null };
+}
+
+/** A goal that asks the person something: "ask me", "ask the user", "check with me"; not "don't ask me". */
+const ASKS = /\b(?:ask\s+(?:me|us|the\s+user)|check\s+with\s+(?:me|us|the\s+user))\b/gi;
+export const UNASKED = "the goal asked for a question and the plan has none";
+/** A plan whose goal asks the person a question and whose steps carry none, in one line; "" for any other. A planner
+ *  that writes the question into a step's prompt ("follow the user's answer") leaves nothing drawn and nobody asked. */
+export function unasked(goal: string, steps: readonly Pick<PlanStep, "questions">[]): string {
+  // "don't ask me", "do not ever ask me", "never ask me", "ask me nothing"; not "if it isn't clear ask me"
+  const asks = [...goal.matchAll(ASKS)].some((m) => !/(?:\b(?:not|never)|n't)(?:\s+(?:ever|to|please))?\s+$/i.test(goal.slice(0, m.index))
+    && !/^\s+(?:nothing|no\s+questions?)\b/i.test(goal.slice(m.index + m[0].length)));
+  return asks && steps.length && !steps.some((s) => s.questions.length) ? UNASKED : ""; // no step: no plan to say it of
 }
 
 /** What `claude -p --output-format json --json-schema` printed, as a Plan or one line: the structured answer is

@@ -3,18 +3,18 @@
 // the sidebar, the same plan as lanes, one row a task, grouped by sub-goal. A click selects and opens the details
 // pane whose buttons ask the extension to run graphene. No network, no library: SVG and DOM from the state.
 // Boxes are keyed by task id and updated in place, so a snapshot that changed nothing moves nothing.
-import { curve, curveHits, DOWN, flip, layout, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
+import { curve, curveHits, DOWN, flip, layout, LEVEL, lineUnder, modeFor, wrapWords, rounded, route, routeDown, spread, step, trunk, type Box, type Edge, type Layout, type Point } from "../layout.ts";
 import { autoLine, free, SAY, screenWords, usd, type DraftStep, type Receipt, type State } from "../state.ts";
 import { wearInk } from "../ink.ts";
 import { ICONS } from "./icons.ts";
 import { blanks, draftLine, globs, isDraft, lacks, type Draft } from "./draft.ts";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, stateMark, tailPath, tally, wanting, wantingLine, wrap,
-         type CheckMark, type Mark, pageDots } from "./marks.ts";
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, checkCut, covers, coversIn, checkLines, checkMark, cornerMark, cutWhole, doneWhen, filesLine, fitWhole, forkMark, goalBox, goalCells, legend, markWord, nextWanting, receiptFoot, receiptMark, receiptSays, ownCheck, ownChip, stateMark, tailPath, tally, wanting, wantingLine, wrap,
+         type CheckMark, type Mark, PAGE_DOTS, pageDots } from "./marks.ts";
 import { actsFor, clickAsks, ASK_AGENT, flagsFold, askLine, asksYou, attemptsOf, commandChip, cornerWord, CURSOR_AGENT, cut, done, draftedSteps, earlier, edgeKind, editable,
          costParts, ESTIMATE, estimate, filesChip, forkActs, kilo, forkRow, forkWords, HEADER_ACTS, headerFor, heldWords, KEYS, linkHint, PAGE_MARKS, mainAct, mayRun, newsLine, paneKey, pipeline,
-         footLine, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
-         hhmm, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
-import { CARD, cardDims, DOWN_FIT, downFit, EDGE, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
+         footLine, planAgain, planningLine, PROVES_NOTHING, STOP_AFTER, totalsLine, totalsParts, waitsFor, provesNothing, questionOn, scopeTree, START_AGENT, startAnswers, stopsOf, sub, tabOrder, tokenWords, topLine, whatFor, whenEdit, who, writtenOf,
+         hhmm, agentName, talks, machineWords, modelName, chipCommand, resultCount, RUN_PRESS, stepActs, twoLines, clock, lasted, runTone, sessionChips, topFlag, type Button, type ForkX, type StateX, type TaskX } from "./words.ts";
+import { CARD, cardDims, DOWN_FIT, downAt, downFit, EDGE, labelOff, paneFit, dotGap, FAR, FULL_FROM, fitPlan, fitView, hold, levelFor, miniFrame, miniSize, nearest, offScreen, onto, panTo, percent, roomiest, ROWS_FROM, settle, settleDown, switchK, wheelK, ZOOM_MAX, ZOOM_MIN, zoomK,
          type Level, type Size, type Zoom } from "./zoom.ts";
 
 declare function acquireVsCodeApi(): { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -219,12 +219,19 @@ function hugged(s: StateX, t: TaskX): number {
   return fh + SUB_H;
 }
 
+/** The room over a card for its badge, at the level asked for: none without one. */
+const aboveOf = (s: StateX, t: TaskX, lv: Level): number =>
+  lv === "full" ? (badgeOf(s, t) ? badgeRoom(badgeOf(s, t)!) : 0) : canvasCard && rowBadge(s, t) ? ROW_BADGE + 6 : 0;
+/** Laid downward, the room over the first step past the line for its badge: the gate's pill on the region's top
+ *  edge stands over that badge, never on it (`away`, `gates`). */
+const awayLift = (s: StateX, lv: Level): number => { const t = s.tasks.find((x) => x.leaves); return t ? aboveOf(s, t, lv) : 0; };
+
 function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; goal: string | null } {
   const w = DIMS[lv].w, h = DIMS[lv].h; // a card's own box, at the level asked for
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(lv === "full" ? (badgeOf(s, t) ? { above: badgeRoom(badgeOf(s, t)!) } : {}) : canvasCard && rowBadge(s, t) ? { above: ROW_BADGE + 6 } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(aboveOf(s, t, lv) ? { above: aboveOf(s, t, lv) } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -533,6 +540,9 @@ function header(s: StateX, blank: boolean) {
   // a run's switch, beside the stepper until Run is pressed: once the plan has run it answers nothing
   const pause = $("b-pause"), r = s.runInfo;
   pause.hidden = !r || r.stage !== "plan" || Boolean(s.replay);
+  const again = r && !s.replay ? planAgain(r) : null; // beside the Plan stage's line that says why
+  $("b-replan").hidden = !again;
+  if (again) $("b-replan").title = again.title ?? "";
   pause.setAttribute("aria-checked", String(r?.stopAfterPlan ?? true));
   // the page's totals, at the header's right: each number bold, the cost an estimate that says so (≈, its hover)
   // at Review the stage counts the steps: the totals keep tokens and cost, never a second count that disagrees
@@ -641,17 +651,17 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
-  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY;
+  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY, lift = here ? 0 : awayLift(s, lv);
   if (here) lay.height = Math.max(lay.height, tall + AWAY_TOP + 24);
   leaving.forEach((t, i) => {
     const x = here ? here + room.gate - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
     // centred, on the main row's axis, so the line into it is straight
     const mid = lay.axis !== undefined ? lay.axis - port - (tall - h) / 2 : (lay.height - tall) / 2;
-    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP) + i * (h + d.gapY);
+    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP + lift) + i * (h + d.gapY);
     lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h, rank: lay.ranks, band: "" };
   });
   if (leaving.length) lay.ranks += 1;
-  if (!here && leaving.length) lay.height += AWAY_TOP + tall + 24;
+  if (!here && leaving.length) lay.height += AWAY_TOP + lift + tall + 24;
   return { lay, g, here, awayW, gapX: d.gapX, gate: room.gate };
 }
 
@@ -688,17 +698,31 @@ function opening(s: StateX, down: boolean): { level: Level; at: Placed; zoom: Zo
     // a session's or a run's page: fitted where it is whole at DOWN_FIT, else at its own size from its top card, on the
     // card in hand only (zoom.ts DOWN_FIT)
     const page = Boolean(s.sessions || s.runInfo), size = sizeOf(full.lay), z = fitView(pane, size, f, 1, fitAll ? ZOOM_MIN : page ? DOWN_FIT : FULL_FROM);
-    const id = page ? (selected && full.lay.boxes[selected] ? selected : undefined) : matters(full.lay);
     if (z.whole) return { level: "full", at: full, zoom: z, whole: true };
     // a session's or a run's page that whole cards fill past one screen: its compact cards, in one screen (zoom.ts `downFit`)
-    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f) : null;
+    // asked for (fit all), down to ZOOM_MIN: whole cards that do not fit even at that leave it to the compact ones
+    const d = page ? downFit(pane, size, () => sizeOf((rows ??= place(s, down, "compact", 1)).lay), f, fitAll ? ZOOM_MIN : ROWS_FROM) : null;
     if (d?.level === "compact" && rows) return { level: "compact", at: rows, zoom: { k: d.k, tx: d.tx, ty: d.ty }, whole: true };
-    const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, p = id ? full.lay.boxes[id] : undefined, at = p ? onto(start, room, size, p) : hold(start, room, size);
-    // from its top, the rest a scroll down; scrolled to the card that matters, so that the canvas's top and foot
-    // cut no card through its words, as a plan wider than its canvas is moved across (zoom.ts `settle`, turned)
-    const turn = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.y, y: b.x, w: b.h, h: b.w });
-    const ty = at.ty < 0 ? settle({ k: 1, tx: at.ty, ty: at.tx }, { w: pane.h - f, h: room.w }, { w: size.h, h: size.w }, Object.values(full.lay.boxes).map(turn), p && turn(p)).tx : at.ty;
-    return { level: "full", at: full, zoom: { ...at, ty }, whole: false };
+    // the card that matters: on a session's or a run's page in a narrow tab the card in hand, else the one that needs
+    // you, else those at work, else the first not done yet, else the drawing's start; its badge with it. Wider (laid
+    // downward under PAGE_DOWN) it opens as it did: on the card in hand only, at its own size
+    const near = page && narrow();
+    const id = !page ? matters(full.lay) : !near ? (selected && full.lay.boxes[selected] ? selected : undefined) : [selected, ...wantYou(), ...s.tasks.filter((t) => t.state === "running").map((t) => t.id), s.tasks.find((t) => t.state !== "done")?.id].find((x) => x && full.lay.boxes[x]);
+    const keep = (l: Placed) => { const b = id ? l.lay.boxes[id] : undefined, up = near ? l.g.boxes.find((x) => x.id === id)?.above ?? 0 : 0; return b && { ...b, y: b.y - up, h: b.h + up }; };
+    // from its top at its own size, the rest a scroll down; on a page, a canvas too short for that card whole (a
+    // pane under it in a short tab) draws it smaller down to DOWN_FIT, and under that as its compact card, down
+    // to READ_MIN (zoom.ts `downAt`). The card in hand clear of the buttons; any other only whole on the canvas, so
+    // that the drawing's start stays where it shows that card too
+    // (a narrow tab's canvas fades into the ground over its foot, buttons or none: graph.css `#canvas::after`)
+    const clear = id === selected ? (narrow() ? Math.max(f, PAGE_FOOT) : f) : 0;
+    let at: Placed = full, p = keep(full), k1 = near ? downAt(pane, size, clear, p, DOWN_FIT) : null;
+    if (k1 && !k1.whole && p) { at = rows ??= place(s, down, "compact", 1); p = keep(at); k1 = downAt(pane, sizeOf(at.lay), clear, p); }
+    const start = { k: 1, tx: (room.w - size.w) / 2, ty: 0 }, zt = k1 ?? (p ? onto(start, room, size, p) : hold(start, room, size)), dsize = sizeOf(at.lay);
+    // scrolled to the card in hand, so that the canvas's top and foot cut no card through its words, as a plan
+    // wider than its canvas is moved across (zoom.ts `settle`, turned); another card is only brought whole on
+    // within the room `downAt` placed it in (a narrow tab's faded foot, where the buttons are not drawn)
+    const ty = zt.ty < 0 && (!near || clear) ? settleDown(zt, pane, near ? clear : f, dsize, Object.values(at.lay.boxes), p) : zt.ty;
+    return { level: at === full ? "full" : "compact", at, zoom: { k: zt.k, tx: zt.tx, ty }, whole: false };
   }
   const page = Boolean(s.sessions || s.runInfo);
   // a session's or a run's page opened with its pane: the whole graph refitted into the width left, down to 80%;
@@ -730,11 +754,14 @@ function graph(s: StateX, dir: "across" | "down") {
   const room = `${innerWidth}x${innerHeight}`;
   const sized = (l: Layout) => `${l.width}x${l.height}`;
   const free = !moved && !drawing;
+  if (!free || paneMoved) fitAll = false; // a pan, a zoom, a pane opening or shutting: fit all is over
   let at: Placed | null = place(s, down, level);
   const kept = at !== null && sized(at.lay) === fitSize && room === fitRoom; // neither the window nor the plan changed
   const same = kept && !(paneMoved && ($("details").hidden || canvasCard)); // nor did the pane close (on a session's or a run's page, nor open: it is refitted beside it)
   let opened = free && !same ? opening(s, down) : null;
-  const stay = opened && kept && !opened.whole; // closed on a plan larger than its tab: the card just read stays where it is
+  // closed on a plan larger than its tab: the card just read stays where it is. Opened under the canvas of a
+  // session's or a run's page in a narrow tab, it took half the height: the page is fitted again on the card in hand
+  const stay = opened && kept && !opened.whole && !(canvasCard && narrow() && !$("details").hidden);
   if (stay) opened = null;
   if (opened) level = opened.level;
   at = opened?.at ?? at!;
@@ -976,16 +1003,19 @@ const portY = () => (level === "compact" ? ROW_H : FRAME_H) / 2;
  *  its foot and into the next one's top. One curve (layout.ts `curve`), its path. Where the curve would pass behind
  *  another card, the corners of its way round instead (and laid downward, the port it sets out from, over its
  *  status line), for `graph` to set apart from the other lines' and round. The goal's ports are at its own middle. */
+/** How far an edge runs level at its ports: a session's or a run's page as the canvas draws it; strict mode's pages
+ *  keep the curve alone, as they were. */
+const levelRun = () => (canvasCard ? LEVEL : 0);
 function edgeD(p: Spot, q: Spot, down: boolean, blocks: readonly Spot[] | readonly { x: number; y: number; w: number; h: number }[]): string | { pts: Point[]; from?: Point } {
   const w = (b: Spot) => b.w, mid = (b: Spot) => (b.id === GOAL ? b.h / 2 : portY());
   const others = blocks.filter((r) => r !== p && r !== q && "id" in r); // the cards between: a band's header is crossed, not hidden behind
   if (!down) {
     const x1 = p.x + w(p), y1 = p.y + mid(p), x2 = q.x, y2 = q.y + mid(q);
-    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2);
+    return curveHits(x1, y1, x2, y2, false, others) ? { pts: route(x1, y1, x2, y2, D.gapX, D.gapY, blocks) } : curve(x1, y1, x2, y2, false, levelRun());
   }
   const foot = (b: Spot) => (b.id === GOAL || level === "compact" ? b.h : b.h - SUB_H); // a card's frame ends over its status line
   const x1 = p.x + w(p) / 2, y1 = p.y + foot(p), x2 = q.x + w(q) / 2, y2 = q.y;
-  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true);
+  if (!curveHits(x1, y1, x2, y2, true, others)) return curve(x1, y1, x2, y2, true, levelRun());
   const pts = routeDown(lay!, p, x1, q, x2, blocks);
   return { pts, from: pts[0]![1] > y1 ? [x1, y1] : undefined };
 }
@@ -1018,19 +1048,18 @@ function runRegion(root: SVGGElement, s: StateX, here: number) {
     const p = q.about ? lay!.boxes[q.about] : undefined;
     if (!p) continue;
     const g = root.appendChild(el("g", { class: "q-badge", role: "button", tabindex: 0, transform: `translate(${p.x} ${p.y - 30})` }));
-    // what it goes by (the answer, or its default) is kept at its end, the question cut to the room it leaves; each
-    // has at least half the badge, so neither is cut to a word
+    // what it goes by (the answer, or its default) is kept at its end, the question cut first (`askedRoom`)
     const tail = q.answer ? ` · ${q.answer}` : q.default ? ` · default ${q.default}` : "", words = `? ${q.text}${tail}`;
     const box = g.appendChild(el("rect", { x: 0, y: 0, width: p.w, height: 22, rx: 6 }));
     const text = g.appendChild(el("text", { x: 9, y: 15 }, tail)), room = p.w - 18, tailW = text.getComputedTextLength();
     text.textContent = `? ${q.text}`;
-    fitText(text, Math.max(room / 2, room - tailW));
+    fitText(text, askedRoom(room, tailW));
     const asked = text.textContent ?? "", askedW = text.getComputedTextLength();
     text.textContent = tail;
     fitText(text, room - askedW);
     text.textContent = asked + text.textContent;
     box.setAttribute("width", String(Math.min(p.w, (text.getComputedTextLength() || words.length * 6.5) + 18)));
-    g.appendChild(el("title", {}, `${q.text}: ${q.options.join(", ")}. A click: its answers, in its step's pane`));
+    g.appendChild(el("title", {}, badgeHover(q)));
     const open = () => { cardTab = { id: q.about!, tab: "prompt" }; select(q.about!); };
     g.addEventListener("click", open);
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
@@ -1044,7 +1073,7 @@ function away(s: StateX, here: number, awayW: number): { x: number; y: number; w
   if (here) return { x: here + gate - 8, y: 8, w: awayW, h: lay.height - 16 };
   const ys = s.tasks.filter((t) => t.leaves && lay!.boxes[t.id]).map((t) => lay!.boxes[t.id]!.y);
   if (!ys.length) return null;
-  const y = Math.min(...ys) - AWAY_TOP + 8;
+  const y = Math.min(...ys) - awayLift(s, level) - AWAY_TOP + 8;
   const inset = canvasCard ? EDGE : 8; // a session's or a run's page: 24 px clear of the window, as its other frames
   return { x: inset, y, w: lay.width - 2 * inset, h: lay.height - 8 - y };
 }
@@ -1174,7 +1203,7 @@ function bandHead(root: SVGGElement, title: string, ts: readonly TaskX[], x: num
   const text = (kind: string, words: string) => g.appendChild(el("text", { class: kind, y: y + (rows ? 5 : 4) }, words));
   const wide = (n: SVGTextElement) => n.getComputedTextLength() || (n.textContent ?? "").length * (rows ? 8.5 : 6.5); // not drawn yet: by its characters
   const name = text("band-label", title);
-  const count = session ? text("band-count", `${session.agent === "codex" ? "Codex" : "Claude Code"} · ${session.status}`) : t.total ? text("band-count", `${t.landed} of ${t.total}`) : null;
+  const count = session ? text("band-count", `${agentName(session.agent)} · ${session.status}`) : t.total ? text("band-count", `${t.landed} of ${t.total}`) : null;
   const wants = t.wants.map((w) => { const n = text("band-want", w.text); n.dataset.mark = w.mark; return n; });
   const room = max - 2 * r - gap;
   if (session && count && Math.min(wide(name), 90) + wide(count) + gap > room) count.textContent = session.status; // a band one card wide: its title before who
@@ -1521,7 +1550,8 @@ function canvasTask(grp: SVGGElement, t: TaskX, fh: number, down: boolean, c: { 
   if (term) termButton(grp, t, grp.dataset.termY ? Number(grp.dataset.termY) : fh - 6.5);
   if (c.acting) (grp.querySelector<SVGGElement>(".act") ?? grp).focus({ preventScroll: true });
   // the check's words whole, and what it said, in the card's hover and its chip's (a walk reads them there)
-  const whole = [footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
+  const own = ownChip(t, Infinity); // a step's own check that ran: its whole command and the line it ended on
+  const whole = [own ? own.hover : footLine(t, (n) => chipWords(t, n, c.ran, c.goal), Infinity), c.check.words].filter(Boolean).join(" · ");
   grp.querySelector(".pill.check")?.appendChild(el("title", {}, whole));
   grp.appendChild(el("title", {}, c.hover));
   cardEnds(grp, t, fh, down, cw);
@@ -1540,14 +1570,20 @@ function checkOf(t: TaskX): { goal: boolean; verdict: string; ran: boolean; chec
 
 /** What a card's check chip says (``n`` characters): its tests, what it ran, or the check it will run. */
 const chipWords = (t: TaskX, n: number, ran: boolean, goal: boolean) => {
-  const r = t.card?.receipt;
+  const r = t.card?.receipt, own = ownChip(t, n);
+  if (own) return own.words; // the check Graphene ran, over its session's tests
   if (r && r.tests === "unseen") return cutWhole([...new Set(r.checks.filter((c) => c.kind === "test" && c.verdict === "unseen").map((c) => c.tool))].join(", "), n); // its name alone: the amber says the rest
   if (receiptSays(t)) return receiptFoot(r, n, t.state === "running");
   return ran ? cutWhole(resultCount(t.note ?? ""), n) : goal ? "" : t.card && t.check ? chipCommand(t.check, n) : "";
 };
-/** A card whose chip is its receipt's tests: a session's card, or a run's step once its tests were seen. A step that
- *  ran none yet keeps its own check, hollow, so its card keeps its chip and its height for its whole life. */
-const receiptSays = (t: TaskX) => Boolean(t.card?.receipt && (t.card.receipt.tests !== "none" || !t.check));
+
+/** The tests a card's border says (graph.css `data-tests`), "" for none: a session's card its receipt's once it is
+ *  over; a run's step its own state, so a step that is done is not painted by a test that failed (its foot says
+ *  that); the whole goal's its check's verdict. A lane row carries the same, as it carries its card's mark. */
+function testsOf(t: TaskX): string {
+  const { goal, verdict } = checkOf(t), tests = ownCheck(t) ?? t.card?.receipt?.tests ?? verdict; // a step's own check, where it ran, over its session's tests
+  return tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed") ? tests : "";
+}
 
 function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: number | null) {
   const acting = grp.querySelector(".act:focus") !== null; // its button has the keyboard: it keeps it through the redraw
@@ -1556,9 +1592,9 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   grp.setAttribute("data-mark", stateMark(t));
   // a session's card: its border says its tests once it is over (graph.css); a run's step its own state, so a step that is
   // done is not painted by a test that failed (its foot says that), and the whole goal's is green once its check passed
-  const { goal, verdict, ran, check } = checkOf(t);
-  const tests = t.card?.receipt?.tests ?? verdict;
-  if (tests && !(state?.runInfo && !goal && t.state === "done" && tests === "failed")) grp.dataset.tests = tests; else delete grp.dataset.tests;
+  const { goal, ran, check } = checkOf(t);
+  const tests = testsOf(t);
+  if (tests) grp.dataset.tests = tests; else delete grp.dataset.tests;
   const asked = state ? questionOn(state, t.id)?.text ?? "" : "";
   // a run's step that waits says what for on its status line, under the card, as the canvas has it; its foot keeps its check.
   // A drafted one too: the plan says what waits for what. The whole goal's: when it runs; once it ran, what it said is in
@@ -1572,7 +1608,7 @@ function drawTask(grp: SVGGElement, t: TaskX, h: number, down: boolean, limit: n
   const line = lineIn(60), times = attemptsMark(t, limit), what = covers(t);
   if (times) grp.dataset.attempts = String(parseInt(times)); else delete grp.dataset.attempts;
   // its state in words where its line says something else (a question): only its mark says it to the eye
-  const word = markWord(stateMark(t), t), said = (l: string) => (l.startsWith(word) ? l : `${word}, ${l}`);
+  const word = markWord(stateMark(t), t), said = (l: string) => (!l || l.startsWith(word) ? l || word : `${word}, ${l}`);
   const by = who(t, state?.executor ?? ""); // who is on it: its tile's letter, and in words in its label and its hover
   grp.setAttribute("aria-label", `${t.title}: ${said(line)}${what ? `; ${what}` : ""}; ${by.label}${t.id === selected ? ", selected" : ""}`);
   const hover = [t.title, what, said(lineIn(LONG)), check.words, by.label].filter(Boolean).join(" · "); // what it covers whole, the whole line, the check's verdict, and who
@@ -1840,6 +1876,10 @@ function drawLane(row: HTMLElement, t: TaskX, s: StateX) {
   row.className = `lane ${cls(t.state)}${over(t)}${t.id === selected ? " selected" : ""}${t.needs_you ? " needs-you" : ""}`;
   const line = sub(t, 60);
   row.setAttribute("aria-label", `${t.title}: ${line}${t.id === selected ? ", selected" : ""}`);
+  // its card's mark and verdict, as the card wears them (`data-mark`, `data-tests`): the list says what the graph says
+  row.dataset.mark = stateMark(t);
+  const tests = testsOf(t);
+  if (tests) row.dataset.tests = tests; else delete row.dataset.tests;
   div("l-stripe", undefined, row);
   const main = div("l-main", undefined, row);
   const head = div("l-head", undefined, main);
@@ -1926,7 +1966,9 @@ function actual() {
 const detail = (id: string) => turn("full", 1, { id, sx: $("canvas").clientWidth / 2, sy: $("canvas").clientHeight / 2 });
 
 /** The whole plan in the pane again, as `f` and a double click on the canvas ask: however small that draws it,
- *  which the plan opening does not (`opening`). */
+ *  which the plan opening does not (`opening`). On a session's or a run's page it holds while the page is live, a card
+ *  growing a chip or a new agent fitted whole again, until the person pans, zooms or a pane opens or shuts (`graph`):
+ *  else the next redraw opened it at its own size on the card that matters, the rest off screen */
 let fitAll = false;
 function refit() {
   moved = false;
@@ -1934,7 +1976,7 @@ function refit() {
   fitRoom = "";
   fitAll = true;
   render();
-  fitAll = false;
+  if (!(state?.sessions || state?.runInfo)) fitAll = false;
 }
 
 /** The minimap, drawn again with the graph: every card a small rect in its mark's colour (as its row is), the
@@ -1973,7 +2015,9 @@ function legendRow(s: StateX) {
     }));
   }
   root.hidden = false;
-  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56;
+  // a session's or a run's page in a narrow tab whose canvas is under 260 px tall (a pane under it in a short tab): no
+  // room for it over the cards, and the help's Marks say the same; a wide tab keeps it, its pane beside the canvas
+  root.hidden = !rows.length || root.offsetWidth > $("canvas").clientWidth - $("zoom").offsetWidth - 56 || (dots && narrow() && $("canvas").clientHeight < 260);
 }
 
 /** The steps to act on, in the plan's order: what the header's chip counts, and `n` walks.
@@ -2031,6 +2075,23 @@ function applyZoom() {
     const f = miniFrame(zoom, paneSize(), all), frame = map.querySelector(".mm-frame");
     for (const [k, v] of [["x", f.x], ["y", f.y], ["width", f.w], ["height", f.h]] as const) frame?.setAttribute(k, String(v));
     if (moving && moved) { map.classList.add("live"); idle(map); }
+  }
+  labelsWhole();
+}
+
+/** On a session's or a run's page, where it placed itself (not after a person's own pan or zoom), a region's label is
+ *  not shown half under the zoom's buttons, the legend or the minimap (`labelOff`). Measured in the plan's own units
+ *  through the zoom, so a glide under way does not mislead it. */
+function labelsWhole() {
+  const at = $("canvas").getBoundingClientRect();
+  const over = [$("zoom"), $("legend"), $("minimap")].filter((e) => !e.hidden && e.offsetHeight).map((e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height };
+  });
+  for (const t of Array.from(document.querySelectorAll<SVGTextElement>("#regions .region-label"))) {
+    if (moved || !canvasCard) { t.classList.remove("off"); continue; } // strict mode's page shows its labels as it always did
+    const b = t.getBBox();
+    t.classList.toggle("off", labelOff({ x: b.x * zoom.k + zoom.tx, y: b.y * zoom.k + zoom.ty, w: b.width * zoom.k, h: b.height * zoom.k }, over));
   }
 }
 
@@ -2606,10 +2667,11 @@ function cardPane(body: HTMLElement, t: TaskX) {
   if (r && (t.card!.kind === "check" || (t.card!.kind === "step" && !t.card!.session))) return; // the goal's check, and a step not started, have no terminal
   button({ label: agentCard(t) ? "Open in terminal" : "Terminal", act: "terminal", icon: "terminal", main: false,
            title: t.card!.side ? "this agent's own session in a terminal: its prompt, its words, each tool call, the end of its output" : "the terminal this session runs in, or its transcript as a terminal would have shown it" }, t.id, acts);
-  if (agentCard(t) && t.card!.side) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
+  if (agentCard(t) && t.card!.side && talks(session?.agent)) button({ label: "Talk to this agent", act: "talk", icon: "comment-discussion", main: false,
                                              title: "its conversation copied into a session of its own, taken up as a live claude in a terminal: the agent's own file is only read" }, t.id, acts);
   // only for a session nothing has open and that is not writing: two writers on one session corrupt it
-  if (session && session.status === "idle" && !session.open) {
+  if (session?.agent === "cursor") div("pr-why", "No Resume: Cursor takes its agent's session up in its own chat, and no command opens one.", acts);
+  else if (session && session.status === "idle" && !session.open) {
     button({ label: "Resume in terminal", act: "resume", icon: "play", main: true,
              title: `a new terminal in the session's folder, running ${session.agent === "codex" ? "codex resume" : "claude --resume"} with its id` }, session.id, acts);
     const resume = acts.lastElementChild as HTMLButtonElement;
@@ -2730,6 +2792,7 @@ function promptTab(body: HTMLElement, t: TaskX) {
   }
   if (!sent && c.kind !== "subagent" && c.kind !== "workflow") return;
   if (c.kind === "step" && !c.session) return; // a step not started has nothing to return yet
+  if (c.kind === "check" && !sent?.returned) return; // the goal's check: its line once it ran, else nothing back yet
   const back = part(body, "Returned");
   if (sent?.returned) whole(sent.returned, back);
   else div("dim", t.state === "running" ? "nothing yet: it is working" : "Its file holds no final message.", back);
@@ -3013,6 +3076,10 @@ function help(show: boolean) {
       div("help-title help-sub", "Marks", card);
       const marks = div("help-rows", undefined, card);
       for (const [mark, what] of PAGE_MARKS) { div("help-key gesture", mark, marks); div("help-what", what, marks); }
+      // the legend's dots, every one: a canvas too short for the legend (a pane under it in a short tab) keeps its key here
+      div("help-key gesture", "dots", marks);
+      const key = div("help-what help-dots", undefined, marks);
+      for (const [kind, word] of PAGE_DOTS) div("", word, key).prepend(Object.assign(document.createElement("i"), { className: `dot ${kind}` }));
     }
   }
   (h.firstElementChild as HTMLElement).focus({ preventScroll: true });
@@ -3383,6 +3450,13 @@ function wire() {
   stages.id = "stages";
   stages.setAttribute("role", "list");
   stages.setAttribute("aria-label", "Plan, Run, Review");
+  // a plan that came without the question its goal asked for: Plan again, beside the Plan stage's line (`header`)
+  const again = pipe.appendChild(document.createElement("button"));
+  again.id = "b-replan";
+  again.className = "quiet";
+  again.hidden = true;
+  again.append(icon("debug-step-back"), "Plan again");
+  again.addEventListener("click", () => api.postMessage({ type: "run", act: "replan", id: "", value: null }));
   // a run's Stop after the plan: on, the plan waits for Run (the host keeps it, runs/)
   const pause = pipe.appendChild(document.createElement("button"));
   pause.id = "b-pause";

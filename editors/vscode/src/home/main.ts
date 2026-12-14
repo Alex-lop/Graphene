@@ -1,7 +1,7 @@
 // Home, in the webview: draws what the host sends (cards.ts's model) and asks the host to act. Plain DOM, no
 // library, and every word goes in as text, never as markup: task titles and the planner's words are a model's.
 // Nothing is typed here: a plan comes from the person's coding agent, in its chat (`graphene plan propose`).
-import { STOP_AFTER, STOP_AFTER_HOVER } from "../graph/words.ts";
+import { agentName, STOP_AFTER, STOP_AFTER_HOVER } from "../graph/words.ts";
 import { ICONS } from "../graph/icons.ts";
 import { wearInk } from "../ink.ts";
 import type { Act, Btn, Card, Home, Line, Section } from "./cards.ts";
@@ -376,7 +376,7 @@ function drawSessions(m: Sessions) {
   for (const x of [...m.sessions].sort((a, b) => rank(a.status) - rank(b.status))) {
     const b = el("button", `pick session ${x.status.replace(" ", "-")}`, undefined, picks);
     el("span", "pick-name", x.title, b);
-    el("span", "pick-note", x.error || `${x.agent === "codex" ? "Codex" : "Claude Code"} · ${x.status} · ${ago(x.last)}`, b);
+    el("span", "pick-note", x.error || `${agentName(x.agent)} · ${x.status} · ${ago(x.last)}`, b);
     b.title = "open this session as a graph";
     b.addEventListener("click", () => send("showGraph", { arg: x.file }));
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { attemptsMark, attemptsWhy, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
+import { askedRoom, attemptsMark, attemptsWhy, badgeHover, cardAct, cardLine, covers, coversIn, checkLines, checkMark, cornerMark, doneWhen, filesLine, forkMark, goalBox, goalCells, legend, markWord, checkCut, cutWhole, nextWanting, tailPath, wrap, stateMark, tally, wanting, wantingLine, type Box, type CheckMark, type Mark } from "../src/graph/marks.ts";
 import { check } from "../src/graph/check.ts";
 import { actsFor, checkWords, cut, KEYS, PAGE_MARKS, sub, type TaskX } from "../src/graph/words.ts";
 import { markDone, offerWords, widen } from "../src/needs.ts";
@@ -68,6 +68,8 @@ test("a tally reads as a bar: landed first, then loudest first, and says in word
   const card = { kind: "step" } as unknown as TaskX["card"];
   const ran = tally([step("done", { card }), step("done", { id: "b", card }), step("waiting", { id: "c", card })]);
   assert.deepEqual([ran.landed, ran.total], [2, 3], "a run's steps that are over count as done, as the header's totals do");
+  const anyway = tally([step("done", { card, checked: { before: null, after: "passed" } as TaskX["checked"] }), step("done", { id: "b", card, checked: { before: null, after: "failed" } as TaskX["checked"] })]);
+  assert.deepEqual([anyway.landed, anyway.total], [1, 2], "a step merged over its check that failed (Merge anyway) is not landed, as the stepper and the header say");
   const many = tally([step("review"), step("review", { id: "r2" }), step("running", { id: "w1", needs_you: true }), step("running", { id: "w2", needs_you: true }),
                      step("came back", { id: "b1" }), step("came back", { id: "b2" })]);
   assert.deepEqual(many.wants.map((w) => w.text), ["2 to review", "2 need help", "2 ask you"]);
@@ -528,7 +530,7 @@ test("the frame's hand-written fixtures: the header's totals count the cards eac
   }
 });
 
-import { pageDots } from "../src/graph/marks.ts";
+import { PAGE_DOTS, pageDots } from "../src/graph/marks.ts";
 test("a session's or a run's legend lists what its cards have, each only when one has it", () => {
   const card = (state: string, tests = "", extra = {}) => ({ state, needs_you: false, leaves: false, card: { kind: "step", receipt: tests ? { tests } : null }, ...extra }) as never;
   const words = (ts: never[], drafts = 0) => pageDots(ts, drafts).map(([k, w]) => `${k}:${w}`);
@@ -543,4 +545,20 @@ test("the ? says what a page's marks mean as well as its keys, a line each, shor
   for (const re of [/Claude Code/, /subagent/, /workflow/, /drafted/, /working/, /needs you/, /tick: a test pass that was seen/, /solid/, /dashed/, /dotted/,
                     /files/, /check/, /badge/, /leaves your machine/, /Stop after the plan/]) assert.match(said, re);
   assert.ok(PAGE_MARKS.every(([m, w]) => m.length + w.length <= 110), "a row reads in one breath");
+  // and every dot the legend can show, so a canvas too short for the legend still has its key there (main.ts `help`)
+  const all = (t: string) => ({ state: t === "running" ? "running" : "done", needs_you: false, leaves: false, card: { kind: "step", receipt: { tests: t } } }) as never;
+  const shown = pageDots([all("passed"), all(""), all("running"), all("failed"), all("unseen"), { ...(all("running") as object), needs_you: true } as never], 1).map(([k]) => k);
+  assert.deepEqual(shown, PAGE_DOTS.map(([k]) => k), "the legend shows only dots the help has");
+  assert.match(readFileSync(new URL("../src/graph/main.ts", import.meta.url), "utf8"), /for \(const \[kind, word\] of PAGE_DOTS\)/);
+});
+
+test("a question's badge gives what it goes by the room and cuts the question first; its hover keeps both whole", () => {
+  // two answers that begin alike, on a badge 200 wide: each answer whole, the question cut to what is left
+  assert.equal(askedRoom(200, 120), 80);
+  assert.equal(askedRoom(200, 190), 50, "a long answer leaves the question a quarter, its start");
+  assert.equal(askedRoom(200, 40), 160, "a short one leaves it the rest");
+  const q = { text: "Should parse('90') read seconds or minutes?", options: ["Accept as seconds", "Accept as minutes"], default: "Accept as seconds" };
+  assert.equal(badgeHover({ ...q, answer: "Accept as minutes" }),
+               "Should parse('90') read seconds or minutes? (Accept as seconds, Accept as minutes): answered Accept as minutes. A click: its answers, in its step's pane");
+  assert.match(badgeHover(q), /: default Accept as seconds\./);
 });
