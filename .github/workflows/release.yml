@@ -11,6 +11,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.tag.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -23,6 +25,17 @@ jobs:
           uv venv smoke
           uv pip install --python smoke/bin/python "$GITHUB_WORKSPACE"/dist/*.whl
           ./smoke/bin/graphene --version
+      # The extension has tags of its own (v0.12.0, while the CLI stays at 0.10.0): such a tag uploads nothing here.
+      # One that names neither version is a bump forgotten, and stops before anything is published.
+      - id: tag
+        name: Whose version the tag names
+        run: |
+          cli=$(uv version --short) extension=$(python3 -c 'import json; print(json.load(open("editors/vscode/package.json"))["version"])')
+          case "$GITHUB_REF_NAME" in
+            "v$cli") echo "publish=yes" >> "$GITHUB_OUTPUT" ;;
+            "v$extension") echo "::notice::$GITHUB_REF_NAME is the extension's: the CLI stays at $cli, nothing to publish to PyPI" ;;
+            *) echo "::error::the tag is $GITHUB_REF_NAME, the CLI is $cli and the extension $extension"; exit 1 ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -30,6 +43,7 @@ jobs:
 
   publish:
     needs: [build, test]
+    if: needs.build.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
