@@ -1,7 +1,7 @@
 // Runs in the editor (src/runs/host.ts) against a stand-in for the vscode module, a stand-in hub and a kept run in a
 // scratch folder: what a run's page's messages make the host do.
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -20,17 +20,18 @@ class Panel { constructor(type, title) { this.type = type; this.title = title; t
   reveal() {} dispose() { for (const h of this.handlers) h(); } }
 const say = (m) => { said.push(m); return Promise.resolve(undefined); };
 export const window = { createWebviewPanel(type, title) { const p = new Panel(type, title); panels.push(p); return p; },
-  showInformationMessage: say, showWarningMessage: say, showErrorMessage: say };
+  showInformationMessage: say, showWarningMessage: say, showErrorMessage: say,
+  showInputBox: async () => window.goal, showQuickPick: async (items) => items.find((i) => i.label === window.pick) };
 export const Uri = { joinPath(...p) { return { fsPath: p.join("/") }; }, file(f) { return { fsPath: f }; } };
 export const ViewColumn = { Active: -1, Beside: -2 };
 export const env = { appName: "Visual Studio Code" };
-export const workspace = { workspaceFolders: [], onDidSaveTextDocument() { return { dispose() {} }; }, getConfiguration() { return { get: (k, d) => d }; } };
+export const workspace = { workspaceFolders: [], onDidSaveTextDocument() { return { dispose() {} }; }, settings: {}, getConfiguration() { return { get: (k, d) => workspace.settings[k] ?? d }; } };
 `;
 register(`data:text/javascript,${encodeURIComponent(`const STUB = ${JSON.stringify(`data:text/javascript,${encodeURIComponent(stub)}`)};
 export async function resolve(spec, ctx, next) { return spec === "vscode" ? { url: STUB, shortCircuit: true } : next(spec, ctx); }`)}`);
 
 type Panel = { webview: { h: (m: unknown) => void; sent: { type: string }[] }; dispose(): void };
-const vscode = await import("vscode") as unknown as { said: string[]; panels: Panel[]; workspace: { workspaceFolders: unknown[] } };
+const vscode = await import("vscode") as unknown as { said: string[]; panels: Panel[]; window: { goal?: string; pick?: string }; workspace: { workspaceFolders: unknown[]; settings: Record<string, string> } };
 const { Runs } = await import("../src/runs/host.ts");
 const { drafted } = await import("../src/runs/types.ts");
 type Run = import("../src/runs/types.ts").Run;
@@ -74,4 +75,24 @@ test("Run says the run's note once, as the steps start: a folder Claude Code doe
   await settle();
   assert.deepEqual(vscode.said, [`Graphene: ${note}.`]);
   runs.launcher = null;
+});
+
+test("New run… asks which model after the goal: the run keeps it and its planner is started with it; Default adds nothing, and Esc starts nothing", async () => {
+  mkdirSync(folder, { recursive: true });
+  const argv = path.join(home, "argv.json"), claude = path.join(home, "claude");
+  writeFileSync(claude, `#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(argv)}, JSON.stringify(process.argv.slice(2)));\n`, { mode: 0o755 });
+  vscode.workspace.settings["runs.claude"] = claude;
+  vscode.window.goal = "add a csv export";
+  const planner = async () => { for (let i = 0; i < 200 && !existsSync(argv); i++) await settle(); await settle(); const a = JSON.parse(readFileSync(argv, "utf8")) as string[]; rmSync(argv); return a; };
+  vscode.window.pick = "Haiku";
+  const small = await runs.newRun();
+  assert.equal((await runs.store.load(small!.id))!.model, "haiku", "kept, for its steps");
+  assert.deepEqual((await planner()).slice(0, 2), ["--model", "haiku"]);
+  vscode.window.pick = "Default";
+  assert.equal((await runs.newRun())!.model, undefined);
+  assert.ok(!(await planner()).includes("--model"));
+  const kept = (await runs.list()).length;
+  vscode.window.pick = undefined; // Esc
+  assert.equal(await runs.newRun(), undefined);
+  assert.equal((await runs.list()).length, kept);
 });

@@ -139,6 +139,8 @@ export interface Run {
   started: string;
   ended: string;
   note?: string;
+  /** The model picked in New run…, as `claude --model` takes it, for the planner and every step; absent: Default. */
+  model?: string;
   /** Claude Code had not been told to trust the folder when Run was pressed (launch.ts `trusted`): each step's
    *  terminal asks first, before any hook can say so. Absent: it had, or it could not be read. */
   untrusted?: boolean;

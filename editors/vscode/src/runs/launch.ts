@@ -98,12 +98,13 @@ export class Launcher {
   private store: Store;
   private dir: string;
   private onChange: (run: Run) => void;
-  private claude: string;
+  /** The command line a run's steps start Claude Code with, asked each time one starts. */
+  private claude: (run: Run) => string;
   private home: string;
   /** How long a started session may say nothing before its step says so. */
   silentMs = 30_000;
 
-  constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude = "command claude", home = homedir()) {
+  constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude: (run: Run) => string = () => "command claude", home = homedir()) {
     this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude; this.home = home;
     this.closing = host.onClose((t) => {
       const session = t.session || this.titles.get(t.name) || "";
@@ -200,7 +201,7 @@ export class Launcher {
     this.sessions.set(session, run.id);
     await note(events, { kind: "start", step: step.id, session, worktree, branch, ...(from ? { from } : {}) });
     const t = this.host.terminal({ name: step.title, cwd, session });
-    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, events, claude: this.claude }));
+    t.send(startLine({ session, title: step.title, settings: this.files(run).settings, promptFile, events, claude: this.claude(run) }));
     // a session with no line and no file a while after its start says so (its line notes its exit itself)
     setTimeout(() => void (async () => {
       if ((await this.events(run)).some((e) => e.hook !== undefined && e.session === session)) return;
@@ -265,7 +266,7 @@ export class Launcher {
     await note(this.files(run).events, { kind: "start", step: step.id, session: step.session, worktree: cwd, branch: step.branch, resume: true });
     open?.dispose();
     const t = this.host.terminal({ name: step.title, cwd, session: step.session });
-    t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude }));
+    t.send(resumeLine({ session: step.session, settings: this.files(run).settings, claude: this.claude(now) }));
     return this.tick(run.id);
   }
 

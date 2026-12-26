@@ -108,6 +108,9 @@ test("graphene.runs.claude: the planner's program and flags, in plan mode whatev
   assert.match(walk.bin, /claude$/);
   assert.equal(walk.line, "command claude --model haiku --permission-mode default");
   assert.equal(claudeSetting("claude").line, "command claude");
+  // a run's own model comes last, and the last --model is the one Claude Code takes
+  assert.deepEqual(claudeSetting("claude --model haiku", "opus").args, ["--model", "haiku", "--model", "opus"]);
+  assert.equal(claudeSetting("claude", "opus").line, "command claude --model opus");
   assert.deepEqual(claudeSetting("  ").args, []);
   assert.deepEqual(claudeSetting("/opt/wrap/cc --permission-mode=auto -x"), { bin: "/opt/wrap/cc", args: ["-x"], line: "/opt/wrap/cc --permission-mode=auto -x" });
 });

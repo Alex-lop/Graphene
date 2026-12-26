@@ -79,8 +79,8 @@ export function activate(context: vscode.ExtensionContext) {
     return t;
   } };
   runs.host = runHost;
-  runs.launcher = new Launcher(runHost, runs.store, runs.store.dir, (r) => runs.changedRun(r), claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude")).line);
-  // ponytail: graphene.runs.claude is read at activation for the steps (the planner reads it each time); a reload takes a new one
+  runs.launcher = new Launcher(runHost, runs.store, runs.store.dir, (r) => runs.changedRun(r),
+    (r) => claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude"), r.model).line);
   context.subscriptions.push(runs.launcher);
   void runs.restore(); // a reload mid-run brings it back
   const strict = () => (vscode.workspace.workspaceFolders ?? []).some((f) => existsSync(path.join(f.uri.fsPath, STORE)));

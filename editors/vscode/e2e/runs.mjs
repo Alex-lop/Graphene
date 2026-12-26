@@ -220,6 +220,7 @@ try {
   await input.waitFor({ timeout: 10000 });
   await input.fill(GOAL);
   await page.keyboard.press("Enter");
+  await page.locator(".quick-input-list .monaco-list-row", { hasText: "Default" }).first().click(); // its model: the setting's
   const asked = Date.now();
   const f = await until("the run's page", () => runFrame(page), 20000);
   let typing = null, keys = 0;
