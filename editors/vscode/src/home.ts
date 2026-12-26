@@ -90,11 +90,16 @@ export class HomeHost implements vscode.WebviewViewProvider {
   /** Home in a folder with no plan: its sessions, the last written first. */
   private async pushSessions(hub: Hub) {
     if (!this.views.size) return; // Home was never opened: no session is read for a list nobody sees
+    const mine = ++this.asked; // an older list that ends after a newer one is not drawn over it
     const all = await this.sessions?.runs?.list().catch(() => []) ?? [];
     const runs = all.slice(0, 6).map((r) => ({ id: r.id, goal: r.goal, note: [runLine(r), besideLine(r, all)].filter(Boolean).join(" · ") }));
     const model = { type: "sessions", folder: Boolean(hub.folder), sessions: (await hub.list()).filter((s) => !hub.theirs.has(s.id)), runs }; // a run's sessions are on its page
+    if (mine < this.told) return;
+    this.told = mine;
     for (const v of this.views) { v.badge = undefined; void v.webview.postMessage(model); }
   }
+  private asked = 0;
+  private told = 0;
 
   /** Strict mode (plan first, scopes, checks, hooks) is asked for: Home shows its Set Up in place of the folder's
    *  sessions, until it is left or the folder has a plan. */
