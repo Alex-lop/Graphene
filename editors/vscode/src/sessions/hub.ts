@@ -37,6 +37,8 @@ export class Page {
   replay: Replay | null = null;
   /** What the page was last sent: what a message from it is checked against. */
   drawn: State | null = null;
+  /** What it draws of its sessions changed: the hub tells Home and the status bar, which say what the page says. */
+  moved: () => void = () => {};
   private last = "";
   private gone = false;
 
@@ -74,10 +76,12 @@ export class Page {
     // drawn again when a file grew, and when what is said of it moved on (working to idle, with no line written)
     const key = JSON.stringify([state.sessions, state.tasks.map((t) => [t.state, t.card?.says, t.note])]);
     if (!force && !read.some(Boolean) && key === this.last) return;
+    const moved = key !== this.last && !this.replay;
     this.last = key;
     this.drawn = state;
     this.panel.title = this.replay ? "Graphene replay" : title(state);
     this.post({ type: "state", state, seen: [] });
+    if (moved) this.moved();
   }
 }
 
@@ -222,15 +226,21 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
    *  in the last half hour (past it, that rule says no session works), is read for it: as a page in front has it,
    *  else at a glance. */
   async working(): Promise<number> {
-    const now = Date.now(), shown = this.pages.filter((p) => p.panel.visible).flatMap((p) => p.follows);
+    const now = Date.now();
     let n = 0;
     for (const f of this.found.slice(0, LISTED)) {
       if (this.theirs.has(f.id) || (!this.live.has(f.id) && now - f.mtime > OUT)) continue; // a run's: counted by its steps (runs/host.ts working)
-      const drawn = shown.find((x) => x.found.file === f.file)?.model; // a page that has just opened has read nothing yet
-      const m = drawn?.last ? drawn : await this.glance(f);
+      const m = await this.modelOf(f);
       if (status(m, now, this.lives.get(m.id)) === "working") n++;
     }
     return n;
+  }
+
+  /** A session as a page in front has it, else at a glance. A page behind another tab is not read until it is shown,
+   *  and one that has just opened has read nothing yet: neither is asked. */
+  private async modelOf(f: Found): Promise<Model> {
+    const drawn = this.pages.filter((p) => p.panel.visible).flatMap((p) => p.follows).find((x) => x.found.file === f.file)?.model;
+    return drawn?.last || drawn?.touched ? drawn : this.glance(f);
   }
 
   private readonly notes = new Map<string, Note | null>(); // a session's file -> its folder's git when the session was first seen
@@ -272,8 +282,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
   async list(most = LISTED): Promise<SessionInfo[]> {
     const out: SessionInfo[] = [], newest = this.found.slice(0, most), now = Date.now();
     for (const f of newest) {
-      const drawn = this.pages.flatMap((p) => p.follows).find((x) => x.found.file === f.file)?.model;
-      const m = drawn?.last || drawn?.touched ? drawn : await this.glance(f); // a page that has just opened has read nothing yet
+      const m = await this.modelOf(f);
       out.push(info(m, status(m, now, this.lives.get(m.id)), this.live.has(m.id)));
     }
     for (const seen of [this.glanced, this.behind]) for (const file of [...seen.keys()]) if (!newest.some((f) => f.file === file)) seen.delete(file);
@@ -326,6 +335,7 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
   /** A panel as one of the pages: its sessions followed, its messages heard, forgotten when it is closed. */
   adopt(panel: vscode.WebviewPanel, sessions: Found[]): Page {
     const page = new Page(panel, this.context);
+    page.moved = () => this.changed.fire(); // it reads its files between two looks at the folder, and may be the first to know
     for (const f of sessions) { page.add(f); this.opened.add(f.file); } // a session may be on two pages (Add to page…): each keeps its own
     this.pages.push(page);
     this.tick();

@@ -282,3 +282,41 @@ test("Home and the status bar say what a page says of a session whose last reque
     h.stop();
   } finally { process.env.HOME = was; }
 });
+
+test("Home and the status bar hear a turn's end as its page does: a look at the folder that comes before the page's own read is not the last word", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  const said = (more: Record<string, unknown>) => `${JSON.stringify({ cwd: folder, sessionId: "turn", timestamp: new Date().toISOString(), ...more })}\n`;
+  const end = said({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "hello" }] } });
+  writeFileSync(file("turn"), said({ type: "user", message: { content: "say hello" } }));
+  await h.scan(); await settle();
+  const page = h.pages[0]!;
+  await page.refresh(new Map());
+  // what Home's row and the status bar show: each listens to the hub, and asks it again only then
+  let row = "", working = -1;
+  h.onDidChange(() => { void h.list().then(([s]) => { row = s!.status; }); void h.working().then((n) => { working = n; }); });
+  appendFileSync(file("turn"), end);
+  await h.scan(); await settle(); // the folder is looked at first: the page has not read the turn's end yet
+  await page.refresh(new Map()); await settle(); // and now it has
+  assert.equal(page.drawn!.sessions![0]!.status, "idle");
+  assert.deepEqual([row, working], ["idle", 0]);
+  h.stop();
+});
+
+test("Home's row of a session whose page is behind another tab is read from its file: a page not shown is not read", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  const said = (more: Record<string, unknown>) => `${JSON.stringify({ cwd: folder, sessionId: "hidden", timestamp: new Date().toISOString(), ...more })}\n`;
+  writeFileSync(file("hidden"), said({ type: "user", message: { content: "say hello" } }));
+  await h.scan(); await settle();
+  await h.pages[0]!.refresh(new Map());
+  (h.pages[0]!.panel as unknown as { visible: boolean }).visible = false; // another tab in front of it
+  appendFileSync(file("hidden"), said({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "hello" }] } }));
+  await h.scan(); await settle();
+  assert.equal((await h.list())[0]!.status, "idle");
+  h.stop();
+});
