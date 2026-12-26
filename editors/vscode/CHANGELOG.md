@@ -7,6 +7,7 @@
 - A run's steps follow a change to `graphene.runs.claude` at once; before, only the plan did until a reload.
 - Home's list and the status bar say a session is over when its page does. In 0.12.0 they could stay on **working**
   for up to two minutes after a turn ended, or while the session's page was behind another tab.
+- A file on a merged step's card opens as its diff again. Its worktree goes with the merge, and the diff was empty.
 
 ## 0.12.0 (14 December 2026)
 

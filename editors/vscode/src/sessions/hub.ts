@@ -11,6 +11,7 @@ import { column, pages, wrote } from "../open.ts";
 import type { GitFacts, SessionInfo, State } from "../state.ts";
 import { checkPage, type FromPage } from "./acts.ts";
 import { GAP, glance, isAlive, procs, readerOf, Scan, type Found, type Proc } from "./find.ts";
+import { ownerOf } from "../runs/worktree.ts";
 import { Follow } from "./follow.ts";
 import { note, show, since, unexplained, type Note } from "./git.ts";
 import { receipt } from "./receipt.ts";
@@ -378,7 +379,11 @@ export class Hub implements vscode.Disposable, vscode.WebviewPanelSerializer {
     const card = page.drawn?.tasks.find((t) => t.id === id)?.card;
     const follow = card && page.follows.find((f) => f.model.id === card.session);
     if (!follow || !file) return;
-    const abs = path.resolve(follow.model.cwd, file), was = this.notes.get(follow.found.file) ?? await note(follow.model.cwd);
+    const cwd = follow.model.cwd, noted = this.notes.get(follow.found.file) ?? await note(cwd);
+    // a merged step's worktree is gone, its work in the folder it was made for: the file there, since the same commit
+    const here = path.resolve(cwd, file), inside = here.startsWith(cwd + path.sep);
+    const owner = inside ? await stat(cwd).then(() => "", () => ownerOf(cwd)) : "";
+    const abs = owner ? path.join(owner, path.relative(cwd, here)) : here, was = noted && owner ? { ...noted, top: owner } : noted;
     const there = await stat(abs).then(() => true, () => false);
     if (!was) {
       if (there) return void vscode.window.showTextDocument(vscode.Uri.file(abs), { preview: true });
