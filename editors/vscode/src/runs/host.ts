@@ -87,11 +87,12 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   async newRun(goal?: string): Promise<Run | undefined> {
     const folder = this.folder;
     if (!folder) return void vscode.window.showInformationMessage("Open a folder first: a run plans its work in the folder you open.");
-    goal ??= await vscode.window.showInputBox({ title: "New run", prompt: "The goal: Claude Code plans it into steps here, and nothing starts until you press Run.",
-                                                placeHolder: "Add a CSV export to the report, with tests", ignoreFocusOut: true });
+    const ask = (value = "") => vscode.window.showInputBox({ title: "New run", prompt: "The goal: Claude Code plans it into steps here, and nothing starts until you press Run.",
+                                                             placeHolder: "Add a CSV export to the report, with tests", value, ignoreFocusOut: true });
+    goal ??= await ask();
+    let model: string | undefined;
+    while (goal?.trim() && (model = await this.pickModel()) === undefined) goal = await ask(goal); // Esc: back to the goal, as it was typed
     if (!goal?.trim()) return undefined;
-    const model = await this.pickModel();
-    if (model === undefined) return undefined; // Esc: nothing starts
     const at = now();
     const run: Run = { schema: 1, id: `r${Date.now().toString(36)}${randomUUID().slice(0, 4)}`, goal: goal.trim(), folder, created: at, stage: "plan",
                        planner: { session: randomUUID(), started: at, ended: "", error: "" }, stopAfterPlan: true, steps: [], check: null,
@@ -105,7 +106,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   /** The model of a new run, by the names Claude Code takes for the latest of each; "" for Default, which is first,
    *  so Enter goes by the person's own settings as before. */
   private async pickModel(): Promise<string | undefined> {
-    const own = vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude");
+    const own = vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude").trim() || "claude";
     const pick = await vscode.window.showQuickPick([
       { label: "Default", description: own === "claude" ? "the model your Claude Code uses" : `as graphene.runs.claude says: ${own}`, model: "" },
       ...["Opus", "Sonnet", "Haiku"].map((label) => ({ label, description: `claude --model ${label.toLowerCase()}`, model: label.toLowerCase() })),

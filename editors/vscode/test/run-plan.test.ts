@@ -111,6 +111,10 @@ test("graphene.runs.claude: the planner's program and flags, in plan mode whatev
   // a run's own model comes last, and the last --model is the one Claude Code takes
   assert.deepEqual(claudeSetting("claude --model haiku", "opus").args, ["--model", "haiku", "--model", "opus"]);
   assert.equal(claudeSetting("claude", "opus").line, "command claude --model opus");
+  for (const empty of ["", "  ", "command"]) { // the setting's box cleared: still claude, with the run's model
+    assert.match(claudeSetting(empty, "opus").bin, /claude$/);
+    assert.deepEqual([claudeSetting(empty, "opus").args, claudeSetting(empty, "opus").line], [["--model", "opus"], "command claude --model opus"]);
+  }
   assert.deepEqual(claudeSetting("  ").args, []);
   assert.deepEqual(claudeSetting("/opt/wrap/cc --permission-mode=auto -x"), { bin: "/opt/wrap/cc", args: ["-x"], line: "/opt/wrap/cc --permission-mode=auto -x" });
 });

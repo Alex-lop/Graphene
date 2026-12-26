@@ -21,7 +21,7 @@ class Panel { constructor(type, title) { this.type = type; this.title = title; t
 const say = (m) => { said.push(m); return Promise.resolve(undefined); };
 export const window = { createWebviewPanel(type, title) { const p = new Panel(type, title); panels.push(p); return p; },
   showInformationMessage: say, showWarningMessage: say, showErrorMessage: say,
-  showInputBox: async () => window.goal, showQuickPick: async (items) => items.find((i) => i.label === window.pick) };
+  showInputBox: async (o) => { window.boxes.push(o.value ?? ""); return window.goals.shift(); }, boxes: [], goals: [], showQuickPick: async (items) => items.find((i) => i.label === window.pick) };
 export const Uri = { joinPath(...p) { return { fsPath: p.join("/") }; }, file(f) { return { fsPath: f }; } };
 export const ViewColumn = { Active: -1, Beside: -2 };
 export const env = { appName: "Visual Studio Code" };
@@ -31,7 +31,7 @@ register(`data:text/javascript,${encodeURIComponent(`const STUB = ${JSON.stringi
 export async function resolve(spec, ctx, next) { return spec === "vscode" ? { url: STUB, shortCircuit: true } : next(spec, ctx); }`)}`);
 
 type Panel = { webview: { h: (m: unknown) => void; sent: { type: string }[] }; dispose(): void };
-const vscode = await import("vscode") as unknown as { said: string[]; panels: Panel[]; window: { goal?: string; pick?: string }; workspace: { workspaceFolders: unknown[]; settings: Record<string, string> } };
+const vscode = await import("vscode") as unknown as { said: string[]; panels: Panel[]; window: { boxes: string[]; goals: string[]; pick?: string }; workspace: { workspaceFolders: unknown[]; settings: Record<string, string> } };
 const { Runs } = await import("../src/runs/host.ts");
 const { drafted } = await import("../src/runs/types.ts");
 type Run = import("../src/runs/types.ts").Run;
@@ -77,12 +77,12 @@ test("Run says the run's note once, as the steps start: a folder Claude Code doe
   runs.launcher = null;
 });
 
-test("New run… asks which model after the goal: the run keeps it and its planner is started with it; Default adds nothing, and Esc starts nothing", async () => {
+test("New run… asks which model after the goal: the run keeps it and its planner is started with it; Default adds nothing, and Esc goes back to the goal as it was typed", async () => {
   mkdirSync(folder, { recursive: true });
   const argv = path.join(home, "argv.json"), claude = path.join(home, "claude");
   writeFileSync(claude, `#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(argv)}, JSON.stringify(process.argv.slice(2)));\n`, { mode: 0o755 });
   vscode.workspace.settings["runs.claude"] = claude;
-  vscode.window.goal = "add a csv export";
+  vscode.window.goals = ["add a csv export", "add a csv export", "add a csv exprot"];
   const planner = async () => { for (let i = 0; i < 200 && !existsSync(argv); i++) await settle(); await settle(); const a = JSON.parse(readFileSync(argv, "utf8")) as string[]; rmSync(argv); return a; };
   vscode.window.pick = "Haiku";
   const small = await runs.newRun();
@@ -92,7 +92,9 @@ test("New run… asks which model after the goal: the run keeps it and its plann
   assert.equal((await runs.newRun())!.model, undefined);
   assert.ok(!(await planner()).includes("--model"));
   const kept = (await runs.list()).length;
-  vscode.window.pick = undefined; // Esc
+  vscode.window.pick = undefined; // Esc on the model, then on the goal's box
+  vscode.window.boxes.length = 0;
   assert.equal(await runs.newRun(), undefined);
+  assert.deepEqual(vscode.window.boxes, ["", "add a csv exprot"], "the goal's box again, with what was typed");
   assert.equal((await runs.list()).length, kept);
 });

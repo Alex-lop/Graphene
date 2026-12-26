@@ -30,9 +30,9 @@ export function whereClaude(env: NodeJS.ProcessEnv = process.env, home = os.home
  *  `claude` so a shell function of that name is passed over. `model`: a run's own, put last: Claude Code takes the
  *  last --model it is given (2.1.358), so it wins over the setting's. */
 export function claudeSetting(line: string, model?: string): { bin: string; args: string[]; line: string } {
-  const words = [...line.trim().split(/\s+/).filter(Boolean), ...(model ? ["--model", model] : [])];
+  const words = line.trim().split(/\s+/).filter(Boolean);
   if (words[0] === "command") words.shift();
-  const [bin = "claude", ...rest] = words, args: string[] = [];
+  const [bin = "claude", ...own] = words, rest = [...own, ...(model ? ["--model", model] : [])], args: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === "--permission-mode") i++;
     else if (!rest[i]!.startsWith("--permission-mode=")) args.push(rest[i]!);
