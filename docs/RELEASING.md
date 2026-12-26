@@ -2,35 +2,34 @@
 
 Two things are published from here, each with a version of its own: the CLI (`graphene-map` on PyPI), by a tag; and
 the VS Code extension (a `.vsix` on a GitHub release, then the Marketplace and Open VSX). They no longer move
-together: the CLI is at 0.10.0 and the extension at 0.12.0. Nothing in this repository tags or releases by itself;
+together: the CLI is at 0.10.0 and the extension at 0.12.1. Nothing in this repository tags or releases by itself;
 each step below is yours.
 
-## Next: the extension 0.12.0, alone
+## Next: the extension 0.12.1, alone
 
-The CLI does not move. In order, one line each:
+The CLI does not move. Do steps 2 to 4 in one sitting: once the pull request is merged, `main`'s README links a file
+that is not there (404) until the release is made.
 
-1. On the branch, before you merge: date the 0.12.0 headings in `CHANGELOG.md` and `editors/vscode/CHANGELOG.md`.
+1. On the branch, before you merge: the 0.12.1 headings in `CHANGELOG.md` and `editors/vscode/CHANGELOG.md` carry the
+   day you release it.
 2. Merge the pull request once its checks are green, then bring `main` home: `git switch main && git pull`.
-3. Check the secrets are there (`gh secret list` shows `VSCE_PAT` and `OVSX_PAT`); if not, do "First time only"
-   under the extension, below, first.
-4. Build the file the README downloads:
+3. Build the file the README downloads:
 
    ```sh
    (cd editors/vscode && npm ci && npm run package)
    ```
 
-5. Make the release it lives on. Publishing it starts `publish-vscode.yml`, which checks the tag against
-   `package.json` and publishes to the Marketplace and Open VSX:
+4. Make the release it lives on:
 
    ```sh
-   gh release create v0.12.0 --target main --title "Graphene for VS Code 0.12.0" --notes "The extension's changelog: editors/vscode/CHANGELOG.md" editors/vscode/graphene-0.12.0.vsix
+   gh release create v0.12.1 --target main --title "Graphene for VS Code 0.12.1" --notes "The extension's changelog: editors/vscode/CHANGELOG.md" editors/vscode/graphene-0.12.1.vsix
    ```
 
-6. Watch it: `gh run watch`.
-7. The new tag can also start `release.yml`, the CLI's, which would build 0.10.0 again: cancel it before its
-   upload, `gh run list --workflow release.yml -L 1` then `gh run cancel <id>`. Left alone, PyPI refuses a version
-   it has and the run goes red; nothing changes there.
-8. Look at both pages once (below), and try the README's two install lines in a throwaway editor.
+5. Publishing it starts two workflows: `gh run list -L 3`. `publish-vscode.yml` checks the tag against `package.json`
+   and publishes to each store whose secret is set (`gh secret list`); one with none is skipped, with a notice.
+   `release.yml`, the CLI's, runs the suite and uploads nothing: the tag is not the CLI's version.
+6. Try the README's two install lines in a throwaway editor, and look at both store pages (below) if you published
+   there.
 
 ## The CLI, every release
 
@@ -84,7 +83,7 @@ The CLI does not move. In order, one line each:
 ### Every release
 
 1. Bump it on its own, to the version you release, in `editors/vscode/package.json` and its lock file in one go
-   (the `package` script names its `.vsix` after that version). 0.12.0 is there already: start at step 2.
+   (the `package` script names its `.vsix` after that version). 0.12.1 is there already: start at step 2.
 
    ```sh
    (cd editors/vscode && npm version <version> --no-git-tag-version)
@@ -123,11 +122,17 @@ extension's id becomes `alexlop.graphene-vscode`; the README's links above chang
 1. Sign in at <https://marketplace.visualstudio.com/manage> with a Microsoft account (a personal one is fine).
    Create a publisher: ID `alex-lop`, display name `Alex Lopez`. The ID is the part of the extension's id before
    the dot, and it cannot change later.
+   With the publisher made, you can upload the `.vsix` by hand on that page (**New extension**), and need no token.
+   **A token made as below stops working on 27 January 2027**, when Azure DevOps retires every token for all
+   organizations. After that, publishing from the workflow takes trusted publishing: a policy on the publisher's page
+   and `vsce publish --oidc`, which needs vsce 4.0.0 (`publish-vscode.yml` pins 3.9.2).
+   ([Microsoft's notice](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops),
+   [VS Code's page](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).)
 2. The token comes from Azure DevOps, not the Marketplace. Go to <https://dev.azure.com> with the same account;
    if it asks you to create an organization, create one with any name (the token is not tied to it).
    Then the user menu at the top right, **Personal access tokens**, **New Token**:
    - Name: `vsce`; Organization: **All accessible organizations** (a token for one organization is refused by
-     the Marketplace); Expiration: custom, up to a year.
+     the Marketplace); Expiration: custom, 27 January 2027 at most.
    - Scopes: **Custom defined**, click **Show all scopes**, under **Marketplace** tick **Manage** only.
    Copy the token: it is shown once.
 3. Check it before you store it, from `editors/vscode`:
@@ -164,8 +169,7 @@ gh secret set OVSX_PAT   # paste the Open VSX token
 ```
 
 The workflow reads them as `secrets.VSCE_PAT` and `secrets.OVSX_PAT`. Tokens expire: the Azure one on the date
-you chose, so the run's first error a year from now is "401" from the Marketplace, and the fix is a new token
-and `gh secret set` again.
+you chose, 27 January 2027 at the latest, and the Marketplace then answers "401" (above: what replaces it).
 
 ## First time only
 
