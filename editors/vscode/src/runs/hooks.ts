@@ -42,6 +42,7 @@ export type Own =
   | { kind: "merged"; step: string; ok: boolean; line: string; tip?: string; left?: string } // left: what git would not remove
   | { kind: "goal"; ok: boolean | null; line: string }
   | { kind: "exited"; session: string } // its command ended in its terminal (its start line noted it, or the editor's shell integration saw it)
+  | { kind: "record"; session: string; waiting: boolean } // Claude Code's own record of the session turned to waiting on the person, or off it (schedule.ts `recorded`)
   | { kind: "silent"; session: string }; // a while after its start, no line from it and no file of it
 
 /** One line of the file: what a session said through a hook, or what Graphene noted. */

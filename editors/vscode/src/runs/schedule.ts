@@ -73,6 +73,9 @@ export function fold(run: Run, events: Ev[]): Run {
       case "exited":
         if (s && s.session === e.session && !OVER.has(s.state) && !turnEnded.has(e.session)) end(s, "stopped", e.at, run.untrusted && !said.has(e.session) ? EXITED_AT_TRUST : EXITED);
         break;
+      case "record": // the prompt answered (its command may run for minutes before a hook says so), or another behind it
+        if (s && s.session === e.session && s.checked !== "running" && (s.state === "working" || s.state === "needs you")) s.state = e.waiting ? "needs you" : "working";
+        break;
       case "silent": if (s && s.session === e.session) silent.add(e.session); break;
       case "check":
         if (s && s.session === e.session && !OVER.has(s.state)) {
@@ -110,6 +113,22 @@ export function fold(run: Run, events: Ev[]): Run {
   const going = out.steps.some((s) => s.state === "working" || s.state === "needs you" || s.state === "failed" || s.state === "stopped");
   out.stage = going || next(out).length ? "run" : "review";
   out.ended = out.stage === "review" ? last || run.ended : "";
+  return out;
+}
+
+/** What Claude Code's records of its running sessions say that the hooks have not: no hook comes when a permission
+ *  prompt is answered, only once the command it let run has ended. A record counts once it is newer than the session's
+ *  last line; a hook's time is to the second, so a second newer. A Notification only says a prompt again. */
+export function recorded(run: Run, events: Ev[], records: ReadonlyMap<string, { status: string; updated: number }>): { at: string; session: string; waiting: boolean }[] {
+  const out: { at: string; session: string; waiting: boolean }[] = [];
+  for (const s of run.steps) {
+    const r = s.session ? records.get(s.session) : undefined;
+    const waiting = r?.status === "waiting" && s.state === "working" && s.checked !== "running";
+    if (!r || !(waiting || (r.status === "busy" && s.state === "needs you"))) continue;
+    const last = events.filter((e) => "session" in e && e.session === s.session && e.hook !== "Notification").at(-1);
+    if (last && last.hook !== undefined ? r.updated >= Date.parse(last.at) + 1000 : last?.kind === "record" && r.updated > Date.parse(last.at))
+      out.push({ at: new Date(r.updated).toISOString(), session: s.session, waiting });
+  }
   return out;
 }
 

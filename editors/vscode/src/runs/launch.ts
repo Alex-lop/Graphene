@@ -9,10 +9,10 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { encoded } from "../sessions/find.ts";
+import { encoded, procs } from "../sessions/find.ts";
 import { note, parseEvents, quote, writeSettings, type Ev, type Own } from "./hooks.ts";
 import { diffOf, mergeBranch, runCheck, withMissing, type StepDiff } from "./merge.ts";
-import { fold, lastWords, next, promptOf, toCheck } from "./schedule.ts";
+import { fold, lastWords, next, promptOf, recorded, toCheck, workingSteps } from "./schedule.ts";
 import type { Run, Step, Store } from "./types.ts";
 import { baseOf, branchOf, git, removeWorktree, uncommitted, worktreeFor } from "./worktree.ts";
 
@@ -91,6 +91,7 @@ export class Launcher {
   private titles = new Map<string, string>(); // a step's title → its session, for a terminal that lost its id in a reload
   private checking = new Set<string>();
   private queue = new Map<string, Promise<unknown>>();
+  private looking = new Map<string, NodeJS.Timeout>(); // run → its next look at Claude Code's records
   private closing: { dispose(): void };
   private exiting: { dispose(): void } | undefined;
 
@@ -103,6 +104,8 @@ export class Launcher {
   private home: string;
   /** How long a started session may say nothing before its step says so. */
   silentMs = 30_000;
+  /** How often Claude Code's own records are looked at while a step is at work. */
+  lookMs = 1000;
 
   constructor(host: Host, store: Store, dir: string, onChange: (run: Run) => void, claude: (run: Run) => string = () => "command claude", home = homedir()) {
     this.host = host; this.store = store; this.dir = dir; this.onChange = onChange; this.claude = claude; this.home = home;
@@ -174,7 +177,21 @@ export class Launcher {
     }
     await this.store.save(run);
     this.onChange(run);
+    this.look(run);
     return run;
+  }
+
+  /** While a step is at work, whether its prompt was answered, or another waits: the run is folded again only when a
+   *  record says what no hook has (`recorded`). */
+  private look(run: Run): void {
+    if (this.looking.has(run.id) || !workingSteps(run)) return;
+    this.looking.set(run.id, setTimeout(async () => {
+      const news = recorded(run, await this.events(run), await procs(join(this.home, ".claude")));
+      if (!this.looking.delete(run.id)) return; // disposed meanwhile
+      for (const { at, ...n } of news) await note(this.files(run).events, { kind: "record", ...n }, at);
+      const now = news.length ? await this.tick(run.id) : await this.store.load(run.id);
+      if (now) this.look(now);
+    }, this.lookMs).unref());
   }
 
   private async add(id: string, own: Own): Promise<Run> {
@@ -319,6 +336,8 @@ export class Launcher {
   dispose(): void {
     this.closing.dispose();
     this.exiting?.dispose();
+    for (const t of this.looking.values()) clearTimeout(t);
+    this.looking.clear();
     for (const w of this.watching.values()) w.dispose();
     this.watching.clear();
   }
