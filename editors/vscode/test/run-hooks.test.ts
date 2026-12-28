@@ -1,6 +1,6 @@
 // The hooks a session Graphene starts is given, and the file of lines they and Graphene write (src/runs/hooks.ts).
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,6 +38,18 @@ test("a Stop line cut short keeps as much of its last words as the cut kept, for
   const [e] = parseEvents(readFileSync(file, "utf8")) as any[];
   assert.deepEqual([e.hook, e.session], ["Stop", "s-3"]);
   assert.ok(e.last.length > 3000 && words.startsWith(e.last), `kept ${e.last.length}`);
+});
+
+test("hooks that write at the same moment never write into each other's lines: every event is there", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "gr-hooks-")), "events.jsonl"), n = 60;
+  await Promise.all(Array.from({ length: n }, (_, i) => new Promise((done) => {
+    const p = spawn("sh", ["-c", hookOf(file)], { stdio: ["pipe", "ignore", "ignore"] });
+    p.on("close", done);
+    p.stdin.end(JSON.stringify({ session_id: `s-${i}`, hook_event_name: "Stop", last_assistant_message: "y".repeat(3500) }));
+  })));
+  const text = readFileSync(file, "utf8");
+  assert.equal(text.split("\n").filter((l) => l && !l.startsWith('{"at":')).length, 0, "no line begins in the middle of another");
+  assert.deepEqual(parseEvents(text).map((e: any) => `${e.session} ${e.last.length}`).sort(), Array.from({ length: n }, (_, i) => `s-${i} 3500`).sort());
 });
 
 test("a hook that cannot write still exits 0, so it never stops the session", () => {

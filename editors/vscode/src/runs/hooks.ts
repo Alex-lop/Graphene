@@ -21,10 +21,12 @@ export const KEPT_BYTES = 4000;
 
 /** The settings a session Graphene starts is given: one hook an event, each appending a line to `file`. `busy` before
  *  the cut: whether an agent is still at work in the background (a Stop's `background_tasks` comes after its last
- *  words, which a cut can take; a quote inside a JSON string is escaped, so the pattern is only ever a field). */
+ *  words, which a cut can take; a quote inside a JSON string is escaped, so the pattern is only ever a field). `dd`
+ *  writes the line whole, in one write: macOS's sh prints in pieces of 1024 bytes, and two hooks at the same moment
+ *  wrote into each other's lines, one of them lost. */
 export function hookSettings(file: string): { hooks: Record<string, unknown> } {
   const command = `in=$(cat); case "$in" in *'"status":"running"'*) b=true;; *) b=false;; esac; ` +
-    `{ printf '{"at":"%s","busy":%s,"e":%.${KEPT_BYTES}s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$b" "$in"; } 2>/dev/null >> ${quote(file)}; exit 0`;
+    `{ printf '{"at":"%s","busy":%s,"e":%.${KEPT_BYTES}s}\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$b" "$in" | dd obs=65536; } 2>/dev/null >> ${quote(file)}; exit 0`;
   return { hooks: Object.fromEntries(EVENTS.map((e) => [e, [{ matcher: "", hooks: [{ type: "command", command, timeout: 5 }] }]])) };
 }
 
