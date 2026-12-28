@@ -1,6 +1,10 @@
 """What PyPI shows a stranger, and the command `uvx graphene-map` finds."""
 
+import json
+import os
 import re
+import subprocess
+import textwrap
 import tomllib
 from pathlib import Path
 
@@ -46,3 +50,27 @@ def test_the_release_runs_the_published_version_as_a_stranger():
     assert "graphene demo --cheat" in after and "uvx --isolated" in after
     assert all(f"{name}=$(mktemp -d)" in after for name in ("HOME", "UV_TOOL_DIR", "UV_CACHE_DIR"))
     assert re.search(r"for \w+ in .*; do", after)  # a retry: PyPI's index can lag the upload
+
+
+def test_a_tag_of_the_extensions_own_publishes_no_cli_and_one_that_names_neither_version_stops(tmp_path):
+    """v0.12.0 was the extension's tag, with the CLI at 0.10.0: the release uploaded 0.10.0 again, PyPI
+    refused it and the run went red with nothing wrong. The step is run here as the workflow has it."""
+    step = RELEASE.split("name: Whose version the tag names\n        run: |\n", 1)[1]
+    step = step.split("\n      - ", 1)[0]
+    extension = json.loads((ROOT / "editors/vscode/package.json").read_text())["version"]
+
+    def tagged(name):
+        out = tmp_path / name
+        out.touch()
+        env = os.environ | {"GITHUB_REF_NAME": name, "GITHUB_OUTPUT": str(out)}
+        ran = subprocess.run(["bash", "-e", "-c", textwrap.dedent(step)], cwd=ROOT, env=env,
+                             capture_output=True, text=True)
+        return ran.returncode, out.read_text(), ran.stdout
+
+    assert tagged(f"v{PROJECT['version']}")[:2] == (0, "publish=yes\n")
+    code, out, said = tagged(f"v{extension}")
+    assert (code, out) == (0, "") and "nothing to publish" in said
+    assert tagged("v99.0.0")[:2] == (1, "")
+    publish = RELEASE.split("\n  publish:\n", 1)[1]
+    assert "if: needs.build.outputs.publish == 'yes'" in publish
+    assert "publish: ${{ steps.tag.outputs.publish }}" in RELEASE and "- id: tag\n" in RELEASE

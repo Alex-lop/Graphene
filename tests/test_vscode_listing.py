@@ -2,8 +2,13 @@
 that send Alex and a stranger to the right place. Read from the files, as test_packaging.py reads release.yml.
 """
 
+import os
 import re
+import subprocess
+import textwrap
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).parent.parent
 PUBLISH = (ROOT / ".github/workflows/publish-vscode.yml").read_text()
@@ -27,6 +32,26 @@ def test_each_registry_publishes_in_a_job_of_its_own_so_one_refusal_can_be_rerun
     assert "vsce@" in marketplace and "publish --packagePath" in marketplace and "ovsx" not in marketplace
     assert "ovsx@" in open_vsx and "publish graphene-" in open_vsx and "vsce" not in open_vsx
     assert "npm run package" in job(PUBLISH, "build") and "publish" not in job(PUBLISH, "build")
+
+
+@pytest.mark.parametrize(("registry", "secret"), [("marketplace", "VSCE_PAT"), ("open-vsx", "OVSX_PAT")])
+def test_a_registry_with_no_token_is_skipped_and_one_with_a_token_is_published_to(registry, secret, tmp_path):
+    """The v0.12.0 release turned both jobs red on an empty token: no account had been made yet, and nothing
+    was wrong. Each job's command is run here with a stand-in npx that says what it was asked."""
+    script = textwrap.dedent(job(PUBLISH, registry).split("run: |\n", 1)[1])
+    npx = tmp_path / "npx"
+    npx.write_text('#!/bin/sh\necho "npx $*"\nexit 3\n')
+    npx.chmod(0o755)
+
+    def ran(token):
+        env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", secret: token}
+        return subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env,
+                              capture_output=True, text=True)
+
+    without, with_token = ran(""), ran("a-token")
+    assert without.returncode == 0
+    assert "::notice::" in without.stdout and "npx" not in without.stdout
+    assert with_token.returncode == 3 and " publish " in with_token.stdout  # its refusal is still red
 
 
 def test_the_end_to_end_job_stays_off_the_release_path_until_it_has_gone_green_and_cannot_hang_it():

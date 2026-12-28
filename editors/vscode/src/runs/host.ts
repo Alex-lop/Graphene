@@ -83,21 +83,35 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   /** The folder's runs, newest first. */
   async list(): Promise<Run[]> { return (await this.store.list()).filter((r) => !this.folder || r.folder === this.folder); }
 
-  /** New run…: one box for the goal. The run is kept at once, its page opens, and the planner starts. */
+  /** New run…: one box for the goal, then its model. The run is kept at once, its page opens, and the planner starts. */
   async newRun(goal?: string): Promise<Run | undefined> {
     const folder = this.folder;
     if (!folder) return void vscode.window.showInformationMessage("Open a folder first: a run plans its work in the folder you open.");
-    goal ??= await vscode.window.showInputBox({ title: "New run", prompt: "The goal: Claude Code plans it into steps here, and nothing starts until you press Run.",
-                                                placeHolder: "Add a CSV export to the report, with tests", ignoreFocusOut: true });
+    const ask = (value = "") => vscode.window.showInputBox({ title: "New run", prompt: "The goal: Claude Code plans it into steps here, and nothing starts until you press Run.",
+                                                             placeHolder: "Add a CSV export to the report, with tests", value, ignoreFocusOut: true });
+    goal ??= await ask();
+    let model: string | undefined;
+    while (goal?.trim() && (model = await this.pickModel()) === undefined) goal = await ask(goal); // Esc: back to the goal, as it was typed
     if (!goal?.trim()) return undefined;
     const at = now();
     const run: Run = { schema: 1, id: `r${Date.now().toString(36)}${randomUUID().slice(0, 4)}`, goal: goal.trim(), folder, created: at, stage: "plan",
                        planner: { session: randomUUID(), started: at, ended: "", error: "" }, stopAfterPlan: true, steps: [], check: null,
-                       checked: "", checkLine: "", base: await branchOf(folder), started: "", ended: "" };
+                       checked: "", checkLine: "", base: await branchOf(folder), started: "", ended: "", ...(model ? { model } : {}) };
     await this.save(run);
     await this.show(run.id);
     this.plan(run);
     return run;
+  }
+
+  /** The model of a new run, by the names Claude Code takes for the latest of each; "" for Default, which is first,
+   *  so Enter goes by the person's own settings as before. */
+  private async pickModel(): Promise<string | undefined> {
+    const own = vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude").trim() || "claude";
+    const pick = await vscode.window.showQuickPick([
+      { label: "Default", description: own === "claude" ? "the model your Claude Code uses" : `as graphene.runs.claude says: ${own}`, model: "" },
+      ...["Opus", "Sonnet", "Haiku"].map((label) => ({ label, description: `claude --model ${label.toLowerCase()}`, model: label.toLowerCase() })),
+    ], { title: "New run: the model", placeHolder: "The model that plans the goal and works every step", ignoreFocusOut: true });
+    return pick?.model;
   }
 
   /** A run kept, and drawn again where its page is open. For the launcher too. */
@@ -164,7 +178,7 @@ export class Runs implements vscode.Disposable, vscode.WebviewPanelSerializer {
   private plan(run: Run) {
     const session = run.planner.session;
     this.hub.theirs.add(session);
-    const c = claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude"));
+    const c = claudeSetting(vscode.workspace.getConfiguration("graphene").get<string>("runs.claude", "claude"), run.model);
     const p = startPlanner(run.folder, run.goal, session, c.bin, c.args);
     this.planning.set(run.id, p);
     void p.done.then(async (r) => {

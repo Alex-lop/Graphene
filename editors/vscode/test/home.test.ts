@@ -397,3 +397,20 @@ test("New run… and a run Home lists: any folder, and a run's id, never a path"
   assert.equal(checkHome({ type: "act", act: "showRun", arg: "../x" }, null), null);
   assert.equal(checkHome({ type: "act", act: "showRun" }, null), null);
 });
+
+test("Home's list of sessions is the newest asked for: an older one that ends later is not drawn over it", async () => {
+  const stub = "export const commands = { registerCommand() { return { dispose() {} }; } }; export const env = { appName: 'Code' };";
+  const hook = `export async function resolve(s, c, n) { return s === "vscode" ? { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(stub)}`)}, shortCircuit: true } : n(s, c); }`;
+  register(`data:text/javascript,${encodeURIComponent(hook)}`);
+  const { HomeHost } = await import("../src/home.ts");
+  const never = () => ({ dispose() {} }), ends: ((rows: object[]) => void)[] = [];
+  const hub = { onDidChange: never, folder: "/work/app", theirs: new Set(), list: () => new Promise((r) => { ends.push(r); }) };
+  const host = new HomeHost({ subscriptions: [] } as never, { onDidChange: never, onDidSee: never } as never, () => {}, { hub, on: () => true } as never) as unknown as { views: Set<unknown>; push(): void };
+  const drawn: string[] = [];
+  host.views.add({ webview: { postMessage: (m: { sessions: { status: string }[] }) => { drawn.push(m.sessions[0]!.status); } } });
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  host.push(); host.push(); await settle();
+  ends[1]!([{ id: "s", status: "idle" }]); await settle();
+  ends[0]!([{ id: "s", status: "working" }]); await settle();
+  assert.deepEqual(drawn, ["idle"]);
+});

@@ -27,15 +27,14 @@ Nothing refuses, delays or holds your agent.
 
 ## Install
 
-From [the release](https://github.com/Alex-lop/Graphene/releases/latest), 0.12.0 (it is not on the Marketplace or
-Open VSX yet):
+From [the release](https://github.com/Alex-lop/Graphene/releases/latest), 0.12.1:
 
 ```sh
-curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.12.0/graphene-0.12.0.vsix
-code --install-extension graphene-0.12.0.vsix
+curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.12.1/graphene-0.12.1.vsix
+code --install-extension graphene-0.12.1.vsix
 ```
 
-In Cursor: `cursor --install-extension graphene-0.12.0.vsix`. No `code` or `cursor` on your PATH? Extensions → ⋯ →
+In Cursor: `cursor --install-extension graphene-0.12.1.vsix`. No `code` or `cursor` on your PATH? Extensions → ⋯ →
 **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode` (Node 22+). Nothing
 else to install.
 
@@ -43,8 +42,8 @@ else to install.
 
 1. **New run.** Click the Graphene icon in the activity bar for **Home** (in Cursor, whose agent layout hides the
    bar, **View: Show Graphene** in the palette), choose **New run…** (**Graphene: New Run…** in the palette), and
-   type a goal. Claude Code plans it in the open folder with nothing installed (`graphene.runs.claude` names another
-   command than `claude`), and the plan draws drafted, kept in the extension's own storage, never in your
+   type a goal, then pick its model: **Default** is your Claude Code's own. Claude Code plans it in the open folder
+   with nothing installed (`graphene.runs.claude` names another command than `claude`), and the plan draws drafted, kept in the extension's own storage, never in your
    repository. Rename a step, change its prompt, drop one, add one, link two, answer a question, or **Edit as
    text**; nothing starts until **Run**.
 2. **Run.** Each ready step starts as a Claude Code session in one of the editor's terminals, in your own permission
@@ -169,7 +168,7 @@ Home, on the graph, or in a diff's title (**Keep This Attempt**, **Approve**).
 | `graphene.path` | `graphene` | the command: a name on PATH or an absolute path, from your own settings only |
 | `graphene.pollMs` | `1500` | how often the plan is read again when the CLI has no `--watch` stream |
 | `graphene.advanced` | off | every command in the palette, and the Needs You, Agents, Plan and Rounds views |
-| `graphene.runs.claude` | `claude` | the command a run starts Claude Code with, its flags passed on (`claude --model sonnet`) or a wrapper of yours; from your own settings only |
+| `graphene.runs.claude` | `claude` | the command a run starts Claude Code with, its flags passed on (`claude --model sonnet`) or a wrapper of yours; a model picked in **New run…** wins over one named here; from your own settings only |
 | `graphene.graph.openOnStart` | on | a page opens by itself when a session begins (in strict mode, when work starts), beside your file and without the keyboard; off, only **Open the Graph** opens it |
 
 ## Trust and privacy

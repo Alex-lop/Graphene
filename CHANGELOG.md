@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased: the extension, 0.12.0
+## The extension, 0.12.1 (26 December 2026)
+
+New run… asks which model to use, and Home and the status bar no longer say **working** after a session's turn has
+ended. The CLI is unchanged at 0.10.0. A release of the extension alone no longer turns the release workflows red: the
+CLI is uploaded to PyPI only on a tag that names its version, and a store with no token set is skipped.
+[The extension's changelog](editors/vscode/CHANGELOG.md) has each change.
+
+## The extension, 0.12.0 (14 December 2026)
 
 Runs, and agents you can see into (28 and 29 November 2026). **New run…** takes a goal, Claude Code plans it in the
 open folder, and the page draws the plan as a graph to edit; **Run** starts each step as a Claude Code session in

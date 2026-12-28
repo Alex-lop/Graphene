@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
+import { execFileSync } from "node:child_process";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, test } from "node:test";
@@ -21,10 +22,13 @@ export class Panel { constructor(type, title, show) { this.type = type; this.tit
 export class TabInputWebview { constructor(viewType) { this.viewType = viewType; } }
 export const tabs = { front: undefined, active: 1, all: [] };
 export const window = { createWebviewPanel(type, title, show) { const p = new Panel(type, title, show); panels.push(p); return p; },
-  showInformationMessage() { return Promise.resolve(undefined); }, showErrorMessage() { return Promise.resolve(undefined); }, terminals: [],
+  showTextDocument: async (u) => { did.push(["open", u]); }, showInformationMessage() { return Promise.resolve(undefined); }, showErrorMessage() { return Promise.resolve(undefined); }, terminals: [],
   createTerminal(o) { const t = { ...o, typed: [], show() {}, sendText(s) { t.typed.push(s); } }; window.terminals.push(t); return t; },
   tabGroups: { get activeTabGroup() { return { activeTab: tabs.front, viewColumn: tabs.active }; }, get all() { return [{ tabs: tabs.all }]; } } };
-export const Uri = { joinPath(...p) { return { fsPath: p.join("/") }; } };
+const uri = (o) => ({ ...o, with: (c) => uri({ ...o, ...c }) });
+export const Uri = { joinPath(...p) { return { fsPath: p.join("/") }; }, file: (f) => uri({ scheme: "file", fsPath: f, query: "" }) };
+export const did = [];
+export const commands = { executeCommand: async (...a) => { did.push(a); } };
 export class ThemeIcon {}
 export const env = { appName: "Visual Studio Code" };
 export const ViewColumn = { Active: -1, Beside: -2 };
@@ -281,4 +285,71 @@ test("Home and the status bar say what a page says of a session whose last reque
     assert.deepEqual([(await h.list()).map((r) => r.status), await h.working()], [["idle"], 0], "its agent's file said turn_ended");
     h.stop();
   } finally { process.env.HOME = was; }
+});
+
+test("Home and the status bar hear a turn's end as its page does: a look at the folder that comes before the page's own read is not the last word", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  const said = (more: Record<string, unknown>) => `${JSON.stringify({ cwd: folder, sessionId: "turn", timestamp: new Date().toISOString(), ...more })}\n`;
+  const end = said({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "hello" }] } });
+  writeFileSync(file("turn"), said({ type: "user", message: { content: "say hello" } }));
+  await h.scan(); await settle();
+  const page = h.pages[0]!;
+  await page.refresh(new Map());
+  // what Home's row and the status bar show: each listens to the hub, and asks it again only then
+  let row = "", working = -1;
+  h.onDidChange(() => { void h.list().then(([s]) => { row = s!.status; }); void h.working().then((n) => { working = n; }); });
+  appendFileSync(file("turn"), end);
+  await h.scan(); await settle(); // the folder is looked at first: the page has not read the turn's end yet
+  await page.refresh(new Map()); await settle(); // and now it has
+  assert.equal(page.drawn!.sessions![0]!.status, "idle");
+  assert.deepEqual([row, working], ["idle", 0]);
+  h.stop();
+});
+
+test("Home's row of a session whose page is behind another tab is read from its file: a page not shown is not read", async () => {
+  for (const f of readdirSync(dir)) rmSync(path.join(dir, f), { recursive: true });
+  const h = hub();
+  h.start();
+  await h.scan(); await settle();
+  const said = (more: Record<string, unknown>) => `${JSON.stringify({ cwd: folder, sessionId: "hidden", timestamp: new Date().toISOString(), ...more })}\n`;
+  writeFileSync(file("hidden"), said({ type: "user", message: { content: "say hello" } }));
+  await h.scan(); await settle();
+  await h.pages[0]!.refresh(new Map());
+  (h.pages[0]!.panel as unknown as { visible: boolean }).visible = false; // another tab in front of it
+  appendFileSync(file("hidden"), said({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text", text: "hello" }] } }));
+  await h.scan(); await settle();
+  assert.equal((await h.list())[0]!.status, "idle");
+  h.stop();
+});
+
+test("a file on a step's card opens as what the step changed, before its merge and after it, when its worktree is gone", async () => {
+  const { worktreeFor, removeWorktree } = await import("../src/runs/worktree.ts"), { mergeBranch } = await import("../src/runs/merge.ts");
+  const top = path.join(home, "repo"), git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd });
+  mkdirSync(top);
+  git(top, "init", "-q", "-b", "main"); git(top, "config", "user.name", "t"); git(top, "config", "user.email", "t@example.com");
+  writeFileSync(path.join(top, "a.py"), "old\n");
+  git(top, "add", "-A"); git(top, "commit", "-qm", "a");
+  const wt = await worktreeFor(top, "r1", "s1", "main", []), h = hub();
+  const page = { drawn: { tasks: [{ id: "c", card: { session: "s" } }] }, follows: [{ model: { id: "s", cwd: wt.path }, found: { file: "s.jsonl" } }] };
+  type Side = { scheme: string; fsPath: string; query: string };
+  const { did } = vscode as unknown as { did: [string, Side, Side][] };
+  const click = async () => {
+    did.length = 0;
+    await h.act(page as never, { type: "act", act: "openFile", id: "c", file: "a.py" } as never);
+    const [[what, l, r]] = did as [[string, Side, Side]];
+    return what === "vscode.diff" ? [await h.before(l as never), r.scheme === "file" ? readFileSync(r.fsPath, "utf8") : await h.before(r as never)] : [what, l.fsPath];
+  };
+  const { note } = await import("../src/sessions/git.ts");
+  (h as unknown as { notes: Map<string, unknown> }).notes.set("s.jsonl", await note(wt.path)); // as when the session is first seen
+  writeFileSync(path.join(wt.path, "a.py"), "new\n");
+  git(wt.path, "commit", "-qam", "b");
+  assert.deepEqual(await click(), ["old\n", "new\n"]);
+  assert.equal(await mergeBranch(top, "main", wt.branch), "");
+  assert.equal(await removeWorktree(top, wt.path, wt.branch), "");
+  assert.deepEqual(await click(), ["old\n", "new\n"]);
+  (h as unknown as { notes: Map<string, unknown> }).notes.clear(); // the window reloaded since: the file itself, in the folder
+  assert.deepEqual(await click(), ["open", path.join(top, "a.py")]);
 });

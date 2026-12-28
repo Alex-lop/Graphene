@@ -73,6 +73,9 @@ export async function worktreeFor(folder: string, run: string, step: string, bas
   return { path, branch, error: "", from: (await git(path, ["rev-parse", "HEAD"])).out.trim() };
 }
 
+/** The repository a step's worktree was made in, from the worktree's path; "" for any other folder. */
+export const ownerOf = (path: string): string => /^(.+)[\\/]\.graphene[\\/]steps[\\/][^\\/]+[\\/][^\\/]+$/.exec(path)?.[1] ?? "";
+
 /** Takes a merged step's worktree away, its run's folder once it is empty, and its branch if git agrees it is merged
  *  (`-d`, never `-D`). A worktree with changes nobody committed stays. */
 export async function removeWorktree(folder: string, path: string, branch: string): Promise<string> {

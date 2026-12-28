@@ -410,3 +410,13 @@ test("Resume on a step whose session never began is a Retry: a new session, neve
   const t = host.made.at(-1) as Fake;
   assert.ok(r.steps[0]!.session !== old && t.sent[0]!.includes(`--session-id ${r.steps[0]!.session}`) && !t.sent[0]!.includes("--resume"), t.sent[0]);
 });
+
+test("a step's terminal starts Claude Code as the setting says when it starts, not as it said when the window opened, with the run's own model", async () => {
+  const host = new Stand(), store = new Memory(), dir = tmp("store");
+  let setting = "command claude";
+  const l = new Launcher(host, store, dir, () => {}, (r) => `${setting}${r.model ? ` --model ${r.model}` : ""}`, home(TMP));
+  setting = "command claude --verbose";
+  await l.start({ ...runIn(tmp("plain"), [plan("s1", [])]), model: "haiku" });
+  assert.match((host.made as Fake[])[0]!.sent[0]!, /^command claude --verbose --model haiku --session-id /);
+  l.dispose();
+});

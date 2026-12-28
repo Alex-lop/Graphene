@@ -198,6 +198,8 @@ export async function launch(app, profile, folder, { width = 1280, height = 800,
   const args = [
     folder,
     "--user-data-dir", profile.userDataDir, "--extensions-dir", profile.extensionsDir,
+    // VS Code 1.151 keeps recent folders and folder trust in ~/.vscode-shared, whatever --user-data-dir says: the person's
+    "--shared-data-dir", path.join(profile.base, "shared"),
     "--skip-welcome", "--skip-release-notes", "--disable-updates", "--disable-telemetry", "--disable-crash-reporter",
     "--disable-workspace-trust", "--no-cached-data", "--disable-gpu", "--new-window", ...more,
   ];

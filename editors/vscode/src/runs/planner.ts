@@ -27,11 +27,12 @@ export function whereClaude(env: NodeJS.ProcessEnv = process.env, home = os.home
 /** The setting `graphene.runs.claude` (a command line: `claude`, `command claude --model haiku`, a wrapper) as the
  *  planner starts it, with no shell: its program and its own flags, the shell's `command` and any permission mode
  *  left out (a planner plans, in plan mode); and as the line a step's terminal is sent, `command` before a bare
- *  `claude` so a shell function of that name is passed over. */
-export function claudeSetting(line: string): { bin: string; args: string[]; line: string } {
+ *  `claude` so a shell function of that name is passed over. `model`: a run's own, put last: Claude Code takes the
+ *  last --model it is given (2.1.358), so it wins over the setting's. */
+export function claudeSetting(line: string, model?: string): { bin: string; args: string[]; line: string } {
   const words = line.trim().split(/\s+/).filter(Boolean);
   if (words[0] === "command") words.shift();
-  const [bin = "claude", ...rest] = words, args: string[] = [];
+  const [bin = "claude", ...own] = words, rest = [...own, ...(model ? ["--model", model] : [])], args: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === "--permission-mode") i++;
     else if (!rest[i]!.startsWith("--permission-mode=")) args.push(rest[i]!);

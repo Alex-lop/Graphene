@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.12.0 (not released yet)
+## 0.12.1 (26 December 2026)
+
+- **New run…** asks for a model after the goal: **Default** (your Claude Code's own, or what `graphene.runs.claude`
+  names), Opus, Sonnet or Haiku. The run keeps it for its plan, every step, **Retry** and **Resume**.
+- A run's steps follow a change to `graphene.runs.claude` at once; before, only the plan did until a reload.
+- Home's list and the status bar say a session is over when its page does. In 0.12.0 they could stay on **working**
+  for up to two minutes after a turn ended, or while the session's page was behind another tab.
+- A file on a merged step's card opens as its diff again. Its worktree goes with the merge, and the diff was empty.
+
+## 0.12.0 (14 December 2026)
 
 Runs, and agents you can see into (28 and 29 November 2026). Type a goal and the page draws its plan as a graph,
 runs each step as a Claude Code session and shows each agent's prompt and receipt. On Claude Code 2.1.332 on macOS,

@@ -176,7 +176,7 @@ async function answer(page, f, c) {
   const t = await until(`the terminal of ${titleOf(c)} in front`, async () => { const t = await terminal(page); return t.name.includes(titleOf(c)) || t.names.length === 1 ? t : null; }, 15000).catch(() => null);
   if (!t) return false;
   const text = t.rows.join("\n");
-  const keys = /Yes, I trust this folder/.test(text) ? ["ArrowDown", "Enter"] : /Do you want to|Yes, and don|❯ 1\. Yes/.test(text) ? ["Enter"] : null;
+  const keys = /Yes, I trust this (folder|repository)/.test(text) ? ["ArrowDown", "Enter"] : /Do you want to|Yes, and don|❯ 1\. Yes/.test(text) ? ["Enter"] : null;
   if (!keys) return false;
   await page.locator(".terminal-wrapper.active .xterm").first().click();
   for (const k of keys) { await page.keyboard.press(k); await sleep(150); }
@@ -220,6 +220,7 @@ try {
   await input.waitFor({ timeout: 10000 });
   await input.fill(GOAL);
   await page.keyboard.press("Enter");
+  await page.locator(".quick-input-list .monaco-list-row", { hasText: "Default" }).first().click(); // its model: the setting's
   const asked = Date.now();
   const f = await until("the run's page", () => runFrame(page), 20000);
   let typing = null, keys = 0;
