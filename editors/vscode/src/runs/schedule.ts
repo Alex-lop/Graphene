@@ -118,16 +118,19 @@ export function fold(run: Run, events: Ev[]): Run {
 
 /** What Claude Code's records of its running sessions say that the hooks have not: no hook comes when a permission
  *  prompt is answered, only once the command it let run has ended. A record counts once it is newer than the session's
- *  last line; a hook's time is to the second, so a second newer. A Notification only says a prompt again. */
-export function recorded(run: Run, events: Ev[], records: ReadonlyMap<string, { status: string; updated: number }>): { at: string; session: string; waiting: boolean }[] {
+ *  last line; a hook's time is to the second, so a second newer. A Notification only says a prompt again. Waiting is as new
+ *  as `now`, the moment before the records were read: of two commands asked for at once, the first one's end leaves the
+ *  second waiting, and its record as it was. */
+export function recorded(run: Run, events: Ev[], records: ReadonlyMap<string, { status: string; updated: number }>, now: number): { at: string; session: string; waiting: boolean }[] {
   const out: { at: string; session: string; waiting: boolean }[] = [];
   for (const s of run.steps) {
     const r = s.session ? records.get(s.session) : undefined;
     const waiting = r?.status === "waiting" && s.state === "working" && s.checked !== "running";
     if (!r || !(waiting || (r.status === "busy" && s.state === "needs you"))) continue;
     const last = events.filter((e) => "session" in e && e.session === s.session && e.hook !== "Notification").at(-1);
-    if (last && last.hook !== undefined ? r.updated >= Date.parse(last.at) + 1000 : last?.kind === "record" && r.updated > Date.parse(last.at))
-      out.push({ at: new Date(r.updated).toISOString(), session: s.session, waiting });
+    const told = waiting ? now : r.updated;
+    if (last && last.hook !== undefined ? told >= Date.parse(last.at) + 1000 : last?.kind === "record" && told > Date.parse(last.at))
+      out.push({ at: new Date(told).toISOString(), session: s.session, waiting });
   }
   return out;
 }

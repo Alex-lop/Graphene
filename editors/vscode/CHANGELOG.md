@@ -4,6 +4,8 @@
 
 - A run's step goes back to **working** within about a second of your answer to its prompt. Before, its card said
   **needs you** until the command you had just approved ended, and a long command looked like a question.
+- When an agent asks for two commands at once and the first one ends, its card says **needs you** for the second within
+  about two seconds. Before, it said **working** until Claude Code's own reminder, about six seconds in.
 - Two hooks that write at the same moment no longer write into each other's lines in a run's events file. On macOS
   and Alpine one of the two events could be lost, and a lost end of turn would have left its step at **working**.
 - A push step's card is as tall as what it holds: its check no longer runs over the card's bottom edge.

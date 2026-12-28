@@ -186,11 +186,12 @@ export class Launcher {
   private look(run: Run): void {
     if (this.looking.has(run.id) || !workingSteps(run)) return;
     this.looking.set(run.id, setTimeout(async () => {
-      const news = recorded(run, await this.events(run), await procs(join(this.home, ".claude")));
+      const now = Date.now(); // before the reads: an answer given after them is newer
+      const news = recorded(run, await this.events(run), await procs(join(this.home, ".claude")), now);
       if (!this.looking.delete(run.id)) return; // disposed meanwhile
       for (const { at, ...n } of news) await note(this.files(run).events, { kind: "record", ...n }, at);
-      const now = news.length ? await this.tick(run.id) : await this.store.load(run.id);
-      if (now) this.look(now);
+      const then = news.length ? await this.tick(run.id) : await this.store.load(run.id);
+      if (then) this.look(then);
     }, this.lookMs).unref());
   }
 
