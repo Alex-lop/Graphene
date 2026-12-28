@@ -16,6 +16,13 @@ test("laid downward, the step past the line stands its badge's room lower and it
   assert.match(between(main, "function away(", "\n}\n"), /Math\.min\(\.\.\.ys\) - awayLift\(s, level\) - AWAY_TOP \+ 8/, "the region's top, where the pill sits, over the badge");
 });
 
+test("a step past the line is as tall as what it holds, as the plan's own cards are: its check's chip is in its frame", () => {
+  const place = between(main, "function placeAt(", "\n}\n");
+  assert.match(place, /hs = leaving\.map\(\(t\) => cellH\(s, t, lv\)\)/, "measured, not the level's own height");
+  assert.match(place, /w: d\.w, h: hs\[i\]!,/, "and its box is that tall");
+  assert.match(between(main, "function boxes(", "\n}\n"), /h: cellH\(s, t, lv\)/, "by the one measure the plan's cards have");
+});
+
 const css = readFileSync(new URL("../media/graph.css", import.meta.url), "utf8");
 
 test("in a narrow tab 320 px tall or less the pane's head stays at its top over everything and its acts come after its body, so its × is never under them", () => {
