@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Ev, Own } from "../src/runs/hooks.ts";
-import { fold, lastWords, next, promptOf, toCheck, workingSteps } from "../src/runs/schedule.ts";
+import { fold, lastWords, next, promptOf, recorded, toCheck, workingSteps } from "../src/runs/schedule.ts";
 import { drafted, type PlanStep, type Run } from "../src/runs/types.ts";
 
 const plan = (id: string, waits_for: string[] = [], more: Partial<PlanStep> = {}): PlanStep =>
@@ -67,6 +67,35 @@ test("a permission prompt is needs you at once, its answer is working again, and
   assert.equal(fold(run(), evs).steps[0]!.state, "needs you");
   evs.push(hook("UserPromptSubmit", "a"));
   assert.equal(fold(run(), evs).steps[0]!.state, "working");
+});
+
+test("an approved command still running is working, not needs you: Claude Code's own record says so before any hook does", () => {
+  const T = Date.parse("2026-12-28T06:30:40Z"), at = (s: number) => new Date(T + s * 1000).toISOString();
+  const line = (s: number, hook: string, type = ""): Ev => ({ at: at(s).replace(/\.\d+Z/, "Z"), hook, session: "a", type, last: "" });
+  const rec = (status: string, s: number) => new Map([["a", { status, updated: T + s * 1000 }]]);
+  const evs: Ev[] = [{ ...start("s1", "a"), at: at(0) }, line(2, "PreToolUse"), line(2, "PermissionRequest")];
+  const now = () => fold(run(), evs), says = (r: ReturnType<typeof rec>, read = [...r.values()][0]!.updated) => recorded(now(), evs, r, read);
+  assert.equal(now().steps[0]!.state, "needs you");
+  assert.deepEqual(says(rec("waiting", 2.4)), []); // it waits, as the hook said
+  assert.deepEqual(says(rec("busy", 2.4)), []); // a hook's time is to the second: this busy may be from before the prompt
+  evs.push(line(8, "Notification", "permission_prompt")); // the same prompt, said again: no newer than its request
+  const [answered] = says(rec("busy", 8.2));
+  assert.deepEqual(answered, { at: at(8.2), session: "a", waiting: false });
+  evs.push({ at: answered!.at, kind: "record", session: "a", waiting: false });
+  assert.equal(now().steps[0]!.state, "working"); // the command runs, for as long as it takes
+  assert.deepEqual(says(rec("busy", 8.2)), []); // said once
+  assert.deepEqual(says(rec("waiting", 8.6)), [{ at: at(8.6), session: "a", waiting: true }]); // a second prompt was queued behind it
+  evs.push({ at: at(8.6), kind: "record", session: "a", waiting: true });
+  assert.equal(now().steps[0]!.state, "needs you");
+  evs.push(line(20, "PostToolUse")); // of the first of two commands asked for at once: the second still waits, its record unchanged
+  assert.equal(now().steps[0]!.state, "working");
+  assert.deepEqual(says(rec("waiting", 8.6), T + 20_500), []); // read too soon after the line to tell
+  assert.deepEqual(says(rec("waiting", 8.6), T + 21_200), [{ at: at(21.2), session: "a", waiting: true }]);
+  assert.deepEqual(says(rec("idle", 30)), []); // idle says nothing: a denial stays needs you, a turn's end is its Stop's to say
+  evs.push(line(31, "Stop"));
+  assert.deepEqual(says(rec("waiting", 40)), []); // over
+  evs.push({ at: at(41), kind: "record", session: "a", waiting: true });
+  assert.equal(now().steps[0]!.state, "done");
 });
 
 test("a closed terminal or a session's end before the turn ended is stopped; after it, nothing changes", () => {

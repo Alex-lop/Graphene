@@ -250,8 +250,9 @@ export async function glance(f: Found): Promise<string[]> {
 }
 
 /** A running Claude Code's own record of itself, ~/.claude/sessions/<pid>.json: the session it has open and
- *  whether it is busy. Undocumented, and there only while the process runs (2.1.331 writes it). */
-export interface Proc { pid: number; session: string; cwd: string; status: string }
+ *  what it is doing: busy, idle, or waiting (on a prompt), and since when, in ms. Undocumented, and there only while the
+ *  process runs (2.1.331 writes it; `statusUpdatedAt` seen in 2.1.358, 0 without it). */
+export interface Proc { pid: number; session: string; cwd: string; status: string; updated: number }
 
 /** The records of the Claude Code processes that are running now, by the session each has open. A record whose
  *  process is gone is not one. */
@@ -263,7 +264,7 @@ export async function procs(home = claudeHome(), alive: (pid: number) => boolean
     try {
       const r = JSON.parse(await readFile(path.join(dir, f), "utf8")) as Record<string, unknown>;
       const pid = typeof r.pid === "number" ? r.pid : Number(f.slice(0, -5));
-      if (typeof r.sessionId === "string" && alive(pid)) out.set(r.sessionId, { pid, session: r.sessionId, cwd: String(r.cwd ?? ""), status: String(r.status ?? "") });
+      if (typeof r.sessionId === "string" && alive(pid)) out.set(r.sessionId, { pid, session: r.sessionId, cwd: String(r.cwd ?? ""), status: String(r.status ?? ""), updated: Number(r.statusUpdatedAt) || 0 });
     } catch { /* half written, or not a record: the next read has it */ }
   }
   return out;

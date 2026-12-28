@@ -2,7 +2,7 @@
 // The sessions' hooks are played by writing their lines into the run's events file, as the hook would.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -71,10 +71,10 @@ const TMP = realpathSync(tmpdir());
 
 function setup(folder: string, steps: PlanStep[], trust = [TMP]) {
   const host = new Stand(), store = new Memory(), dir = tmp("store");
-  const l = new Launcher(host, store, dir, () => {}, undefined, home(...trust));
+  const at = home(...trust), l = new Launcher(host, store, dir, () => {}, undefined, at);
   const hook = (session: string, hook_event_name: string, more: object = {}) =>
     appendFileSync(l.files({ id: "r1" }).events, JSON.stringify({ at: new Date().toISOString(), e: { session_id: session, hook_event_name, ...more } }) + "\n");
-  return { host, store, dir, l, hook, run: runIn(folder, steps) };
+  return { host, store, dir, l, hook, home: at, run: runIn(folder, steps) };
 }
 
 test("Run: a fan-out starts at once, each in its terminal and worktree; the join starts on both their work; the goal's check after the merges", async () => {
@@ -123,6 +123,25 @@ test("Run: a fan-out starts at once, each in its terminal and worktree; the join
   hook(r.steps[0]!.session, "Stop");
   r = await until(() => l.tick("r1"), (x) => x.steps[0]!.state === "done");
   assert.deepEqual([r.steps[0]!.checked, r.steps[0]!.worktree], ["passed", folder]); // and checked again there
+});
+
+test("a prompt answered in its terminal: the card is working again while the command still runs, from Claude Code's own record", async () => {
+  const folder = repo(), { l, hook, store, home, run } = setup(folder, [plan("s1")]);
+  l.lookMs = 20;
+  let r = await l.start(run);
+  const session = r.steps[0]!.session, dir = join(home, ".claude", "sessions");
+  const record = (status: string) => writeFileSync(join(dir, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: session, cwd: folder, status, statusUpdatedAt: Date.now() + 2000 }));
+  mkdirSync(dir, { recursive: true });
+  hook(session, "PermissionRequest");
+  record("waiting");
+  assert.equal((await l.tick("r1")).steps[0]!.state, "needs you");
+  record("busy"); // answered: no hook says so until the command ends
+  const seen = () => store.load("r1").then((x) => x!);
+  r = await until(seen, (x) => x.steps[0]!.state === "working");
+  assert.equal(r.steps[0]!.state, "working");
+  hook(session, "Stop");
+  assert.equal((await l.tick("r1")).steps[0]!.state, "done");
+  l.dispose();
 });
 
 test("a closed terminal stops its step; Retry is a new session told the old one's last words; Resume is the same session", async () => {

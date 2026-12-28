@@ -5,7 +5,7 @@ const vscode = require("vscode");
 
 const COMMANDS = ["home", "showGraph", "openCockpit", "envelope", "runReady", "stop", "accept", "acceptAll", "addStep", "link",
                   "editStep", "dropStep", "tell", "init", "refresh", "answer", "handBack", "install", "markDone", "setKey", "openDiff",
-                  "compareForks", "pickFork", "signOff", "editPlan", "addStepByHand", "watchDemo", "diffWithAgent"].map((c) => `graphene.${c}`);
+                  "compareForks", "pickFork", "signOff", "editPlan", "addStepByHand", "watchDemo", "diffWithAgent", "newRun", "talkToAgent"].map((c) => `graphene.${c}`);
 
 exports.run = async () => {
   const ext = vscode.extensions.getExtension("alex-lop.graphene-vscode");

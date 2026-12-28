@@ -219,6 +219,9 @@ function hugged(s: StateX, t: TaskX): number {
   return fh + SUB_H;
 }
 
+/** A task's cell at the level asked for, its attempts aside: a canvas card's as tall as what it holds. */
+const cellH = (s: StateX, t: TaskX, lv: Level): number => (canvasCard && lv === "full" ? hugged(s, t) : DIMS[lv].h);
+
 /** The room over a card for its badge, at the level asked for: none without one. */
 const aboveOf = (s: StateX, t: TaskX, lv: Level): number =>
   lv === "full" ? (badgeOf(s, t) ? badgeRoom(badgeOf(s, t)!) : 0) : canvasCard && rowBadge(s, t) ? ROW_BADGE + 6 : 0;
@@ -231,7 +234,7 @@ function boxes(s: StateX, lv: Level = "full"): { boxes: Box[]; edges: Edge[]; go
   const away = new Set(s.tasks.filter((t) => t.leaves).map((t) => t.id)); // past the line: placed in their region, not by the layout
   const bs: Box[] = s.tasks.filter((t) => !away.has(t.id)).map((t) => {
     const n = lv === "full" && t.state !== "done" ? t.forks.length : 0; // its attempts are on a whole card until it lands; a row wears them as marks
-    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: (canvasCard && lv === "full" ? hugged(s, t) : h) + (n ? FORK_H * n + 6 : 0), ...(aboveOf(s, t, lv) ? { above: aboveOf(s, t, lv) } : {}) };
+    return { id: t.id, band: t.parent ?? "", w: lv === "full" && capsule(t) ? CAPSULE_W : w, h: cellH(s, t, lv) + (n ? FORK_H * n + 6 : 0), ...(aboveOf(s, t, lv) ? { above: aboveOf(s, t, lv) } : {}) };
   });
   const edges: Edge[] = s.edges.filter(([, , kind]) => kind === "needs").map(([a, b]) => [a, b]);
   for (const d of drawn()) { // a drawn task is a box as any other, after the task it waits on
@@ -651,14 +654,14 @@ function placeAt(s: StateX, down: boolean, lv: Level, k: number, room: { gapX: n
   if (here && awayW) lay.width += room.gate + awayW;
   // a step past the line stands in its region, one under another in the middle; laid downward, the region is under
   // the plan, as wide as it is
-  const tall = leaving.length * h + Math.max(0, leaving.length - 1) * d.gapY, lift = here ? 0 : awayLift(s, lv);
+  const hs = leaving.map((t) => cellH(s, t, lv)), tall = hs.reduce((a, b) => a + b, 0) + Math.max(0, hs.length - 1) * d.gapY, lift = here ? 0 : awayLift(s, lv);
   if (here) lay.height = Math.max(lay.height, tall + AWAY_TOP + 24);
   leaving.forEach((t, i) => {
     const x = here ? here + room.gate - 8 + (awayW - d.w) / 2 : (lay.width - d.w) / 2; // in the region's middle, clear of the gate on its line; downward, in the middle as each row is
     // centred, on the main row's axis, so the line into it is straight
-    const mid = lay.axis !== undefined ? lay.axis - port - (tall - h) / 2 : (lay.height - tall) / 2;
-    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP + lift) + i * (h + d.gapY);
-    lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h, rank: lay.ranks, band: "" };
+    const mid = lay.axis !== undefined ? lay.axis - port - (tall - hs[0]!) / 2 : (lay.height - tall) / 2;
+    const y = (here ? Math.max(AWAY_TOP, mid) : lay.height + AWAY_TOP + lift) + hs.slice(0, i).reduce((a, b) => a + b + d.gapY, 0);
+    lay.boxes[t.id] = { id: t.id, x, y, w: d.w, h: hs[i]!, rank: lay.ranks, band: "" };
   });
   if (leaving.length) lay.ranks += 1;
   if (!here && leaving.length) lay.height += AWAY_TOP + lift + tall + 24;

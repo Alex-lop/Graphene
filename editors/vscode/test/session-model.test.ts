@@ -103,11 +103,11 @@ test("a session is a folder's by the cwd its lines say, in the folder or inside 
     assert.deepEqual(await findAll(folder, { claude: path.join(home, "no-claude"), codex: path.join(home, "no-codex") }), []); // neither agent installed
     // a running Claude Code's record of itself: only while its process is there
     mkdirSync(path.join(home, "claude", "sessions"));
-    writeFileSync(path.join(home, "claude", "sessions", "41.json"), JSON.stringify({ pid: 41, sessionId: "aaaa", cwd: folder, status: "busy" }));
+    writeFileSync(path.join(home, "claude", "sessions", "41.json"), JSON.stringify({ pid: 41, sessionId: "aaaa", cwd: folder, status: "busy", statusUpdatedAt: 1798439280000 }));
     writeFileSync(path.join(home, "claude", "sessions", "42.json"), JSON.stringify({ pid: 42, sessionId: "gone", cwd: folder, status: "idle" }));
     writeFileSync(path.join(home, "claude", "sessions", "43.json"), "{ half");
     const live = await procs(path.join(home, "claude"), (pid) => pid === 41);
-    assert.deepEqual([...live.values()], [{ pid: 41, session: "aaaa", cwd: folder, status: "busy" }]);
+    assert.deepEqual([...live.values()], [{ pid: 41, session: "aaaa", cwd: folder, status: "busy", updated: 1798439280000 }]);
   } finally { rmSync(home, { recursive: true }); }
 });
 

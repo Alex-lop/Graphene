@@ -38,6 +38,9 @@ In Cursor: `cursor --install-extension graphene-0.12.1.vsix`. No `code` or `curs
 **Install from VSIX…**. From a clone instead: `npm ci && npm run package` in `editors/vscode` (Node 22+). Nothing
 else to install.
 
+If VS Code opens your folder in Restricted Mode, click **Manage**, then **Trust**. Graphene's icon
+appears after that.
+
 ## Using it
 
 1. **New run.** Click the Graphene icon in the activity bar for **Home** (in Cursor, whose agent layout hides the
@@ -50,7 +53,8 @@ else to install.
    mode: answer its prompts there. In a folder Claude Code has not been told to trust, each step's terminal asks
    first, and its highlighted answer is No: arrow down to Yes, then Enter. A step starts when every step it waits for
    is done; in a git repository each works in its own worktree. **Needs you** comes from hooks Graphene passes to
-   that session alone with `--settings`: nothing in your own settings changes. A step that pushes, opens a pull
+   that session alone with `--settings`, so nothing in your own settings changes, and clears when Claude Code's own
+   record of the session (`~/.claude/sessions`, only read) says you answered. A step that pushes, opens a pull
    request or publishes waits, in the **leaves your machine** region, for your click. One that fails or stops offers
    **Retry** (a new session, told the old one's last words and the check that failed) and **Resume**; one whose
    check failed, **Merge anyway**, which takes its work as it is. **Stop** and **Merge all** are in the header.

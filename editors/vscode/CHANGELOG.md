@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- A run's step goes back to **working** within about a second of your answer to its prompt. Before, its card said
+  **needs you** until the command you had just approved ended, and a long command looked like a question.
+- When an agent asks for two commands at once and the first one ends, its card says **needs you** for the second within
+  about two seconds. Before, it said **working** until Claude Code's own reminder, about six seconds in.
+- Two hooks that write at the same moment no longer write into each other's lines in a run's events file. On macOS
+  and Alpine one of the two events could be lost, and a lost end of turn would have left its step at **working**.
+- A push step's card is as tall as what it holds: its check no longer runs over the card's bottom edge.
+- A correction to 0.12.1's first line: with **Haiku** picked, Claude Code itself (2.1.358) writes the plan with Sonnet,
+  since that is what it uses for Haiku in plan mode. The steps run on Haiku.
+
 ## 0.12.1 (26 December 2026)
 
 - **New run…** asks for a model after the goal: **Default** (your Claude Code's own, or what `graphene.runs.claude`

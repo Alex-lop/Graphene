@@ -53,7 +53,9 @@ curl -LO https://github.com/Alex-lop/Graphene/releases/download/v0.12.1/graphene
 code --install-extension graphene-0.12.1.vsix
 ```
 
-In Cursor, use `cursor --install-extension graphene-0.12.1.vsix`. No `code` or `cursor` on your PATH? In the editor, go to Extensions → ⋯ → **Install from VSIX…**. To build from a clone instead, run `npm ci && npm run package` in `editors/vscode` (Node 22+). Then:
+In Cursor, use `cursor --install-extension graphene-0.12.1.vsix`. No `code` or `cursor` on your PATH? In the editor, go to Extensions → ⋯ → **Install from VSIX…**. To build from a clone instead, run `npm ci && npm run package` in `editors/vscode` (Node 22+).
+
+If VS Code opens your folder in Restricted Mode, click **Manage**, then **Trust**. Graphene's icon appears after that. Then:
 
 1. **Watch a session of your own.** Start Claude Code or Codex in any folder (git or not), in a terminal or in its own panel. A few seconds after its first line, a page opens beside your file, and your file keeps the keyboard. (`graphene.graph.openOnStart` turns that off.)
 2. **Start a run.** Open a folder and click the Graphene icon in the activity bar to open **Home**. (In Cursor, whose agent layout hides the bar, run **View: Show Graphene** from the palette.) Choose **New run…** (or **Graphene: New Run…** in the palette) and type a goal. This needs Claude Code on your PATH; `graphene.runs.claude` names another command. The plan is kept in the extension's own storage, never in your repository. Edit it, press **Run**, and answer each step's prompts in its terminal in your own permission mode. In a folder Claude Code hasn't been told to trust, each step's terminal asks first with No highlighted: arrow down to Yes, then press Enter. A step that pushes, opens a pull request or publishes waits for your click; one that fails or stops offers **Retry** and **Resume**.
